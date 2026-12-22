@@ -1,7 +1,6 @@
 """Install and remove EZUI on the router. Run with python3 -m ezui.setup."""
 
 import json
-import os
 import re
 import shutil
 import sys
@@ -20,21 +19,11 @@ from ezui.core.firewall.types import EzuiType
 from ezui.core.run import CommandError, run
 
 NEED_FREE = 150 * 1024 * 1024
-_LOG_ENV = 'TZ="$(cat /etc/TZ 2>/dev/null)"'
 _PRELOADED_LAN_TRANSITION = lan_transition
 _SYSUPGRADE_CONFIG_PATHS = ("/etc/ezui/",)
 _SYSUPGRADE_PROGRAM_PATHS = ("/usr/lib/ezui/", "/etc/init.d/ezui", "/etc/rc.d/S99ezui")
 _SYSUPGRADE_PATHS = _SYSUPGRADE_CONFIG_PATHS + _SYSUPGRADE_PROGRAM_PATHS
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
-
-
-def with_debug_log(text: str) -> str:
-    """LAB=1: the service env is DEBUG. A normal install leaves the level alone."""
-    if "EZUI_LOG_LEVEL=" in text:
-        return text
-    if _LOG_ENV not in text:
-        raise SystemExit("ezui init has no env line to attach EZUI_LOG_LEVEL")
-    return text.replace(_LOG_ENV, _LOG_ENV + " EZUI_LOG_LEVEL=DEBUG", 1)
 
 
 def _bundle_root() -> Path:
@@ -272,9 +261,6 @@ def install(new_dir: str, *, offline: bool = False) -> None:
             dhcp_hook.chmod(0o755)
         init_src = live / "ezui.init"
         shutil.copy2(init_src, init_dest)
-        if os.environ.get("EZUI_LAB") == "1":
-            stamped = with_debug_log(init_dest.read_text(encoding="utf-8"))
-            init_dest.write_text(stamped, encoding="utf-8")
         init_dest.chmod(0o755)
         for folder in (config_dir, profiles_dir, backup_dir):
             folder.mkdir(parents=True, exist_ok=True)

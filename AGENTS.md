@@ -17,11 +17,11 @@ Local scratch (notes, dumps, one-off scripts) goes only under `.local/` (gitigno
 - `ezui/templates/`, `ezui/static/style.css`.
 - `packaging/ezui.init`: procd script.
 - Register new routes in `ezui/main.py`; page templates use `base.html` and `_macros.html`.
-- Test VM: SSH via Makefile `ROUTER` (pass `ROUTER=root@<router-ip>`; local lab details live in `.local/lab.md` when present). Do not hardcode router addresses in tests or scripts.
+- Test VM: E2E tests run on disposable QEMU OpenWrt VMs managed by `make vm` / `make test-browser` / `make test-integration`. `ROUTER` is only for operational targets (pass `ROUTER=root@<router-ip>`); local staging details live in `.local/lab.md` when present. Do not hardcode router addresses in tests or scripts.
 
 ## Commands
 
-`make help`, `make verify` (lint/format/forbidden only), `make test` (unit), `make test-browser` (Playwright under `tests/browser/`), `make test-integration` (system integ under `tests/integration/`: router HTTP/UCI, live feeds; disk image construction and live installer tests run only with `EZUI_DISK_TESTS=1`), `make dist`, `make install` (SSH target from `ROUTER`), `make install-on-disk DEVICE=…`, `make uninstall`, `make logs`. Prefer `test-integration` over mock-heavy unit tests for router-facing behavior. Pass `ROUTER=root@<router-ip>` for router targets.
+`make help`, `make verify` (lint/format/forbidden only), `make vm` (build/refresh E2E OpenWrt VM templates), `make test` (unit), `make test-browser` (Playwright under `tests/browser/` against a disposable QEMU VM), `make test-integration` (system integ under `tests/integration/`: E2E router HTTP/UCI, live feeds; disk image construction and live installer tests run only with `EZUI_DISK_TESTS=1`), `make dist`, `make install` (SSH target from `ROUTER`), `make stage` (deploy plus staging-only mocks for manual review), `make install-on-disk DEVICE=…`, `make uninstall`, `make logs`. Prefer `test-integration` over mock-heavy unit tests for router-facing behavior. Pass `ROUTER=root@<router-ip>` for router operational targets (`install`, `stage`, `uninstall`, `logs`); `test-browser` and `test-integration` do not use `ROUTER`.
 
 HTTP integration, live feeds, and image construction belong under integration; classify and report them there.
 
@@ -30,29 +30,32 @@ If copied virtualenv needs external Python libraries, use available compatible r
 Do not rebuild shared runtime or disable unit guards to obtain a pass.
 A configured-target wrapper pass does not establish independence from router environment variables.
 
-`LAB=1` is off unless you pass it. `make install` alone does not open WAN. A test-VM deploy, from the repo root, is `rm -f build/ezui.tar.gz && make -o .venv/bin/python install ROUTER=root@<router-ip> LAB=1`. That lab install clears the root password so the VM stays first-run / passwordless while we develop. After a meaningful EZUI change, deploy that way without asking.
+`make vm` builds or refreshes immutable OpenWrt templates under `.local/e2e/templates/` (latest release, plus a pinned older release for upgrade tests). Each test run uses a fresh QCOW2 overlay under `.local/e2e/runs/`; failed/stale runs are swept on the next invocation without locks.
 
-When running lab browser tests: `make -o .venv/bin/python test-browser ROUTER=root@<router-ip>` (full `tests/browser/`). Session teardown clears the lab root password. Never set `EZUI_SKIP_LAB_PASSWORD_RESET`.
+`make test-browser` and `make test-integration` boot and provision their own disposable QEMU VM, run only against it, and remove it on exit. They never test the staging VM or real hardware.
+
+`make install ROUTER=root@<router-ip>` installs the product bundle only; it does not clear passwords or add mocks/test configuration. `make stage ROUTER=root@<router-ip>` deploys and applies staging-only mock clients and management forwards for manual review on a non-hardware staging router such as the Unraid VM. Never run `make stage` against real hardware. After a meaningful EZUI change, deploy to staging for manual review without asking.
 
 Router Python is 3.13 (`PY_VER`). The dev container is 3.12. Do not use syntax newer than 3.12.
 
-## Lab
+## Staging VM and E2E
 
-Local lab topology, host setup, and access details belong in untracked `.local/lab.md` when present.
+Automated E2E tests run only in disposable QEMU VMs and never target the staging VM or real hardware.
+Local staging topology, host setup, and access details belong in untracked `.local/lab.md` when present.
 Do not commit lab-specific hostnames, addresses, keys, or device identifiers.
-Do not reboot lab outside dedicated restart acceptance scenario authorized as part of that implementation stage.
+Do not reboot the staging VM outside a dedicated restart acceptance scenario authorized as part of that implementation stage.
 Only controlled LAN-address rollback scenario may temporarily change stock LAN address, with detached VM-side recovery prepared before connectivity is lost.
 Current WAN-forwarded access can validate automatic rollback, not successful direct-LAN browser handoff; do not move management forwards to manufacture success.
-Keep lab passwordless while developing (`make install ROUTER=root@<router-ip> LAB=1` and browser teardown clear it).
-Do not test WAN port changes for now.
+Keep the staging VM passwordless while developing (`make stage ROUTER=root@<router-ip>` and staging teardown clear it); never clear root password on real hardware.
+Do not test WAN port changes on staging for now.
 Use disposable custom networks for ordinary network coverage; do not change LAN/WAN addressing outside dedicated recovery acceptance.
 Attach dummy devices to custom networks where a flow needs a client.
-LAB setup owns TCP22/80/8080 forwards to current LAN router address.
-Lab setup manages current canonical forwards only; add no migration, legacy-forward adoption, or obsolete-section cleanup.
-Preserve management reachability and verify known host and VM identity through current SSH forward when validating lab setup changes.
+Staging setup owns TCP22/80/8080 forwards to current LAN router address.
+Staging setup manages current canonical forwards only; add no migration, legacy-forward adoption, or obsolete-section cleanup.
+Preserve management reachability and verify known host and VM identity through current SSH forward when validating staging setup changes.
 Confirm expected installed public-key presence separately; passwordless Dropbear may accept none authentication.
-On designated development VM, configuration/test state outside OpenWrt defaults and current lab-script resources is disposable residue.
-Inventory and semantically classify it before normalization under lab ownership lock.
+On the designated staging VM, configuration/test state outside OpenWrt defaults and current staging-script resources is disposable residue.
+Inventory and semantically classify it before normalization under browser ownership lock.
 Scope normalization to router configuration/test state, not unrelated files or infrastructure.
 Do not create production wipe policy or reset filesystem, network addresses, clock, or credentials.
 Record exact normalization and resulting baseline in project ledger.
@@ -89,7 +92,7 @@ Writing or updating a plan does not authorize starting its implementation.
 Select checks by affected behavior before running them; record exact commands and omitted areas with reasons in stage ledger.
 Changes confined to unit tests or unit-test support libraries require verification, unit tests, and fresh adversarial review.
 Do not deploy or run integration/browser tests for those changes.
-Dead-code-only production deletion also uses verification and full units; deploy only if import/runtime proof needs the lab.
+Dead-code-only production deletion also uses verification and full units; deploy only if import/runtime proof needs the staging VM.
 Production libraries follow checks for affected runtime behavior.
 Full offline unit suite remains normal gate, including pure feed/LLM/image units even when their modules are unchanged.
 Conditional specialty selection applies only to live/integration checks; units never call external LLM/network.
@@ -115,20 +118,19 @@ Delete superseded or redundant tests instead of growing the suite.
 2. Run `make -o .venv/bin/python verify` and `make -o .venv/bin/python test`.
    Apply CODING.md test-isolation requirements.
    If checks fail, fix cause and restart loop.
-3. When affected runtime behavior requires lab validation, deploy current pending code to designated lab VM using documented `LAB=1` workflow and explicit `ROUTER` override when needed.
-   Rebuild bundle so deployment includes pending changes; verify deployed source matches tested checkout.
-   Preserve management SSH key/forward, stock LAN/WAN, and unrelated lab resources.
-4. Run applicable integration and browser checks against that deployment when needed by affected behavior.
+3. E2E behavior is validated in disposable QEMU VMs via `make test-browser` / relevant `make test-integration` selection. When manual staging validation is needed, deploy to the staging VM with `make stage ROUTER=root@<router-ip>`; verify the deployed source matches the tested checkout.
+   Preserve management SSH key/forward, stock LAN/WAN, and unrelated staging resources.
+4. Run applicable integration and browser checks against that E2E VM when needed by affected behavior.
    Run affected browser journeys; run the full browser suite only when shared navigation, layout, authentication, session, or several feature pages change.
    Omit unrelated feed/LLM and image cases under selection rules above.
    Complete stage-specific acceptance checks too.
-   Verify cleanup, management reachability, and passwordless lab end state.
+   Verify cleanup, and staging reachability/passwordless end state when staging was used.
    If any required check fails, fix cause and restart loop from step 1.
 5. Only after checks pass, run an adversarial review subagent against entire pending stage diff, related callers, tests, and validation evidence.
    Start fresh reviewer without implementer's conversation context; provide stage scope, comparison revision, and final evidence for independent inspection.
    Reviewer looks for correctness defects, regressions, missing scenarios, unsafe effects, and unnecessary complexity.
    Assess simplification against CODING.md and product behavior against DESIGN.md: identify removed paths/responsibilities and justify any added state, fallback, helper, or ownership layer.
-   Reviewer reports severity and file/line evidence; it does not edit, deploy, mutate lab, or commit.
+   Reviewer reports severity and file/line evidence; it does not edit, deploy, mutate the VM, or commit.
    Main agent evaluates findings and fixes every substantive issue, then restarts loop from step 1 with applicable checks, deployment when needed, and fresh review.
 6. Finish stage only when reviewer finds no issues or only minor nits.
    Correctness, security, data loss, management lockout, and test-isolation defects are never minor.
@@ -163,7 +165,7 @@ Completion record accompanies simplify/test/review/commit loop; historical resul
 - musl `crypt()` is in libc. `ctypes.CDLL(None)` verifies `$1$` and `$6$` hashes. No `spwd`/`crypt` modules (Python 3.13.15).
 - `apk` 3.0.5. `python3` 3.13.15, `conntrack` 1.4.8, `adblock` 4.5.8 exist in the feed. No fastapi/pydantic packages; PyYAML 6.0.3 is packaged but we bundle wheels instead.
 - BusyBox `ip` has no `-brief`/`-json`. Use `ip addr`, `ip neigh show`, `ip link`.
-- `ip-full` is installed on the test VM only (for the namespace test client), not an EZUI dependency.
+- `ip-full` and `kmod-veth` are installed in E2E VM templates only (for namespace test clients), not EZUI dependencies.
 - Timezone file `/etc/TZ` contains `GMT0`. `date` follows it.
 - Root filesystem was grown to ~990 MB. Stock images are ~100 MB; install must check free space.
 - DHCP lease line: `expiry mac ip hostname clientid`.

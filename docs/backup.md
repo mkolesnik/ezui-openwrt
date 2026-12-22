@@ -7,7 +7,7 @@ Restore overlays archived files.
 Omitted files remain unchanged; omission never deletes profiles or packages.
 Backup contains UCI packages, EZUI configuration (including the AI API key), child profiles, `/etc/config/tailscale`, and the Tailscale node state `/etc/tailscale/tailscaled.state` (published with mode 600; Tailscale auth keys are never stored).
 Treat backup files as secrets because they contain the AI API key and Tailscale node identity/login state.
-Derived cache, process locks, recovery evidence, installer backups and local LAB identity are excluded.
+Derived cache, process locks, recovery evidence, installer backups and local test identity are excluded.
 Recognized derived artifacts in older backups are read but not published.
 
 Export and import share limits: compressed20MiB, member8MiB, payload40MiB, raw tar48MiB,1024 members and1MiB headers/extensions.
@@ -40,5 +40,5 @@ Listener identity/port changes are also refused.
 LAN-card recovery covers selected LAN address/prefix changes only.
 General archive network/Wi-Fi recovery remains unsupported and needs separate design and validation.
 Real-router firewall restore remains user-selected policy and can affect connectivity; no arbitrary reachability guarantee is provided.
-Restore has no lab-specific policy and does not interpret installer-local lab identity.
-Lab baseline protection and acceptance limits are documented in [test VM guide](test-vm.md#restore-acceptance-and-lab-ownership).
+Restore has no test-specific policy and does not interpret installer-local test identity.
+Test baseline protection and acceptance limits are documented in [test VM guide](test-vm.md#restore-acceptance-and-ownership).

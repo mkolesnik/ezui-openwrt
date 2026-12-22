@@ -1,4 +1,4 @@
-"""Shared disposable lab network and dummy-client definitions for tests."""
+"""Shared disposable E2E/staging network and dummy-client definitions."""
 
 from __future__ import annotations
 

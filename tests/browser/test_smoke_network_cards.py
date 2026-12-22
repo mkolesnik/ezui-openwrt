@@ -86,7 +86,11 @@ def test_new_network_default_follows_lan(ezui, sweep_lab_resources) -> None:
     import ipaddress
 
     lan = lab_router.uci_section("network", "lan") or {}
-    subnet = ipaddress.IPv4Network(f"{lan.get('ipaddr')}/{lan.get('netmask')}", strict=False)
+    raw = str(lan.get("ipaddr") or "")
+    if "/" in raw and not lan.get("netmask"):
+        subnet = ipaddress.IPv4Network(raw, strict=False)
+    else:
+        subnet = ipaddress.IPv4Network(f"{raw}/{lan.get('netmask')}", strict=False)
     if not 16 <= subnet.prefixlen <= 24:
         pytest.skip("lab LAN prefix is outside the supported new-network range")
     expected = str(subnet.network_address + subnet.num_addresses + 1)

@@ -254,15 +254,6 @@ def test_iface_detail_returns_numeric_counters_and_carriers(tmp_path, monkeypatc
     }
 
 
-def test_lab_install_sets_debug_log():
-    from ezui.setup import with_debug_log
-
-    init = 'procd_set_param env PYTHONPATH=/usr/lib/ezui TZ="$(cat /etc/TZ 2>/dev/null)"\n'
-    got = with_debug_log(init)
-    assert "EZUI_LOG_LEVEL=DEBUG" in got
-    assert with_debug_log(got) == got
-
-
 def test_setup_preloads_lan_transition_before_bundle_move():
     import ezui.setup as setup
 

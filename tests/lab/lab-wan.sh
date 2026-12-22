@@ -1,7 +1,7 @@
 #!/bin/sh
-# Lab only. make install LAB=1
-# Lab forwards from WAN to this router's SSH, EZUI, and LuCI ports.
-# Also clear the root password so the VM returns to first-run setup.
+# Staging helper: make stage ROUTER=root@<staging-ip>
+# Forward WAN SSH, EZUI, and LuCI ports to this router's LAN address and
+# clear the root password so the staging VM returns to first-run setup.
 set -e
 passwd -d root >/dev/null 2>&1 || true
 LAN_IP=$(uci -q get network.lan.ipaddr) || {
@@ -25,7 +25,6 @@ forward() {
   uci set firewall."$id".dest_port="$port"
   uci set firewall."$id".target='DNAT'
   uci set firewall."$id".reflection='0'
-  uci set firewall."$id".ezui_type='forward'
 }
 
 forward ezui_lab_22 22 'EZUI lab 22'

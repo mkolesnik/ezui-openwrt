@@ -30,12 +30,15 @@ def _load_install_on_disk():
 
 
 iod = _load_install_on_disk()
-_require_root_chroot = iod.require_root_chroot
+
+
+oi = iod.image
+_require_root_chroot = oi.require_root_chroot
 
 
 @pytest.fixture(autouse=True)
 def _kmods_index(monkeypatch):
-    original = iod.fetch_text
+    original = oi.fetch_text
 
     def fetch(url, *, limit):
         target = getattr(url, "full_url", url)
@@ -43,30 +46,30 @@ def _kmods_index(monkeypatch):
             return '<a href="6.12.112-1-test/">'
         return original(url, limit=limit)
 
-    monkeypatch.setattr(iod, "fetch_text", fetch)
+    monkeypatch.setattr(oi, "fetch_text", fetch)
     # Image commands are faked in unit tests; run the real preflight only in its test.
-    monkeypatch.setattr(iod, "require_root_chroot", lambda: None)
+    monkeypatch.setattr(oi, "require_root_chroot", lambda: None)
 
 
 def test_root_chroot_preflight(monkeypatch):
-    monkeypatch.setattr(iod.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(oi.os, "geteuid", lambda: 0)
     _require_root_chroot()
 
-    monkeypatch.setattr(iod.os, "geteuid", lambda: 1000)
-    monkeypatch.setattr(iod, "run", lambda argv, **kwargs: SimpleNamespace(returncode=0, argv=argv))
+    monkeypatch.setattr(oi.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(oi, "run", lambda argv, **kwargs: SimpleNamespace(returncode=0, argv=argv))
     _require_root_chroot()
 
     monkeypatch.setattr(
-        iod, "run", lambda argv, **kwargs: SimpleNamespace(returncode=125, argv=argv)
+        oi, "run", lambda argv, **kwargs: SimpleNamespace(returncode=125, argv=argv)
     )
     with pytest.raises(SystemExit, match="needs root or CAP_SYS_CHROOT"):
         _require_root_chroot()
 
 
 def test_image_basename_bios_and_uefi():
-    assert iod.image_basename("25.12.6", False).endswith("generic-ext4-combined.img.gz")
-    assert iod.image_basename("25.12.6", True).endswith("generic-ext4-combined-efi.img.gz")
-    assert "25.12.6" in iod.image_url("25.12.6", False)
+    assert oi.image_basename("25.12.6", False).endswith("generic-ext4-combined.img.gz")
+    assert oi.image_basename("25.12.6", True).endswith("generic-ext4-combined-efi.img.gz")
+    assert "25.12.6" in oi.image_url("25.12.6", False)
 
 
 def test_root_partition_index_prefers_largest_linux():
@@ -84,14 +87,14 @@ def test_root_partition_index_prefers_largest_linux():
             ]
         }
     }
-    assert iod.root_partition_index(table) == 2
+    assert oi.root_partition_index(table) == 2
 
 
 def test_confirm_block_refuses_noninteractive(tmp_path):
     fake = tmp_path / "fakeblk"
     fake.write_bytes(b"x" * 1024)
     with (
-        mock.patch.object(iod, "is_block_device", return_value=True),
+        mock.patch.object(oi, "is_block_device", return_value=True),
         mock.patch.object(iod, "device_size_bytes", return_value=1024 * 1024),
         mock.patch.object(iod.sys.stdin, "isatty", return_value=False),
     ):
@@ -105,7 +108,7 @@ def test_confirm_block_default_n(tmp_path):
     stdin = io.StringIO("\n")
     stdin.isatty = lambda: True  # type: ignore[method-assign]
     with (
-        mock.patch.object(iod, "is_block_device", return_value=True),
+        mock.patch.object(oi, "is_block_device", return_value=True),
         mock.patch.object(iod, "device_size_bytes", return_value=1024),
         mock.patch.object(iod.sys, "stdin", stdin),
     ):
@@ -130,7 +133,9 @@ def test_board_d_all_physical_ports_script_has_no_wan():
 
 
 def test_first_boot_install_retains_unbound_wan_interfaces():
-    text = (ROOT / "packaging/uci-defaults-zz-ezui-install").read_text(encoding="utf-8")
+    text = (ROOT / "packaging/ezui-firstboot.init").read_text(encoding="utf-8")
+    assert text.startswith("#!/bin/sh /etc/rc.common\n")
+    assert "START=99" in text
     assert "uci -q show network.wan" in text
     assert "uci -q set network.wan=interface" in text
     assert "uci -q set network.wan.proto='dhcp'" in text
@@ -138,6 +143,9 @@ def test_first_boot_install_retains_unbound_wan_interfaces():
     assert "uci -q set network.wan6=interface" in text
     assert "uci -q set network.wan6.proto='dhcpv6'" in text
     assert "uci commit network" in text
+    assert "python3 -m ezui.setup install /tmp/ezui.new --offline" in text
+    assert "apk" not in text
+    assert "rm -f /etc/rc.d/S99ezui-firstboot /etc/init.d/ezui-firstboot" in text
 
 
 def test_gzip_uncompressed_size(tmp_path):
@@ -160,7 +168,7 @@ def test_assert_block_fits_image_refuses_small_disk(tmp_path):
     disk = tmp_path / "disk"
     disk.write_bytes(b"")
     with (
-        mock.patch.object(iod, "is_block_device", return_value=True),
+        mock.patch.object(oi, "is_block_device", return_value=True),
         mock.patch.object(iod, "device_size_bytes", return_value=64 * 1024 * 1024),
     ):
         with pytest.raises(SystemExit, match="need at least"):
@@ -247,16 +255,16 @@ def prepared_inputs(tmp_path, monkeypatch):
     image.write_bytes(gzip.compress(b"original image"))
     cache = tmp_path / "cache"
     cache.mkdir()
-    monkeypatch.setattr(iod, "CACHE", cache)
+    monkeypatch.setattr(oi, "CACHE", cache)
     # Cache policy has dedicated synthetic metadata tests; CIFS reports0777.
-    monkeypatch.setattr(iod, "ensure_cache_dir", lambda: None)
+    monkeypatch.setattr(oi, "ensure_cache_dir", lambda: None)
     (tmp_path / "sys-block").mkdir()
     monkeypatch.setattr(iod, "SYS_BLOCK", tmp_path / "sys-block")
     monkeypatch.setattr(iod, "swap_devices", lambda: (set(), set()))
     monkeypatch.setattr(iod.shutil, "which", lambda name: "/test/" + name)
-    monkeypatch.setattr(iod, "latest_version", lambda: "25.12.6")
-    monkeypatch.setattr(iod, "download_image", lambda *args: image)
-    monkeypatch.setattr(iod, "grow_root_partition", lambda path: None)
+    monkeypatch.setattr(oi, "latest_version", lambda: "25.12.6")
+    monkeypatch.setattr(oi, "download_image", lambda *args: image)
+    monkeypatch.setattr(oi, "grow_root_partition", lambda path: None)
     monkeypatch.setattr(iod, "customize_root", lambda *args: None)
     return bundle, image
 
@@ -342,7 +350,7 @@ def test_preparation_failure_preserves_sentinel(tmp_path, monkeypatch, prepared_
     if failure == "bundle":
         make_bundle(bundle, python="3.12")
     elif failure == "release":
-        monkeypatch.setattr(iod, "latest_version", lambda: "26.01.0")
+        monkeypatch.setattr(oi, "latest_version", lambda: "26.01.0")
     elif failure == "gzip":
         image.write_bytes(b"invalid gzip")
     elif failure == "tool":
@@ -352,9 +360,10 @@ def test_preparation_failure_preserves_sentinel(tmp_path, monkeypatch, prepared_
         def fail(*args):
             raise SystemExit(failure)
 
-        monkeypatch.setattr(
-            iod, "grow_root_partition" if failure == "geometry" else "customize_root", fail
-        )
+        if failure == "geometry":
+            monkeypatch.setattr(oi, "grow_root_partition", fail)
+        else:
+            monkeypatch.setattr(iod, "customize_root", fail)
     with pytest.raises(SystemExit):
         iod.install_on_disk(disk, uefi=False, ezui_tar=bundle)
     assert disk.read_bytes() == b"keep destination"
@@ -596,7 +605,7 @@ def test_image_symlink_cannot_redirect_host_write(tmp_path, absolute, synthetic_
     (outside / "sentinel").write_bytes(b"keep")
     synthetic_links(tree / "etc", outside if absolute else Path("../outside"))
     with pytest.raises(SystemExit, match="symlink"):
-        iod.tree_path(tree, "etc/sentinel")
+        oi.tree_path(tree, "etc/sentinel")
     assert (outside / "sentinel").read_bytes() == b"keep"
 
 
@@ -604,10 +613,10 @@ def test_sparse_copy_is_byte_exact_and_never_overwrites_existing(tmp_path):
     source, output = tmp_path / "source", tmp_path / "output"
     data = b"a" + b"\0" * (2 * 1024 * 1024) + b"z" + b"\0" * 4096
     source.write_bytes(data)
-    iod.copy_sparse(source, output)
+    oi.copy_sparse(source, output)
     assert output.read_bytes() == data
     with pytest.raises(FileExistsError):
-        iod.copy_sparse(source, output)
+        oi.copy_sparse(source, output)
     assert output.read_bytes() == data
 
 
@@ -621,7 +630,7 @@ def test_sparse_stream_preserves_zero_blocks_between_data_and_at_end():
 
     data = b"a" * 4096 + b"\0" * 4096 + b"z" * 4096 + b"\0" * 4096
     output = Output()
-    iod.copy_sparse_stream(io.BytesIO(data), output)
+    oi.copy_sparse_stream(io.BytesIO(data), output)
     assert output.tell() == len(data)
     assert output.getvalue() == data[:-4096]
     assert output.written == 8192
@@ -631,7 +640,7 @@ def test_rootfs_assembly_preserves_prefix_suffix_and_zero_overwrites(tmp_path):
     disk, rootfs = tmp_path / "disk", tmp_path / "rootfs"
     disk.write_bytes(b"a" * 512 + b"x" * 1024 + b"z" * 512)
     rootfs.write_bytes(b"\0" * 1024)
-    iod.write_rootfs(disk, rootfs, 1, 2)
+    oi.write_rootfs(disk, rootfs, 1, 2)
     assert disk.read_bytes() == b"a" * 512 + b"\0" * 1024 + b"z" * 512
     assert sorted(path.name for path in tmp_path.iterdir()) == ["disk", "rootfs"]
 
@@ -639,11 +648,11 @@ def test_rootfs_assembly_preserves_prefix_suffix_and_zero_overwrites(tmp_path):
 def test_subprocess_timeout_becomes_bounded_failure(monkeypatch):
     def timeout(argv, **kwargs):
         assert kwargs["timeout"] == 300
-        raise iod.CommandError(argv[0], 124, "timeout")
+        raise oi.CommandError(argv[0], 124, "timeout")
 
-    monkeypatch.setattr(iod, "run_installer", timeout)
+    monkeypatch.setattr(oi, "run_installer", timeout)
     with pytest.raises(SystemExit, match="could not complete"):
-        iod.run(["test-tool"])
+        oi.run(["test-tool"])
 
 
 def test_download_systemexit_cleans_owned_partial(tmp_path, monkeypatch):
@@ -653,9 +662,9 @@ def test_download_systemexit_cleans_owned_partial(tmp_path, monkeypatch):
     def failed(*args, **kwargs):
         raise SystemExit("download failed")
 
-    monkeypatch.setattr(iod.urllib.request, "urlopen", failed)
+    monkeypatch.setattr(oi.urllib.request, "urlopen", failed)
     with pytest.raises(SystemExit, match="download failed"):
-        iod.download("https://example.invalid/input", existing)
+        oi.download("https://example.invalid/input", existing)
     assert existing.read_bytes() == b"old"
     assert list(tmp_path.iterdir()) == [existing]
 
@@ -683,8 +692,8 @@ def test_supported_partition_geometry(tmp_path, monkeypatch, label, root_type, b
             ],
         }
     }
-    monkeypatch.setattr(iod, "sfdisk_json", lambda path: table)
-    assert iod.partition_geometry(disk) == (11, 40)
+    monkeypatch.setattr(oi, "sfdisk_json", lambda path: table)
+    assert oi.partition_geometry(disk) == (11, 40)
 
 
 @pytest.mark.parametrize(
@@ -720,9 +729,9 @@ def test_invalid_partition_geometry(tmp_path, monkeypatch, damage):
         first["type"], root["type"] = "83", "ef"
     else:
         root["node"] = "disk1"
-    monkeypatch.setattr(iod, "sfdisk_json", lambda path: {"partitiontable": header})
+    monkeypatch.setattr(oi, "sfdisk_json", lambda path: {"partitiontable": header})
     with pytest.raises(SystemExit, match="partition"):
-        iod.partition_geometry(disk)
+        oi.partition_geometry(disk)
 
 
 def make_image_tree(tmp_path):
@@ -803,12 +812,14 @@ def test_native_apk_fetch_closure_then_offline_install(tmp_path, monkeypatch):
     tree = make_image_tree(tmp_path)
     installed = tree / "installed"
     simulated = False
-    monkeypatch.setattr(iod, "download", fake_apk_download)
+    monkeypatch.setattr(oi, "download", fake_apk_download)
 
     def apk(argv, **kwargs):
         nonlocal simulated
         assert argv[:3] == ["chroot", str(tree), "/usr/bin/apk"]
         assert "--repositories-file" in argv and "--no-cache" in argv
+        if "query" in argv:
+            assert "ip-full" in argv
         if "add" in argv:
             assert {"--no-network", "--no-scripts", "--no-commit-hooks"} <= set(argv)
             assert "--allow-untrusted" not in argv
@@ -842,13 +853,19 @@ def test_native_apk_fetch_closure_then_offline_install(tmp_path, monkeypatch):
                 )
         return fake_native_phase(tree, argv)
 
-    monkeypatch.setattr(iod, "run", apk)
-    iod.install_apks_in_tree(tree, "25.12.6")
+    monkeypatch.setattr(oi, "run", apk)
+    oi.install_apks_in_tree(tree, "25.12.6", extra_roots=("ip-full", "ip-full"))
     assert installed.read_bytes() == b"dependency"
     assert (tree / "usr/bin/sort").readlink() == Path("/usr/libexec/sort-coreutils")
     assert (tree / "usr/bin/awk").readlink() == Path("/usr/bin/gawk")
     assert list((tree / "tmp").iterdir()) == []
     assert (tree / "etc/resolv.conf").read_bytes() == b"original resolver"
+
+
+def test_install_apks_in_tree_rejects_invalid_extra_root(tmp_path):
+    tree = make_image_tree(tmp_path)
+    with pytest.raises(SystemExit, match="invalid APK root"):
+        oi.install_apks_in_tree(tree, "25.12.6", extra_roots=("bad root",))
 
 
 def test_apply_alternatives_selects_highest_priority_and_replaces_files(tmp_path):
@@ -868,11 +885,11 @@ def test_apply_alternatives_selects_highest_priority_and_replaces_files(tmp_path
         "200:/usr/bin/awk:/usr/bin/gawk 100:/usr/bin/awk:/usr/bin/old-sort\n"
     )
 
-    iod.apply_alternatives(tree)
+    oi.apply_alternatives(tree)
 
     assert (tree / "usr/bin/sort").readlink() == Path("/usr/libexec/sort-coreutils")
     assert (tree / "usr/bin/awk").readlink() == Path("/usr/bin/gawk")
-    iod.verify_alternatives(tree)
+    oi.verify_alternatives(tree)
 
 
 @pytest.mark.parametrize(
@@ -907,7 +924,7 @@ def test_apply_alternatives_rejects_bad_metadata(tmp_path, metadata, message):
     (tree / "lib/apk/packages/pkg.alternatives").write_text(metadata + "\n")
 
     with pytest.raises(SystemExit, match=message):
-        iod.apply_alternatives(tree)
+        oi.apply_alternatives(tree)
 
 
 def test_apply_alternatives_refuses_symlink_ancestors(tmp_path):
@@ -920,9 +937,9 @@ def test_apply_alternatives_refuses_symlink_ancestors(tmp_path):
     (tree / "lib/apk/packages/pkg.alternatives").write_text("300:/usr/bin/sort:/usr/bin/gawk\n")
 
     with pytest.raises(SystemExit, match="symlink"):
-        iod.apply_alternatives(tree)
+        oi.apply_alternatives(tree)
     with pytest.raises(SystemExit, match="symlink"):
-        iod.verify_alternatives(tree)
+        oi.verify_alternatives(tree)
 
 
 @pytest.mark.parametrize("fault", ["missing", "file", "wrong"])
@@ -936,7 +953,7 @@ def test_verify_alternatives_requires_required_links(tmp_path, fault):
         (tree / "usr/bin/awk").symlink_to("/usr/libexec/sort-coreutils")
 
     with pytest.raises(SystemExit, match="image alternative missing or wrong"):
-        iod.verify_alternatives(tree)
+        oi.verify_alternatives(tree)
 
 
 @pytest.mark.parametrize(
@@ -976,7 +993,7 @@ def test_native_apk_failure_cleans_stage(tmp_path, monkeypatch, failure):
             raise SystemExit("APK index unavailable")
         return fake_apk_download(*args, **kwargs)
 
-    monkeypatch.setattr(iod, "download", download)
+    monkeypatch.setattr(oi, "download", download)
 
     def apk(argv, **kwargs):
         operation = (
@@ -1008,9 +1025,9 @@ def test_native_apk_failure_cleans_stage(tmp_path, monkeypatch, failure):
                 (stage / "libdep-1.apk").write_bytes(b"XXXXXXXXXX")
         return result
 
-    monkeypatch.setattr(iod, "run", apk)
+    monkeypatch.setattr(oi, "run", apk)
     with pytest.raises(SystemExit, match="APK"):
-        iod.install_apks_in_tree(tree, "25.12.6")
+        oi.install_apks_in_tree(tree, "25.12.6")
     assert list((tree / "tmp").iterdir()) == []
     assert (tree / "etc/resolv.conf").read_bytes() == b"original resolver"
 
@@ -1021,9 +1038,9 @@ def test_native_apk_refuses_wrong_image_release(tmp_path, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("wrong release reached package execution")
 
-    monkeypatch.setattr(iod, "run", forbidden)
+    monkeypatch.setattr(oi, "run", forbidden)
     with pytest.raises(SystemExit, match="release"):
-        iod.install_apks_in_tree(tree, "25.12.5")
+        oi.install_apks_in_tree(tree, "25.12.5")
     assert list((tree / "tmp").iterdir()) == []
     assert (tree / "etc/resolv.conf").read_bytes() == b"original resolver"
 
@@ -1035,10 +1052,10 @@ def test_native_apk_refuses_wrong_image_release(tmp_path, monkeypatch):
 )
 def test_fsck_unacceptable_status_refuses(monkeypatch, code):
     monkeypatch.setattr(
-        iod, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, code, "bad", "fs")
+        oi, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, code, "bad", "fs")
     )
     with pytest.raises(SystemExit, match="filesystem check"):
-        iod.check_filesystem(Path("/owned/rootfs"), repair=True)
+        oi.check_filesystem(Path("/owned/rootfs"), repair=True)
 
 
 def test_regular_destination_used_as_loop_or_swap_is_refused(tmp_path, monkeypatch):
@@ -1063,7 +1080,7 @@ def test_input_cache_alias_is_rejected_without_mutation(
     tmp_path, monkeypatch, prepared_inputs, synthetic_links
 ):
     bundle, _ = prepared_inputs
-    cache = iod.CACHE
+    cache = oi.CACHE
     cached = cache / "apks-25.12.6/libdep-1.apk"
     cached.parent.mkdir()
     cached.write_bytes(b"cached input")
@@ -1084,7 +1101,7 @@ def test_sparse_copy_failure_leaves_existing_destination_and_cleans_prepared(
     def failed_copy(*args, **kwargs):
         raise SystemExit("copy timed out")
 
-    monkeypatch.setattr(iod, "copy_sparse_stream", failed_copy)
+    monkeypatch.setattr(oi, "copy_sparse_stream", failed_copy)
     with pytest.raises(SystemExit, match="copy timed out"):
         iod.install_on_disk(disk, uefi=False, ezui_tar=bundle)
     assert disk.read_bytes() == b"sentinel"
@@ -1150,9 +1167,9 @@ def test_complete_download_is_published_and_partial_removed(tmp_path, monkeypatc
     target = tmp_path / "input"
     target.write_bytes(b"old")
     monkeypatch.setattr(
-        iod.urllib.request, "urlopen", lambda url, **kw: http_response(b"complete", url)
+        oi.urllib.request, "urlopen", lambda url, **kw: http_response(b"complete", url)
     )
-    iod.download("https://example.invalid/input", target)
+    oi.download("https://example.invalid/input", target)
     assert target.read_bytes() == b"complete"
     assert list(tmp_path.iterdir()) == [target]
 
@@ -1160,11 +1177,11 @@ def test_complete_download_is_published_and_partial_removed(tmp_path, monkeypatc
 def test_download_deadline_preserves_prior_input(tmp_path, monkeypatch):
     target = tmp_path / "input"
     target.write_bytes(b"old")
-    monkeypatch.setattr(iod.urllib.request, "urlopen", lambda url, **kw: http_response(b"new", url))
+    monkeypatch.setattr(oi.urllib.request, "urlopen", lambda url, **kw: http_response(b"new", url))
     times = iter([0, 301])
-    monkeypatch.setattr(iod.time, "monotonic", lambda: next(times))
+    monkeypatch.setattr(oi.time, "monotonic", lambda: next(times))
     with pytest.raises(SystemExit, match="timed out"):
-        iod.download("https://example.invalid/input", target)
+        oi.download("https://example.invalid/input", target)
     assert target.read_bytes() == b"old"
     assert list(tmp_path.iterdir()) == [target]
 
@@ -1173,7 +1190,7 @@ def test_hardlinked_cache_input_refuses_before_download(tmp_path, monkeypatch, p
     bundle, _ = prepared_inputs
     disk = tmp_path / "disk"
     disk.write_bytes(b"sentinel")
-    cached = iod.CACHE / "other.img.gz"
+    cached = oi.CACHE / "other.img.gz"
     cached.write_bytes(b"cached")
     actual_samefile = Path.samefile
     monkeypatch.setattr(
@@ -1185,7 +1202,7 @@ def test_hardlinked_cache_input_refuses_before_download(tmp_path, monkeypatch, p
     def forbidden_download(*args):
         raise AssertionError("aliased target reached download")
 
-    monkeypatch.setattr(iod, "download_image", forbidden_download)
+    monkeypatch.setattr(oi, "download_image", forbidden_download)
     with pytest.raises(SystemExit, match="aliases input"):
         iod.install_on_disk(disk, uefi=False, ezui_tar=bundle)
     assert disk.read_bytes() == b"sentinel"
@@ -1202,7 +1219,7 @@ def http_response(data, url):
 def cache_layout(tmp_path, monkeypatch):
     cache = tmp_path / "cache"
     cache.mkdir()
-    monkeypatch.setattr(iod, "CACHE", cache)
+    monkeypatch.setattr(oi, "CACHE", cache)
     metadata = {
         path: SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0, st_gid=0, st_nlink=2)
         for path in cache.absolute().parents
@@ -1247,7 +1264,7 @@ def test_unsafe_cache_layout_rejected(cache_layout, fault):
         if fault == "foreign-sticky-parent":
             parent.st_mode |= stat.S_ISVTX
     with pytest.raises(SystemExit) as caught:
-        iod.ensure_cache_dir()
+        oi.ensure_cache_dir()
     message = str(caught.value)
     assert "unsafe cache" in message
     assert "remove it" in message
@@ -1258,7 +1275,7 @@ def test_root_owned_sticky_ancestor_and_protected_cache_allowed(cache_layout):
     metadata[cache.parent] = SimpleNamespace(
         st_mode=stat.S_IFDIR | 0o1777, st_uid=0, st_gid=0, st_nlink=2
     )
-    iod.ensure_cache_dir()
+    oi.ensure_cache_dir()
     assert cache.is_dir()
 
 
@@ -1269,7 +1286,7 @@ def test_root_owned_sticky_ancestor_and_protected_cache_allowed(cache_layout):
 )
 def test_untrusted_cached_entry_never_read(cache_layout, monkeypatch, fault):
     cache, metadata = cache_layout
-    image = cache / iod.image_basename("25.12.6", False)
+    image = cache / oi.image_basename("25.12.6", False)
     image.write_bytes(b"untrusted")
     info = SimpleNamespace(
         st_mode=stat.S_IFREG | 0o600, st_uid=os.geteuid(), st_gid=os.getegid(), st_nlink=1
@@ -1285,9 +1302,9 @@ def test_untrusted_cached_entry_never_read(cache_layout, monkeypatch, fault):
         info.st_nlink = 2
     else:
         info.st_mode = stat.S_IFDIR | 0o700
-    monkeypatch.setattr(iod, "fetch_text", lambda *args, **kw: "0" * 64 + " *" + image.name + "\n")
+    monkeypatch.setattr(oi, "fetch_text", lambda *args, **kw: "0" * 64 + " *" + image.name + "\n")
     with pytest.raises(SystemExit, match="unsafe cache"):
-        iod.download_image("25.12.6", False)
+        oi.download_image("25.12.6", False)
     assert image.read_bytes() == b"untrusted"
 
 
@@ -1304,7 +1321,7 @@ def test_untrusted_cached_entry_never_read(cache_layout, monkeypatch, fault):
 )
 def test_official_checksum_binds_cached_image(cache_layout, monkeypatch, fault):
     cache, metadata = cache_layout
-    image = cache / iod.image_basename("25.12.6", False)
+    image = cache / oi.image_basename("25.12.6", False)
     payload = gzip.compress(b"official stock")
     image.write_bytes(payload)
     metadata[image] = SimpleNamespace(
@@ -1331,12 +1348,12 @@ def test_official_checksum_binds_cached_image(cache_layout, monkeypatch, fault):
         assert kwargs["limit"] == 512 * 1024
         return manifest
 
-    monkeypatch.setattr(iod, "fetch_text", fetch)
+    monkeypatch.setattr(oi, "fetch_text", fetch)
     if fault == "none":
-        assert iod.download_image("25.12.6", False) == image
+        assert oi.download_image("25.12.6", False) == image
     else:
         with pytest.raises(SystemExit, match="checksum"):
-            iod.download_image("25.12.6", False)
+            oi.download_image("25.12.6", False)
     assert image.read_bytes() == payload
 
 
@@ -1344,17 +1361,17 @@ def test_download_redirect_and_byte_limit_preserve_prior_file(tmp_path, monkeypa
     target = tmp_path / "target"
     target.write_bytes(b"keep")
     monkeypatch.setattr(
-        iod.urllib.request,
+        oi.urllib.request,
         "urlopen",
         lambda *a, **kw: http_response(b"new", "http://untrusted.invalid/"),
     )
     with pytest.raises(SystemExit, match="redirected"):
-        iod.download("https://example.invalid/pinned", target)
+        oi.download("https://example.invalid/pinned", target)
     monkeypatch.setattr(
-        iod.urllib.request, "urlopen", lambda url, **kw: http_response(b"too large", url)
+        oi.urllib.request, "urlopen", lambda url, **kw: http_response(b"too large", url)
     )
     with pytest.raises(SystemExit, match="size limit"):
-        iod.download("https://example.invalid/pinned", target, limit=1)
+        oi.download("https://example.invalid/pinned", target, limit=1)
     assert target.read_bytes() == b"keep"
     assert list(tmp_path.iterdir()) == [target]
 
@@ -1363,10 +1380,10 @@ def test_download_checksum_mismatch_never_publishes(tmp_path, monkeypatch):
     target = tmp_path / "target"
     target.write_bytes(b"prior")
     monkeypatch.setattr(
-        iod.urllib.request, "urlopen", lambda url, **kw: http_response(b"corrupt", url)
+        oi.urllib.request, "urlopen", lambda url, **kw: http_response(b"corrupt", url)
     )
     with pytest.raises(SystemExit, match="checksum"):
-        iod.download("https://example.invalid/pinned", target, expected_sha256="0" * 64)
+        oi.download("https://example.invalid/pinned", target, expected_sha256="0" * 64)
     assert target.read_bytes() == b"prior"
     assert list(tmp_path.iterdir()) == [target]
 
@@ -1378,9 +1395,9 @@ def test_download_checksum_mismatch_never_publishes(tmp_path, monkeypatch):
 )
 def test_checksum_manifest_rejects_unsafe_path_spellings(cache_layout, monkeypatch, name):
     cache, _ = cache_layout
-    monkeypatch.setattr(iod, "fetch_text", lambda *a, **kw: "0" * 64 + " *" + name + "\n")
+    monkeypatch.setattr(oi, "fetch_text", lambda *a, **kw: "0" * 64 + " *" + name + "\n")
     with pytest.raises(SystemExit, match="checksum manifest"):
-        iod.download_image("25.12.6", False)
+        oi.download_image("25.12.6", False)
     assert list(cache.iterdir()) == []
 
 
@@ -1388,7 +1405,7 @@ def test_checksum_manifest_unrelated_printable_names_are_data():
     name = "openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz"
     digest = "a" * 64
     manifest = digest + " *" + name + "\n" + "b" * 64 + " *nested/package~1@tag=2 (release).apk\n"
-    assert iod.image_checksum(manifest, name) == digest
+    assert oi.image_checksum(manifest, name) == digest
 
 
 @pytest.mark.parametrize(
@@ -1424,7 +1441,7 @@ def test_native_catalog_rejects_invalid_or_partial_result(fault):
         rows[0]["file-size"] = 65 * 1024 * 1024
     output = "not json" if fault == "bad-json" else json.dumps(rows)
     with pytest.raises(SystemExit, match="invalid native APK closure"):
-        iod.apk_catalog(subprocess.CompletedProcess(["query"], 0, output, stderr))
+        oi.apk_catalog(subprocess.CompletedProcess(["query"], 0, output, stderr))
 
 
 def test_actual_missing_native_dependency_preserves_destination(
@@ -1442,10 +1459,10 @@ def test_actual_missing_native_dependency_preserves_destination(
             )
         return fake_native_phase(tree, argv)
 
-    monkeypatch.setattr(iod, "run", apk)
-    monkeypatch.setattr(iod, "download", fake_apk_download)
+    monkeypatch.setattr(oi, "run", apk)
+    monkeypatch.setattr(oi, "download", fake_apk_download)
     monkeypatch.setattr(
-        iod, "customize_root", lambda *args: iod.install_apks_in_tree(tree, "25.12.6")
+        iod, "customize_root", lambda *args: oi.install_apks_in_tree(tree, "25.12.6")
     )
     with pytest.raises(SystemExit, match="native APK closure"):
         iod.install_on_disk(destination, uefi=False, ezui_tar=bundle)
@@ -1480,10 +1497,10 @@ def test_native_catalog_url_cannot_redirect_download(tmp_path, monkeypatch, faul
         assert "query" in argv
         return subprocess.CompletedProcess(argv, 0, json.dumps(rows), "")
 
-    monkeypatch.setattr(iod, "run", apk)
-    monkeypatch.setattr(iod, "download", fake_apk_download)
+    monkeypatch.setattr(oi, "run", apk)
+    monkeypatch.setattr(oi, "download", fake_apk_download)
     with pytest.raises(SystemExit, match="APK URL"):
-        iod.install_apks_in_tree(tree, "25.12.6")
+        oi.install_apks_in_tree(tree, "25.12.6")
     assert list((tree / "tmp").iterdir()) == []
     assert (tree / "etc/resolv.conf").read_bytes() == b"original resolver"
 
@@ -1492,17 +1509,17 @@ def test_download_size_mismatch_cleans_partial(tmp_path, monkeypatch):
     target = tmp_path / "input"
     target.write_bytes(b"prior")
     monkeypatch.setattr(
-        iod.urllib.request, "urlopen", lambda url, **kw: http_response(b"short", url)
+        oi.urllib.request, "urlopen", lambda url, **kw: http_response(b"short", url)
     )
     with pytest.raises(SystemExit, match="size does not match"):
-        iod.download("https://example.invalid/pinned", target, expected_size=10, limit=10)
+        oi.download("https://example.invalid/pinned", target, expected_size=10, limit=10)
     assert target.read_bytes() == b"prior"
     assert list(tmp_path.iterdir()) == [target]
 
 
 def test_missing_destination_cannot_be_created_as_cache(tmp_path, monkeypatch):
     target = tmp_path / "cache"
-    monkeypatch.setattr(iod, "CACHE", target)
+    monkeypatch.setattr(oi, "CACHE", target)
     with pytest.raises(SystemExit, match="aliases image cache"):
         iod.install_on_disk(target, uefi=False, ezui_tar=tmp_path / "bundle")
     assert not target.exists()
@@ -1523,7 +1540,15 @@ def test_customize_root_disables_newer_ext4_features(tmp_path, monkeypatch):
         commands.append(argv)
         if argv[0] == "debugfs":
             tree = Path(argv[2][len("rdump / ") :])
-            for part in ("dev", "proc", "sys", "etc/board.d", "etc/uci-defaults", "usr/lib"):
+            for part in (
+                "dev",
+                "proc",
+                "sys",
+                "etc/board.d",
+                "etc/init.d",
+                "etc/rc.d",
+                "usr/lib",
+            ):
                 (tree / part).mkdir(parents=True, exist_ok=True)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
@@ -1531,19 +1556,19 @@ def test_customize_root_disables_newer_ext4_features(tmp_path, monkeypatch):
         dest.write_bytes(b"rootfs")
         return 1, 2
 
-    monkeypatch.setattr(iod, "extract_rootfs", fake_extract)
-    monkeypatch.setattr(iod, "check_filesystem", lambda *args, **kwargs: None)
-    monkeypatch.setattr(iod, "install_apks_in_tree", lambda *args, **kwargs: None)
+    monkeypatch.setattr(oi, "extract_rootfs", fake_extract)
+    monkeypatch.setattr(oi, "check_filesystem", lambda *args, **kwargs: None)
+    monkeypatch.setattr(oi, "install_apks_in_tree", lambda *args, **kwargs: None)
     monkeypatch.setattr(iod, "verify_runtime", lambda *args, **kwargs: None)
-    monkeypatch.setattr(iod, "verify_alternatives", lambda *args, **kwargs: None)
-    monkeypatch.setattr(iod, "write_rootfs", lambda *args, **kwargs: None)
-    monkeypatch.setattr(iod, "run", fake_run)
+    monkeypatch.setattr(oi, "verify_alternatives", lambda *args, **kwargs: None)
+    monkeypatch.setattr(oi, "write_rootfs", lambda *args, **kwargs: None)
+    monkeypatch.setattr(oi, "run", fake_run)
 
     iod.customize_root(device, "25.12.6", bundle)
 
     mkfs = next(command for command in commands if command[0] == "mkfs.ext4")
     features = mkfs[mkfs.index("-O") + 1]
-    assert features == iod.MKFS_FEATURES
+    assert features == oi.MKFS_FEATURES
     assert "^orphan_file" in features
     assert "^metadata_csum_seed" in features
 
@@ -1554,7 +1579,7 @@ def test_build_live_cd_refuses_directory_destination(tmp_path, monkeypatch):
     output.mkdir()
     (output / "sha256sums").mkdir()
     monkeypatch.setattr(iod.shutil, "which", lambda name: "/ok/" + name)
-    monkeypatch.setattr(iod, "latest_version", lambda: "25.12.6")
+    monkeypatch.setattr(oi, "latest_version", lambda: "25.12.6")
 
     def forbidden(*args):
         raise AssertionError("directory conflict reached image baking")
@@ -1593,7 +1618,7 @@ def test_build_live_cd_reports_uncreatable_output(tmp_path, monkeypatch):
     blocker = tmp_path / "blocker"
     blocker.write_text("file")
     monkeypatch.setattr(iod.shutil, "which", lambda name: "/ok/" + name)
-    monkeypatch.setattr(iod, "latest_version", lambda: "25.12.6")
+    monkeypatch.setattr(oi, "latest_version", lambda: "25.12.6")
 
     def forbidden(*args):
         raise AssertionError("uncreatable output reached image baking")
@@ -1609,7 +1634,7 @@ def test_build_live_cd_keeps_stage_after_incomplete_rollback(tmp_path, monkeypat
     output = tmp_path / "live-cd"
     output.mkdir()
     monkeypatch.setattr(iod.shutil, "which", lambda name: "/ok/" + name)
-    monkeypatch.setattr(iod, "latest_version", lambda: "25.12.6")
+    monkeypatch.setattr(oi, "latest_version", lambda: "25.12.6")
 
     def fake_bake(version, uefi, ezui_tar, path):
         path.write_bytes(b"image")
@@ -1638,7 +1663,7 @@ def test_build_live_cd_keeps_stage_after_incomplete_rollback(tmp_path, monkeypat
         "fetch_alpine_packages",
         lambda _branch, _dest: _fake_alpine_packages(tmp_path / "apks"),
     )
-    monkeypatch.setattr(iod, "run", fake_run)
+    monkeypatch.setattr(oi, "run", fake_run)
     monkeypatch.setattr(iod, "_publish_live_payload", fail_publish)
     with pytest.raises(OSError, match="publish failed"):
         iod.build_live_cd(output, bundle)
@@ -1678,7 +1703,7 @@ def test_publish_live_payload_preserves_backup_on_restore_failure(tmp_path, monk
 def test_build_live_cd_rejects_dangling_symlink_outputs(tmp_path, monkeypatch):
     bundle = make_bundle(tmp_path / "bundle.tar.gz")
     monkeypatch.setattr(iod.shutil, "which", lambda name: "/ok/" + name)
-    monkeypatch.setattr(iod, "latest_version", lambda: "25.12.6")
+    monkeypatch.setattr(oi, "latest_version", lambda: "25.12.6")
     dangling = tmp_path / "dangling"
     dangling.symlink_to(tmp_path / "missing")
     with pytest.raises(SystemExit, match="invalid output path"):
@@ -1787,8 +1812,8 @@ def test_parse_alpine_package_index_and_fetch_packages(monkeypatch, tmp_path):
         "lsblk": "1.0-r0",
         "libmount": "4.0-r0",
     }
-    monkeypatch.setattr(iod, "fetch_bytes", fake_bytes)
-    monkeypatch.setattr(iod, "download", fake_download)
+    monkeypatch.setattr(oi, "fetch_bytes", fake_bytes)
+    monkeypatch.setattr(oi, "download", fake_download)
     packages = iod.fetch_alpine_packages("v3.25", tmp_path / "apks")
     assert sorted(packages) == sorted(iod.ALPINE_TOOL_PACKAGES)
     assert {name for _url, name in requests} == {
@@ -1887,7 +1912,7 @@ def test_build_live_cd_bakes_payload_builds_iso_and_publishes(tmp_path, monkeypa
         iso_out.write_bytes(b"fake iso")
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    monkeypatch.setattr(iod, "latest_version", lambda: "25.12.6")
+    monkeypatch.setattr(oi, "latest_version", lambda: "25.12.6")
     monkeypatch.setattr(iod.shutil, "which", lambda name: "/ok/" + name)
     monkeypatch.setattr(iod, "bake_image", fake_bake)
     monkeypatch.setattr(
@@ -1897,7 +1922,7 @@ def test_build_live_cd_bakes_payload_builds_iso_and_publishes(tmp_path, monkeypa
     )
     monkeypatch.setattr(iod, "fetch_alpine_iso", lambda _release: base_iso)
     monkeypatch.setattr(iod, "fetch_alpine_packages", lambda _branch, _dest: packages)
-    monkeypatch.setattr(iod, "run", fake_run)
+    monkeypatch.setattr(oi, "run", fake_run)
 
     iod.build_live_cd(output, bundle)
 
@@ -1938,7 +1963,7 @@ def test_build_live_cd_failure_preserves_existing_iso_and_cleans_stage(tmp_path,
     def fail_run(argv, **kwargs):
         raise SystemExit("xorriso failed")
 
-    monkeypatch.setattr(iod, "latest_version", lambda: "25.12.6")
+    monkeypatch.setattr(oi, "latest_version", lambda: "25.12.6")
     monkeypatch.setattr(iod.shutil, "which", lambda name: "/ok/" + name)
     monkeypatch.setattr(iod, "bake_image", fake_bake)
     monkeypatch.setattr(
@@ -1952,7 +1977,7 @@ def test_build_live_cd_failure_preserves_existing_iso_and_cleans_stage(tmp_path,
         "fetch_alpine_packages",
         lambda _branch, _dest: _fake_alpine_packages(tmp_path / "apks"),
     )
-    monkeypatch.setattr(iod, "run", fail_run)
+    monkeypatch.setattr(oi, "run", fail_run)
     with pytest.raises(SystemExit, match="xorriso failed"):
         iod.build_live_cd(output, bundle)
     assert iso.read_bytes() == b"old iso"
@@ -1963,7 +1988,7 @@ def test_build_live_cd_failure_preserves_existing_iso_and_cleans_stage(tmp_path,
 def test_build_live_cd_failure_removes_new_output_dirs(tmp_path, monkeypatch):
     bundle = make_bundle(tmp_path / "bundle.tar.gz")
     output = tmp_path / "new" / "nested" / "live-cd"
-    monkeypatch.setattr(iod, "latest_version", lambda: "25.12.6")
+    monkeypatch.setattr(oi, "latest_version", lambda: "25.12.6")
     monkeypatch.setattr(iod.shutil, "which", lambda name: "/ok/" + name)
     monkeypatch.setattr(
         iod, "bake_image", lambda *_args: (_ for _ in ()).throw(SystemExit("bake failed"))

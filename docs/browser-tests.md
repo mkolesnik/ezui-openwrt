@@ -1,36 +1,44 @@
 # Browser tests
 
 Headless [Playwright](https://playwright.dev/python/) tests under `tests/browser/`
-against a live EZUI router (`make test-browser`).
+against a disposable EZUI router (`make test-browser`).
 
 ## Stack
 
 - **pytest** / **pytest-bdd**: Gherkin in `tests/browser/features/`
 - **Playwright**: Chromium
+- **QEMU**: disposable OpenWrt VM built by `make vm`
 
 Test responsibilities follow [CODING.md](../CODING.md#testing-and-delivery) and [DESIGN.md](../DESIGN.md#product-proof-and-validation).
 
 ## Environment
 
-Set by `make test-browser` from Makefile `ROUTER`:
+`make test-browser` boots a fresh QEMU overlay of the E2E template and sets the
+connection variables for the test process:
 
 | Variable | Purpose |
 |----------|---------|
-| `EZUI_BASE_URL` | Router HTTP base |
-| `EZUI_ROUTER` | SSH target for lab teardown |
-| `EZUI_ADMIN_PASSWORD` | Only if router has root password |
-| `EZUI_LAB_SSH_COMMAND` | SSH executable/options, exported from Makefile `SSH` |
-| `EZUI_LAB_SSH_IDENTITY` | Explicit SSH identity; takes precedence |
+| `EZUI_BASE_URL` | Forwarded EZUI HTTP base on a loopback address |
+| `EZUI_ROUTER` | SSH target inside the VM's loopback forward |
+| `EZUI_LAB_SSH_COMMAND` | SSH options for that VM |
+| `EZUI_LAB_SSH_IDENTITY` | Optional explicit SSH identity |
 
-Lab password teardown requirements are in [AGENTS.md](../AGENTS.md#commands).
+The QEMU harness owns the VM, deploys the current bundle, provisions test-only
+config and mock clients, forwards management ports, and removes the overlay on
+exit. Do not point these variables at the staging VM or a real router.
 
 ## Commands
 
 ```bash
 make -o .venv/bin/python verify
 make -o .venv/bin/python test
-make -o .venv/bin/python test-browser ROUTER=root@lab-host
+make -o .venv/bin/python vm
+make -o .venv/bin/python test-browser
 ```
+
+`make test-browser` depends on `make vm`, which builds or refreshes the latest
+OpenWrt template under `.local/e2e/templates/` and keeps the pinned older
+template for upgrade tests.
 
 ## Helpers (`tests/browser/support/`)
 
@@ -39,7 +47,7 @@ make -o .venv/bin/python test-browser ROUTER=root@lab-host
 - **auth**: authenticated shell
 - **navigation**: cache-bypass `goto`
 - **waits**: slow UCI-backed saves
-- **lab_router**: SSH ownership/baseline checks, owned-resource cleanup, lab password teardown
+- **lab_router**: SSH ownership/baseline checks, owned-resource cleanup, root password teardown
 
 ## Adding scenarios
 
@@ -51,13 +59,13 @@ make -o .venv/bin/python test-browser ROUTER=root@lab-host
 
 Select checks and record evidence under [AGENTS.md completeness loop](../AGENTS.md#completeness-loop).
 
-Run one suite at a time per lab.
-Router script and browser session acquire same lab lock and fail if another run holds it.
+Each test command owns its disposable VM and overlay.
+The router script and browser session still acquire the in-guest run lock and fail if another run holds it.
 Browser preflight refuses pre-existing reserved network/rule/host names rather than deleting them.
 Cleanup requires active ownership; it never sweeps all parental rules.
 Created child IDs are tracked separately; baseline profiles and management keys/forwards remain protected.
 Cleanup and password-reset failures fail command.
-After interrupted process, inspect remaining lock/resources before manually removing exact owned leftovers.
+After an interrupted process, the next run removes stale VM run directories whose owner is gone.
 
 Firewall mutation scenarios use `slow`, not `smoke`.
 Package/topology prerequisite markers are enforced before scenario execution.

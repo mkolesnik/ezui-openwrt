@@ -24,3 +24,41 @@ jobs:
         run: make verify
       - name: Test
         run: make test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install QEMU and image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 qemu-utils fdisk e2fsprogs xorriso
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+      - name: Create venv and install Playwright Chromium
+        run: |
+          make venv
+          .venv/bin/playwright install --with-deps chromium
+      - name: Cache E2E templates
+        uses: actions/cache@v4
+        with:
+          path: .local/e2e/templates
+          key: e2e-templates-${{ runner.os }}-${{ hashFiles('scripts/openwrt_image.py', 'tests/e2e/vm.py', 'tests/e2e/fixtures/feed_catalog.json') }}
+          restore-keys: |
+            e2e-templates-${{ runner.os }}-
+      - name: Prepare E2E templates
+        run: |
+          sudo -E env "PATH=$PATH" make -o .venv/bin/python vm
+          sudo chown -R "$(id -u):$(id -g)" .local/e2e
+          if [ -d /tmp/ezui ]; then sudo chown -R "$(id -u):$(id -g)" /tmp/ezui; fi
+      - name: Integration tests
+        run: make -o .venv/bin/python test-integration
+      - name: Browser tests
+        run: make -o .venv/bin/python test-browser

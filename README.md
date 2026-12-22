@@ -106,8 +106,9 @@ ezui/static/        CSS, vanilla JavaScript, icons, language catalogs
 packaging/          procd init script and install/board hooks
 scripts/            install-on-disk image builder, live installer, release helper
 tests/              unit, JavaScript, integration, and Playwright browser tests
-tests/lab/          lab network and dummy-client helpers
-docs/               installation, backup, recovery, browser tests, releasing, lab guide
+tests/lab/          staging and E2E mock network/dummy-client helpers
+tests/e2e/          disposable QEMU VM templates and test runners
+docs/               installation, backup, recovery, browser tests, releasing, test VM guide
 ```
 
 ## Development
@@ -118,16 +119,25 @@ make verify
 make test
 ```
 
-`make verify` runs linting, formatting checks, forbidden-pattern checks, and JavaScript/shell syntax checks. `make test` runs the offline unit suite and JavaScript checks without a router.
+`make verify` runs linting, formatting checks, forbidden-pattern checks, and JavaScript/shell syntax checks. `make test` runs the offline unit suite and JavaScript checks without a router. GitHub CI also runs QEMU-backed integration and browser tests.
 
-Live-router and browser tests require a router with EZUI installed:
+Browser and integration tests run against disposable QEMU OpenWrt VMs:
 
 ```sh
-make test-browser ROUTER=root@192.168.1.1
-make test-integration ROUTER=root@192.168.1.1
+make test-browser
+make test-integration
 ```
 
-Browser coverage uses pytest, pytest-bdd, and Playwright against a dedicated lab router; see [docs/browser-tests.md](docs/browser-tests.md). System integration tests cover router HTTP/UCI behavior and live feeds; disk and live-installer tests are enabled with `EZUI_DISK_TESTS=1`.
+`make vm` builds or refreshes the cached OpenWrt templates under `.local/e2e/templates/`; each test run uses a fresh QCOW2 overlay and removes it on exit. Browser coverage uses pytest, pytest-bdd, and Playwright; system integration tests cover router HTTP/UCI behavior and live feeds; disk and live-installer tests are enabled with `EZUI_DISK_TESTS=1`.
+
+To deploy EZUI to a real or staging router, or add mock clients and management forwards for manual review on a non-hardware staging VM:
+
+```sh
+make install ROUTER=root@192.168.1.1
+make stage ROUTER=root@192.168.1.1
+```
+
+`make install` installs the product only; `make stage` adds staging-only mock clients and forwards and must not be used on real hardware. See [docs/browser-tests.md](docs/browser-tests.md) and [docs/test-vm.md](docs/test-vm.md).
 
 ## Documentation
 
@@ -138,7 +148,7 @@ Browser coverage uses pytest, pytest-bdd, and Playwright against a dedicated lab
 - [Releasing and versioning](docs/releasing.md)
 - [Product design principles](DESIGN.md)
 - [Coding principles](CODING.md)
-- [Repository workflow and lab guide](AGENTS.md)
+- [Repository workflow and staging/E2E guide](AGENTS.md)
 
 ## License
 

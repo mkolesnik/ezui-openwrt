@@ -1,9 +1,11 @@
 """Router HTTP/UCI system integ. Part of `make test-integration` (SSH as root).
 
-HTTP base and LAN host addresses come from live UCI (or EZUI_BASE_URL). Do not hardcode
-the lab router IP here — that default lives only in the Makefile ROUTER variable.
+HTTP base and LAN host addresses come from live UCI (or EZUI_BASE_URL); the
+disposable E2E VM's connection is provided by the test runner. Do not hardcode
+router addresses here.
 """
 
+import html
 import ipaddress
 import json
 import os
@@ -160,8 +162,11 @@ def lan_ipv4() -> str:
 
 def lan_network() -> ipaddress.IPv4Network:
     lan = uci_show("network")["lan"]
-    ip = str(lan["ipaddr"]).split("/")[0]
-    mask = str(lan.get("netmask") or "255.255.255.0")
+    raw = str(lan["ipaddr"])
+    ip, slash, cidr = raw.partition("/")
+    mask = str(lan.get("netmask") or (f"/{int(cidr)}" if slash else "255.255.255.0"))
+    if mask.startswith("/"):
+        return ipaddress.IPv4Network(f"{ip}{mask}", strict=False)
     return ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
 
 
@@ -391,10 +396,18 @@ class Cleanup:
 def lan_post_fields() -> dict:
     lan = uci_show("network")["lan"]
     dhcp = uci_show("dhcp").get("lan", {})
+    raw = str(lan["ipaddr"])
+    ip, slash, cidr = raw.partition("/")
+    if lan.get("netmask"):
+        prefix = prefix_of(str(lan["netmask"]))
+    elif slash:
+        prefix = int(cidr)
+    else:
+        prefix = 24
     fields = {
         "csrf": "dev",
-        "ipaddr": lan["ipaddr"],
-        "prefix": str(prefix_of(str(lan["netmask"]))),
+        "ipaddr": ip,
+        "prefix": str(prefix),
         "start": str(dhcp.get("start") or "100"),
         "limit": str(dhcp.get("limit") or "150"),
         "leasetime": str(dhcp.get("leasetime") or "12h"),
@@ -676,7 +689,7 @@ def require_lab_devel() -> None:
     """Router integ posts use csrf=dev; that only works with devel_unauth."""
     from ezui.config import load
 
-    check(load().devel_unauth, "config.devel_unauth is on (LAB install)")
+    check(load().devel_unauth, "config.devel_unauth is on (E2E test config)")
 
 
 def bad_lan_save(http: Client) -> None:
@@ -1207,6 +1220,9 @@ def parental(http: Client, clean: Cleanup) -> None:
 
 
 def adblock(http: Client, clean: Cleanup) -> None:
+    from ezui.config import load
+
+    ai_descriptions = "1" if load().ai_descriptions else "0"
     page = http.get("/adblock")
     check("adguard" in page, "adblock page lists a real feed")
     check("HaGeZi" in page or "Steven Black" in page, "adblock groups use source families")
@@ -1216,7 +1232,7 @@ def adblock(http: Client, clean: Cleanup) -> None:
         "adblock shows built-in lists before source families",
     )
     check(
-        "Use this router's DNS on all devices" in page,
+        "Use this router's DNS on all devices" in html.unescape(page),
         "adblock global settings include router DNS for all devices",
     )
     global_cfg = uci_show("adblock").get("global", {})
@@ -1233,7 +1249,7 @@ def adblock(http: Client, clean: Cleanup) -> None:
                 "csrf": "dev",
                 "nftforce": before_force or "0",
                 "safesearch": before_safe or "0",
-                "ai_descriptions": "1",
+                "ai_descriptions": ai_descriptions,
                 "pollinations_key": "",
             },
         )
@@ -1245,7 +1261,7 @@ def adblock(http: Client, clean: Cleanup) -> None:
             "csrf": "dev",
             "nftforce": "1",
             "safesearch": "1",
-            "ai_descriptions": "1",
+            "ai_descriptions": ai_descriptions,
             "pollinations_key": "",
         },
     )
@@ -1257,7 +1273,7 @@ def adblock(http: Client, clean: Cleanup) -> None:
             "csrf": "dev",
             "nftforce": "1",
             "safesearch": "1",
-            "ai_descriptions": "1",
+            "ai_descriptions": ai_descriptions,
             "pollinations_key": "",
         },
     )

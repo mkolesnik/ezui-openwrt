@@ -272,7 +272,7 @@ def test_adblock_ai_key_settings_validation_and_refresh_error(ezui):
     original_key_raw = _remote_text(key_path)
     saved_key = original_key_raw.strip() if original_key_raw else None
     if not saved_key:
-        pytest.skip("lab Pollinations API key is required for live key validation")
+        pytest.skip("E2E Pollinations API key is required for live key validation")
     _snapshot_ezui_files(ezui, ["config.yaml", "pollinations.key"], restart=True)
 
     open_adblock_page(ezui)
@@ -434,7 +434,7 @@ def test_adblock_ai_key_settings_validation_and_refresh_error(ezui):
 @pytest.mark.slow
 def test_adblock_refresh_descriptions_rebuilds_feed_metadata(ezui):
     if not (_remote_text("/etc/ezui/pollinations.key") or "").strip():
-        pytest.skip("lab Pollinations API key is required for live refresh")
+        pytest.skip("E2E Pollinations API key is required for live refresh")
     _snapshot_ezui_files(
         ezui, ["config.yaml", "pollinations.key", "feed_catalog.json"], restart=True
     )

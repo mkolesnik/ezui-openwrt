@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
@@ -126,8 +127,6 @@ def _restore_admission(ezui):
     from pathlib import Path
     from types import SimpleNamespace
 
-    from ezui.setup import with_debug_log
-
     assert lab_router._active
     assert urlsplit(ezui.config.base_url).hostname == lab_router._router().rsplit("@", 1)[-1]
     inventory = json.loads(Path("tests/integration/restore_consumers.json").read_text())
@@ -157,11 +156,7 @@ def _restore_admission(ezui):
         "source_hashes": hashes,
         "consumers": inventory,
         "repo_hashes": {
-            name: hashlib.sha256(
-                with_debug_log(Path(source).read_text()).encode()
-                if name == "/etc/init.d/ezui"
-                else Path(source).read_bytes()
-            ).hexdigest()
+            name: hashlib.sha256(Path(source).read_bytes()).hexdigest()
             for name, source in inventory["repo_sources"].items()
         },
     }
@@ -278,19 +273,23 @@ def test_single_unused_package_restore_restarts_then_cleans_only_owned_file(ezui
         assert identity != state.before["incarnation"]
         candidate = restore_probe.remote("inspect_saved", state.spec)
         assert candidate["incarnation"] == identity
-        response = ezui.page.request.get(ezui.config.base_url + "/healthz", timeout=3000)
-        health = response.json()
+        try:
+            response = ezui.page.request.get(ezui.config.base_url + "/healthz", timeout=3000)
+            health = response.json()
+            asset = ezui.page.request.get(
+                ezui.config.base_url + "/static/ui.js",
+                timeout=3000,
+                headers={"Cache-Control": "no-cache"},
+            )
+        except PlaywrightError:
+            time.sleep(0.25)
+            continue
         assert (
             response.ok
             and health["ok"] is True
             and health["ready"] is True
             and health["service"] == "ezui"
             and health["boot"] == state.before["boot"]
-        )
-        asset = ezui.page.request.get(
-            ezui.config.base_url + "/static/ui.js",
-            timeout=3000,
-            headers={"Cache-Control": "no-cache"},
         )
         assert asset.ok
         assert (

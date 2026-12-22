@@ -90,6 +90,9 @@ def test_diagnostic_classification_preserves_failure_and_redacts_content(monkeyp
     "case",
     [
         "normal",
+        "reset",
+        "empty",
+        "socket",
         "before",
         "after",
         "expired",
@@ -102,7 +105,7 @@ def test_diagnostic_classification_preserves_failure_and_redacts_content(monkeyp
         "pageerror",
     ],
 )
-def test_only_bounded_exact_restore_clock_refusal_is_expected(monkeypatch, case):
+def test_only_bounded_restart_transport_failures_are_expected(monkeypatch, case):
     from types import SimpleNamespace
 
     from tests.browser.support import console
@@ -118,6 +121,12 @@ def test_only_bounded_exact_restore_clock_refusal_is_expected(monkeypatch, case)
         now[0] += 121
     url = "http://router.invalid/settings/clock.json"
     text = "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    if case == "reset":
+        text = "Failed to load resource: net::ERR_CONNECTION_RESET"
+    if case == "empty":
+        text = "Failed to load resource: net::ERR_EMPTY_RESPONSE"
+    if case == "socket":
+        text = "Failed to load resource: net::ERR_SOCKET_NOT_CONNECTED"
     if case == "foreign":
         url = "http://foreign.invalid/settings/clock.json"
     if case == "path":
@@ -125,7 +134,7 @@ def test_only_bounded_exact_restore_clock_refusal_is_expected(monkeypatch, case)
     if case == "query":
         url += "?csrf=secret"
     if case == "family":
-        text = "Failed to load resource: net::ERR_CONNECTION_RESET"
+        text = "Failed to load resource: net::ERR_NAME_NOT_RESOLVED"
     if case == "http":
         text = "Failed to load resource: the server responded with a status of 503"
     if case == "js":
@@ -136,7 +145,7 @@ def test_only_bounded_exact_restore_clock_refusal_is_expected(monkeypatch, case)
         collector._on_console(SimpleNamespace(type="error", text=text, location={"url": url}))
     assert len(collector.metadata) == 1
     assert "secret" not in str(collector.metadata)
-    if case == "normal":
+    if case in {"normal", "reset", "empty", "socket"}:
         assert collector.metadata[0]["expected"] == "intentional_restore_restart_clock_refusal"
         collector.end_restore_restart()
         collector.assert_clean()
@@ -147,6 +156,42 @@ def test_only_bounded_exact_restore_clock_refusal_is_expected(monkeypatch, case)
             collector.assert_clean()
         with pytest.raises(AssertionError):
             collector.begin_restore_restart("http://router.invalid")
+
+
+def test_service_restart_accepts_bounded_transport_failures(monkeypatch):
+    from types import SimpleNamespace
+
+    from tests.browser.support import console
+
+    now = [10.0]
+    monkeypatch.setattr(console.time, "monotonic", lambda: now[0])
+    collector = ConsoleErrorCollector()
+    collector.begin_service_restart("http://router.invalid")
+    for text, url in (
+        (
+            "Failed to load resource: net::ERR_SOCKET_NOT_CONNECTED",
+            "http://router.invalid/healthz",
+        ),
+        (
+            "Failed to load resource: net::ERR_EMPTY_RESPONSE",
+            "http://router.invalid/settings/services/status.json?operation=abc",
+        ),
+        (
+            "Failed to load resource: net::ERR_CONNECTION_RESET",
+            "http://router.invalid/healthz",
+        ),
+    ):
+        collector._on_console(SimpleNamespace(type="error", text=text, location={"url": url}))
+    collector.end_service_restart()
+    collector.assert_clean()
+    assert collector.errors == []
+    assert [row.get("expected") for row in collector.metadata] == [
+        "intentional_service_restart_refusal",
+        "intentional_service_restart_refusal",
+        "intentional_service_restart_refusal",
+    ]
+    assert collector.metadata[1]["location"] == "/settings/services/status.json"
+    assert collector.metadata[0]["family"] == "ERR_SOCKET_NOT_CONNECTED"
 
 
 @pytest.mark.parametrize("post_failure", [False, True])

@@ -147,8 +147,8 @@ def firewall_page_in_russian(ezui: EzuiBrowser) -> None:
     assert ezui.page.locator("h1.page-title").inner_text() == "Фаервол"
     text = ezui.page.locator("main").inner_text()
     assert "Проброс портов" in text
-    assert "Общие правила для сетей" in text
-    assert "Общие правила для устройств" in text
+    assert "Правила между сетями" in text
+    assert "Правила между устройствами" in text
     assert "Правил пока нет..." in text
     options = ezui.page.locator("select[data-ip]").first.locator("option").all_text_contents()
     assert "<этот роутер>" in options
@@ -178,7 +178,7 @@ def adblock_page_in_russian(ezui: EzuiBrowser) -> None:
     assert ezui.page.locator("h1.page-title").inner_text() == "Антиреклама"
     text = ezui.page.locator("main").inner_text()
     assert "Общие настройки" in text
-    assert "Принудительно использовать локальный DNS" in text
+    assert "Использовать DNS роутера на всех устройствах" in text
     assert "Принудительно включать безопасный поиск" in text
     assert "Списки блокировки" in text
     assert "Рекомендуемые списки" in text
@@ -225,10 +225,10 @@ def settings_page_in_russian(ezui: EzuiBrowser) -> None:
     assert ezui.page.locator("h1.page-title").inner_text() == "Настройки"
     text = ezui.page.locator("main").inner_text()
     assert "Общие" in text
-    assert "Имя хоста" in text
+    assert "Имя роутера" in text
     assert "Пароль" in text
     assert "Настройки времени" in text
-    assert "Операции" in text
+    assert "Резервная копия и перезапуск" in text
     assert "Скачать резервную копию" in text
     assert "Перезапустить" in text
 
@@ -239,7 +239,7 @@ def network_page_in_russian(ezui: EzuiBrowser) -> None:
     assert ezui.page.locator("h1.page-title").inner_text() == "Сети"
     assert ezui.page.locator("#show-add").inner_text() == "Добавить сеть"
     assert ezui.page.locator("form#lan .card-head h2").inner_text() == "LAN (ваша сеть)"
-    assert "Постоянные адреса" in ezui.page.locator("form#lan").inner_text()
+    assert "Закреплённые IP" in ezui.page.locator("form#lan").inner_text()
     assert "Разрешить доступ в интернет" in ezui.page.locator("form#lan").inner_text()
 
 

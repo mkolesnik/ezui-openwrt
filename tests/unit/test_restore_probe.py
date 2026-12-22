@@ -294,7 +294,6 @@ def test_browser_fixture_preserves_unknown_create_and_only_cleans_known_completi
     import copy
     from pathlib import Path
 
-    from ezui.setup import with_debug_log
     from tests.browser import test_restore_archive as browser
     from tests.browser.support import lab_router
     from tests.browser.support.console import ConsoleErrorCollector
@@ -311,7 +310,7 @@ def test_browser_fixture_preserves_unknown_create_and_only_cleans_known_completi
     unrelated = tmp_path / "remote-unrelated"
     unrelated.write_bytes(b"preserve")
     installed_init = tmp_path / "installed-init"
-    installed_init.write_text(with_debug_log(Path("packaging/ezui.init").read_text()))
+    installed_init.write_text(Path("packaging/ezui.init").read_text())
     if outcome == "modified-init":
         installed_init.write_text(installed_init.read_text() + "# unrelated change\n")
     baseline = {

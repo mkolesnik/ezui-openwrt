@@ -27,6 +27,6 @@ markers = [
     "smoke: fast non-destructive browser checks",
     "slow: UCI or topology-changing browser workflow",
     "requires_vlan_lab: may change lab network topology",
-    "requires_adblock: requires the OpenWrt adblock package on the lab router",
+    "requires_adblock: requires the OpenWrt adblock package on the E2E router",
     "lan_recovery: controlled LAN address rollback acceptance",
 ]

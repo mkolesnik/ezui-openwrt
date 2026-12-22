@@ -1,0 +1,28 @@
+#!/bin/sh /etc/rc.common
+# Late first boot: after networking is up, configure unbound WAN interfaces and
+# install EZUI offline from the bundle staged by install-on-disk.
+START=99
+STOP=90
+
+start() {
+	set -e
+	BUNDLE=/usr/lib/ezui.bundle
+	[ -f "$BUNDLE/ezui.tar.gz" ] || return 0
+	if ! uci -q show network.wan >/dev/null 2>&1; then
+		uci -q set network.wan=interface
+		uci -q set network.wan.proto='dhcp'
+		uci commit network
+	fi
+	if [ -e /proc/sys/net/ipv6 ] && ! uci -q show network.wan6 >/dev/null 2>&1; then
+		uci -q set network.wan6=interface
+		uci -q set network.wan6.proto='dhcpv6'
+		uci commit network
+	fi
+	rm -rf /tmp/ezui.new
+	mkdir -p /tmp/ezui.new
+	tar -xzf "$BUNDLE/ezui.tar.gz" -C /tmp/ezui.new
+	PYTHONPATH=/tmp/ezui.new:/tmp/ezui.new/site \
+		python3 -m ezui.setup install /tmp/ezui.new --offline
+	rm -rf "$BUNDLE" /tmp/ezui.new
+	rm -f /etc/rc.d/S99ezui-firstboot /etc/init.d/ezui-firstboot
+}

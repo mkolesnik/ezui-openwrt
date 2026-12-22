@@ -96,11 +96,11 @@ Historical plans, logs, and proposals record earlier decisions and are not curre
   They require no router or external service and never change host credentials, services, networking, clock, or files outside test-owned scratch.
   No unintended process execution or outbound sockets, including during collection.
   Keep production code free of test-mode workarounds.
-  Synthetic runtime identities, accommodations for incomplete mocks, and lab dummy-client preservation policy belong in fixtures/harness.
+  Synthetic runtime identities, accommodations for incomplete mocks, and dummy-client preservation policy belong in fixtures/harness.
 - Integration covers HTTP/application lifecycles, real transports, and router-facing behavior that would require extensive internal mocks.
   Browser tests cover actual interaction, serialization, visible outcomes, and recovery.
   Keep tests under existing `verify`, `test`, `test-integration`, and `test-browser` targets; add no test targets or variables.
-- Lab tests may mutate the designated VM but must leave it usable and reachable.
+- E2E VM tests may mutate the disposable VM but must leave the test baseline clean and remove owned overlay/run state.
   Register cleanup after acquisition; remove only owned resources and preserve unrelated state, stock interfaces/rules, management keys/forwards, and established dummy clients.
   Cleanup failures are test failures.
   Never clear root password on a real router or broaden host/NAS privileges for testing.

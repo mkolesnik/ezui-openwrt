@@ -21,7 +21,7 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   No SSID, wireless password, band, radio, or guest-Wi-Fi management is planned for now, regardless of underlying hardware.
 - Implement EZUI's supported model, not OpenWrt's full configurability.
   Unsupported configurations do not justify extra features, compatibility paths, detection frameworks, or recovery machinery.
-- This is active development with no production deployments beyond the disposable lab VM.
+- This is active development with no production deployments beyond the disposable E2E VM.
   No migration code anywhere in EZUI, including backend, frontend, backup/restore, setup/install, packaging, scripts, tests, and lab tooling.
   Remove existing migrations, legacy-state adoption, obsolete-format readers, and compatibility branches; do not add replacements.
   Support current configuration/data formats and resource identities only.
@@ -152,9 +152,9 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
 - The packaged adblock feed catalog is part of the supported image.
   Do not add empty-catalog UI states, fallbacks, or compatibility handling.
   A missing adblock package or packaged feed catalog is an installation failure, not a normal page state.
-- No lab/test identifiers, branches, values, or behavior belong in product frontend or backend.
-  Lab setup belongs only in Make, scripts, and the test harness.
-  Lab-created resources are ordinary product resources and must render, edit, and delete like any other owned resource.
+- No test identifiers, branches, values, or behavior belong in product frontend or backend.
+  Staging and test setup belongs only in Make, scripts, and the test harness.
+  Test-created resources are ordinary product resources and must render, edit, and delete like any other owned resource.
 - Adblock always targets the WAN interface and updates its target when the WAN interface changes.
 - Adblock block-list bundles are the primary control.
   Individual built-in and grouped feed lists, provider headings, and their explanatory text stay hidden until the existing Advanced control is on.
@@ -414,13 +414,13 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
 ## Product proof and validation
 
 - The browser is the product proof.
-  Every normal user flow must have a real Playwright scenario against the designated lab, not a route mock and not only a backend call.
+  Every normal user flow must have a real Playwright scenario against the disposable E2E VM, not a route mock and not only a backend call.
 - Backend, unit, and integration tests remain required for invariants, failure injection, rollback, transactions, and security.
   They are supporting evidence, never the only proof that a user-facing flow works.
 - If a flow cannot be exercised through the browser, fix the UI or the test environment first; do not call a backend-only test equivalent coverage.
 - All fields written to UCI are validated at the core use-case write boundary against the option's contract.
   HTML `pattern`/`maxlength` and editor count limits may be stricter for UX; they do not define backend acceptance.
   Internal fields are validated against actual storage/use requirements; labels do not inherit UCI section-name restrictions merely because they appear in UI.
-- Tests assert product behavior, never lab-harness values or constants.
+- Tests assert product behavior, never test-harness values or constants.
 - Browser tests cover representative normal flows and visible outcomes.
   Unit and integration tests cover happy paths, boundaries, failure injection, and internal contracts.

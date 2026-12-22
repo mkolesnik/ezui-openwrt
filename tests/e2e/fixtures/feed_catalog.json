@@ -1,0 +1,651 @@
+{
+  "version": 3,
+  "categories": {
+    "standalone": {
+      "bitcoin": {
+        "size": 312,
+        "fetched_at": 1797846025,
+        "state": "done"
+      },
+      "wally3k": {
+        "size": 355,
+        "fetched_at": 1797846025,
+        "state": "done"
+      },
+      "oisd_big": {
+        "size": 216871,
+        "fetched_at": 1797846026,
+        "state": "done",
+        "name": "OSI Big",
+        "desc": "Blocks all advertising traffic, including large-scale sites like Google, Facebook, YouTube, and news portals on your router.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "cpbl": {
+        "size": 241417,
+        "fetched_at": 1797846027,
+        "state": "done",
+        "name": "Common Protocol Bypass List",
+        "desc": "A whitelist of trusted browsers and web applications that allow traffic to bypass anti-trust mechanisms on your router.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "anti_ad": {
+        "size": 111214,
+        "fetched_at": 1797846028,
+        "state": "done",
+        "name": "Anti-Ad Block",
+        "desc": "A comprehensive ad blocker built from the ground up by AdGuard, designed for reliable blocking across all major browser protocols.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "phishing_army": {
+        "size": 149447,
+        "fetched_at": 1797846028,
+        "state": "done",
+        "name": "Phishing Army",
+        "desc": "Blocks phish and phishing-related trackers that target your browser for access to malicious sites or redirecting to phishing sites on the router.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "stopforumspam": {
+        "size": 87686,
+        "fetched_at": 1797846029,
+        "state": "done",
+        "name": "Stop Forum Spam",
+        "desc": "Bans forums containing active advertising from being tracked on your router, improving ad-free browsing for forum users.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "oisd_small": {
+        "size": 69121,
+        "fetched_at": 1797846030,
+        "state": "done",
+        "name": "OSI Small",
+        "desc": "Blocks small ad domains like search engines, search result pages, news sites, forums, and other ads while maintaining fast browsing speeds.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "hblock": {
+        "size": 507714,
+        "fetched_at": 1797846030,
+        "state": "done",
+        "name": "H Blocker (HBlock)",
+        "desc": "An ad blocker with a modern interface that blocks ads and allows you to view your blocked content in real-time via an embedded iframe.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "certpl": {
+        "size": 130957,
+        "fetched_at": 1797846031,
+        "state": "done",
+        "name": "CertP (Certificate) Blocklist",
+        "desc": "Blocks malicious certificates and SSL/TLS vulnerabilities that could compromise your internet connection or access services.",
+        "tags": [
+          "social"
+        ]
+      },
+      "whocares": {
+        "size": 13132,
+        "fetched_at": 1797846031,
+        "state": "done",
+        "name": "Whorcare (Whocares)",
+        "desc": "Blocks Whorcard/Whorcares domains that are often used as advertisements on various websites on the router.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "smarttv_tracking": {
+        "size": 498,
+        "fetched_at": 1797846032,
+        "state": "done"
+      },
+      "winspy": {
+        "size": 347,
+        "fetched_at": 1797846032,
+        "state": "done"
+      },
+      "adguard": {
+        "size": 209774,
+        "fetched_at": 1797846032,
+        "state": "done",
+        "name": "AdGuard Free",
+        "desc": "A free open-source ad blocker using the AdBlock.js engine, blocking ads and popups worldwide.",
+        "tags": [
+          "recommended",
+          "common"
+        ]
+      },
+      "disconnect": {
+        "size": 2735,
+        "fetched_at": 1797846035,
+        "state": "done",
+        "name": "DisConnect",
+        "desc": "A powerful ad blocker with a clean design that blocks ads while preserving browsing speed and features.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "andryou": {
+        "size": 63559,
+        "fetched_at": 1797846036,
+        "state": "done",
+        "name": "Andu You (Andryou)",
+        "desc": "An advertising tracker that blocks various search engines and links to ads, making browsing easier on your router.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "doh_blocklist": {
+        "size": 2000,
+        "fetched_at": 1797846036,
+        "state": "done",
+        "name": "DoH Blocklist",
+        "desc": "Blocks DoH (Docker over HTTP) traffic, which is commonly used for tracking and blocking ads through Docker containers.",
+        "tags": [
+          "social"
+        ]
+      },
+      "oisd_nsfw": {
+        "size": 478307,
+        "fetched_at": 1797846037,
+        "state": "done",
+        "name": "OSI NSFW",
+        "desc": "Bans NSFW content and redirects to adult pages if found, keeping your browser safe for use by non-mature users.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "games_tracking": {
+        "size": 7210,
+        "fetched_at": 1797846039,
+        "state": "done",
+        "name": "Games Tracking",
+        "desc": "Bans games related to your browser from accessing content on the router, useful when you play games using third-party trackers or games directly on the device.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "yoyo": {
+        "size": 3580,
+        "fetched_at": 1797846039,
+        "state": "done",
+        "name": "Yoyo",
+        "desc": "A robust advertising blocker with an intuitive interface, allowing you to block ads while keeping your browser responsive and feature-rich.",
+        "tags": [
+          "recommended",
+          "common"
+        ]
+      },
+      "divested": {
+        "fetch_failed": true
+      },
+      "hagezi_nrd": {
+        "size": 639886,
+        "fetched_at": 1797879388,
+        "state": "done",
+        "name": "Hagezi NRD Blocklist",
+        "desc": "A comprehensive list for blocking ads and trackers from Hagezi Network.",
+        "tags": [
+          "social"
+        ]
+      }
+    },
+    "hagezi": {
+      "hag-tracker.xiaomi": {
+        "size": 365,
+        "fetched_at": 1797846041,
+        "state": "done"
+      },
+      "hag-fake": {
+        "size": 9672,
+        "fetched_at": 1797846041,
+        "state": "done",
+        "name": "Fake Links",
+        "desc": "Block fake URLs and phishing links. Protects users from scams.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "hag-tracker.apple": {
+        "size": 97,
+        "fetched_at": 1797846042,
+        "state": "done"
+      },
+      "hag-tracker.roku": {
+        "size": 54,
+        "fetched_at": 1797846042,
+        "state": "done"
+      },
+      "hag-tracker.huawei": {
+        "size": 147,
+        "fetched_at": 1797846042,
+        "state": "done"
+      },
+      "hag-tracker.tiktok": {
+        "size": 541,
+        "fetched_at": 1797846043,
+        "state": "done"
+      },
+      "hag-tracker.amazon": {
+        "size": 375,
+        "fetched_at": 1797846043,
+        "state": "done"
+      },
+      "hag-gambling": {
+        "size": 733878,
+        "fetched_at": 1797846044,
+        "state": "done",
+        "name": "Block Gambling Ads",
+        "desc": "Remove gambling ads on the site. Prevents financial harm.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "hag-social": {
+        "size": 8312,
+        "fetched_at": 1797846044,
+        "state": "done",
+        "name": "Social Media Ads",
+        "desc": "Block social media platforms' tracking and ads that can be hidden by your browser.",
+        "tags": [
+          "social"
+        ]
+      },
+      "hag-blocklist-referral": {
+        "size": 1316,
+        "fetched_at": 1797846044,
+        "state": "done",
+        "name": "AntiReferral Blocks",
+        "desc": "Block and track referral traffic to prevent ads or trackers on referred content.",
+        "tags": [
+          "recommended",
+          "privacy",
+          "common"
+        ]
+      },
+      "hag-tracker.lgwebos": {
+        "size": 463,
+        "fetched_at": 1797846045,
+        "state": "done"
+      },
+      "hag-nsfw": {
+        "size": 327555,
+        "fetched_at": 1797846045,
+        "state": "done",
+        "name": "NSFW Blocklist",
+        "desc": "Block nudity and sexually explicit content from the site.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "hag-threat-intelligence": {
+        "size": 921168,
+        "fetched_at": 1797846046,
+        "state": "done",
+        "name": "Threat Intelligence",
+        "desc": "Detect and block threat intelligence sites targeting your router or account.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "hag-tracker.samsung": {
+        "size": 194,
+        "fetched_at": 1797846047,
+        "state": "done"
+      },
+      "hag-urlshortener": {
+        "size": 9353,
+        "fetched_at": 1797846048,
+        "state": "done",
+        "name": "Shorten URLs Blocklist",
+        "desc": "Block shortening services like Bitrixshare. Prevents tracking of traffic from short links.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "hag-tracker.vivo": {
+        "size": 299,
+        "fetched_at": 1797846048,
+        "state": "done"
+      },
+      "hag-tracker.oppo-realme": {
+        "size": 512,
+        "fetched_at": 1797846048,
+        "state": "done"
+      },
+      "hag-nosafesearch": {
+        "size": 100,
+        "fetched_at": 1797846049,
+        "state": "done"
+      },
+      "hag-doh": {
+        "size": 3573,
+        "fetched_at": 1797846049,
+        "state": "done",
+        "name": "Dont Have Your Own",
+        "desc": "Block the DDoS attack caused by DoH (DNS Hack). Prevents network floods.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "hag-multi-pro": {
+        "size": 236776,
+        "fetched_at": 1797846050,
+        "state": "done",
+        "name": "Multi-Pro",
+        "desc": "Block ads or trackers designed to hide behind multiple blocks.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "hag-hoster": {
+        "size": 1380,
+        "fetched_at": 1797846051,
+        "state": "done",
+        "name": "Hoster Blocklist",
+        "desc": "Block services offering hosting or hosting-related advertising for your device.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "hag-multi-ultimate": {
+        "size": 294551,
+        "fetched_at": 1797846052,
+        "state": "done",
+        "name": "Multi-Ultimate",
+        "desc": "Block all malicious content found across multiple blocklists.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "hag-multi-normal": {
+        "size": 180338,
+        "fetched_at": 1797846053,
+        "state": "done",
+        "name": "Multi-Normal",
+        "desc": "Block normal tracking links in multi-trackers. Reduces ad clutter.",
+        "tags": [
+          "recommended",
+          "common"
+        ]
+      },
+      "hag-popupads": {
+        "size": 72119,
+        "fetched_at": 1797846054,
+        "state": "done",
+        "name": "Popup Ads",
+        "desc": "Remove popup ads. Blocks intrusive ad pop-ups on the site.",
+        "tags": [
+          "recommended",
+          "common"
+        ]
+      },
+      "hag-dyndns": {
+        "size": 1892,
+        "fetched_at": 1797846054,
+        "state": "done",
+        "name": "Block DNS Hack Attack",
+        "desc": "Attack your router with DNS hijacking. Blocks DDoS traffic to stop service disruption.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "hag-abusetlds": {
+        "size": 446,
+        "fetched_at": 1797846054,
+        "state": "done"
+      },
+      "hag-tracker.winoffice": {
+        "size": 401,
+        "fetched_at": 1797846055,
+        "state": "done"
+      },
+      "hag-multi-light": {
+        "size": 93536,
+        "fetched_at": 1797846055,
+        "state": "done",
+        "name": "Multi-Link",
+        "desc": "Block malicious links found in multi-link trackers.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "hag-anti.piracy": {
+        "size": 63945,
+        "fetched_at": 1797846056,
+        "state": "done",
+        "name": "Block All Piracy",
+        "desc": "Bypass pirated content. Protect your devices from illegal material.",
+        "tags": [
+          "threat"
+        ]
+      }
+    },
+    "stevenblack": {
+      "stb-fakenews": {
+        "size": 2187,
+        "fetched_at": 1797846058,
+        "state": "done",
+        "name": "Fake news filter",
+        "desc": "Blocks domains known for spreading misinformation and unverified claims.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "stb-gambling": {
+        "size": 6753,
+        "fetched_at": 1797846059,
+        "state": "done",
+        "name": "Gambling block",
+        "desc": "Prevents access to gambling and betting sites for a safer online experience.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "stb-standard": {
+        "size": 91988,
+        "fetched_at": 1797846059,
+        "state": "done",
+        "name": "Standard ad blocklist",
+        "desc": "Blocks common ads, trackers, and unwanted scripts across the web.",
+        "tags": [
+          "recommended",
+          "common"
+        ]
+      },
+      "stb-social": {
+        "size": 3808,
+        "fetched_at": 1797846060,
+        "state": "done",
+        "name": "Social media limiter",
+        "desc": "Reduces tracking and distractions from popular social media platforms.",
+        "tags": [
+          "social"
+        ]
+      },
+      "stb-porn": {
+        "size": 76843,
+        "fetched_at": 1797846060,
+        "state": "done",
+        "name": "Adult content filter",
+        "desc": "Restricts access to adult-oriented websites and content.",
+        "tags": [
+          "kids"
+        ]
+      }
+    },
+    "ipfire": {
+      "ipf-phishing": {
+        "size": 452728,
+        "fetched_at": 1797846062,
+        "state": "done",
+        "name": "Phishing Protection",
+        "desc": "Protects against fake websites designed to steal passwords and personal information, adding a layer of everyday security.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "ipf-piracy": {
+        "size": 1949,
+        "fetched_at": 1797846062,
+        "state": "done",
+        "name": "Piracy",
+        "desc": "Limits access to torrent and piracy sites, respecting copyright and helping avoid risky, unauthorized downloads.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "ipf-games": {
+        "size": 28306,
+        "fetched_at": 1797846062,
+        "state": "done",
+        "name": "Gaming",
+        "desc": "Blocks online game sites and platforms, helping limit entertainment distractions and conserve bandwidth.",
+        "tags": [
+          "social"
+        ]
+      },
+      "ipf-violence": {
+        "size": 285,
+        "fetched_at": 1797846063,
+        "state": "done"
+      },
+      "ipf-streaming": {
+        "size": 2822,
+        "fetched_at": 1797846063,
+        "state": "done",
+        "name": "Streaming",
+        "desc": "Blocks video streaming sites to conserve bandwidth and limit entertainment access, ideal for managing data caps.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "ipf-social": {
+        "size": 898,
+        "fetched_at": 1797846063,
+        "state": "done"
+      },
+      "ipf-porn": {
+        "size": 237518,
+        "fetched_at": 1797846064,
+        "state": "done",
+        "name": "Adult Content",
+        "desc": "Blocks adult-oriented websites to help maintain a family-friendly network environment for all ages.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "ipf-ads": {
+        "size": 33042,
+        "fetched_at": 1797846065,
+        "state": "done",
+        "name": "Ads & Trackers",
+        "desc": "Stops most online ads and tracking cookies, so pages load faster and feel cleaner without constant banners.",
+        "tags": [
+          "recommended",
+          "common"
+        ]
+      },
+      "ipf-doh": {
+        "size": 4238,
+        "fetched_at": 1797846065,
+        "state": "done",
+        "name": "DNS Privacy",
+        "desc": "Enables secure DNS-over-HTTPS and blocks malicious resolution servers, protecting your queries from eavesdropping and spoofing.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "ipf-dating": {
+        "size": 8213,
+        "fetched_at": 1797846066,
+        "state": "done",
+        "name": "Dating Sites",
+        "desc": "Blocks dating and matchmaking sites if you want to limit access or keep the network focused on other things.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "ipf-smart-tv": {
+        "size": 303,
+        "fetched_at": 1797846066,
+        "state": "done"
+      },
+      "ipf-gambling": {
+        "size": 131946,
+        "fetched_at": 1797846066,
+        "state": "done",
+        "name": "Gambling",
+        "desc": "Prevents access to online casinos and betting sites to help maintain responsible habits and reduce financial risk.",
+        "tags": [
+          "kids"
+        ]
+      },
+      "ipf-shopping": {
+        "size": 30110,
+        "fetched_at": 1797846067,
+        "state": "done",
+        "name": "Shopping",
+        "desc": "Blocks major online shopping sites to reduce distractions, impulse purchases, and unnecessary browsing time.",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "ipf-malware": {
+        "size": 149619,
+        "fetched_at": 1797846068,
+        "state": "done",
+        "name": "Malware Protection",
+        "desc": "Blocks known malware distribution sites and harmful downloads, keeping your devices and data safer.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "ipf-url-shorteners": {
+        "size": 1416,
+        "fetched_at": 1797879389,
+        "state": "done",
+        "name": "IPF URL Shorteners",
+        "desc": "Shorten URLs to save bandwidth and make sharing easier.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "ipf-dynamic-dns": {
+        "size": 1357,
+        "fetched_at": 1797879389,
+        "state": "done",
+        "name": "IPF Dynamic DNS",
+        "desc": "Automatically updates your IP address for seamless online presence.",
+        "tags": [
+          "threat"
+        ]
+      },
+      "ipf-vpn-proxies": {
+        "size": 3100,
+        "fetched_at": 1797879390,
+        "state": "done",
+        "name": "IPF VPN Proxies",
+        "desc": "Access blocked websites by connecting through a secure, encrypted tunnel.",
+        "tags": [
+          "privacy"
+        ]
+      }
+    }
+  },
+  "category_tags_key": {
+    "standalone": "adguard,andryou,anti_ad,certpl,cpbl,disconnect,doh_blocklist,games_tracking,hagezi_nrd,hblock,oisd_big,oisd_nsfw,oisd_small,phishing_army,stopforumspam,whocares,yoyo",
+    "hagezi": "hag-anti.piracy,hag-blocklist-referral,hag-doh,hag-dyndns,hag-fake,hag-gambling,hag-hoster,hag-multi-light,hag-multi-normal,hag-multi-pro,hag-multi-ultimate,hag-nsfw,hag-popupads,hag-social,hag-threat-intelligence,hag-urlshortener",
+    "1hosts": "hst-lite,hst-xtra",
+    "stevenblack": "stb-fakenews,stb-gambling,stb-porn,stb-social,stb-standard",
+    "ipfire": "ipf-ads,ipf-dating,ipf-doh,ipf-dynamic-dns,ipf-gambling,ipf-games,ipf-malware,ipf-phishing,ipf-piracy,ipf-porn,ipf-shopping,ipf-streaming,ipf-url-shorteners,ipf-vpn-proxies"
+  }
+}

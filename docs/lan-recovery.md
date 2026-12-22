@@ -17,4 +17,4 @@ Extra selected listener address changes, renames, and deletions remain unsupport
 Archive network/Wi-Fi equality restriction remains; LAN-card recovery does not cover arbitrary archive device dependencies.
 
 LuCI remains separate backup service on configured port; EZUI does not rewrite its listen addresses or guarantee LuCI follows LAN change.
-Current WAN-forwarded lab validates automatic rollback only; successful direct-LAN handoff needs LAN-reachable acceptance environment.
+Disposable E2E VM topology validates automatic rollback only; successful direct-LAN handoff needs a LAN-reachable acceptance environment.

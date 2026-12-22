@@ -8,6 +8,22 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import ConsoleMessage, Page
 
+_RESTART_TRANSPORT_ERRORS = frozenset(
+    f"Failed to load resource: net::{code}"
+    for code in (
+        "ERR_ABORTED",
+        "ERR_CONNECTION_CLOSED",
+        "ERR_CONNECTION_REFUSED",
+        "ERR_CONNECTION_RESET",
+        "ERR_CONNECTION_TIMED_OUT",
+        "ERR_EMPTY_RESPONSE",
+        "ERR_FAILED",
+        "ERR_NETWORK_CHANGED",
+        "ERR_SOCKET_NOT_CONNECTED",
+        "ERR_TIMED_OUT",
+    )
+)
+
 
 class ConsoleErrorCollector:
     def __init__(self) -> None:
@@ -90,6 +106,7 @@ class ConsoleErrorCollector:
                     "ERR_ABORTED",
                     "ERR_TIMED_OUT",
                     "ERR_NETWORK_CHANGED",
+                    "ERR_SOCKET_NOT_CONNECTED",
                     "ERR_INTERNET_DISCONNECTED",
                     "ERR_NAME_NOT_RESOLVED",
                 }
@@ -110,6 +127,7 @@ class ConsoleErrorCollector:
                     "/settings",
                     "/settings/restore",
                     "/settings/clock.json",
+                    "/settings/services/status.json",
                     "/adblock/status.json",
                     "/healthz",
                     "/dashboard.json",
@@ -134,7 +152,7 @@ class ConsoleErrorCollector:
                     and (location.scheme, location.netloc) == origin
                     and location.path in self._restart_paths
                     and (location.path != "/settings/clock.json" or not location.query)
-                    and msg.text == "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+                    and msg.text in _RESTART_TRANSPORT_ERRORS
                 ):
                     self._metadata[-1]["expected"] = (
                         "intentional_restore_restart_clock_refusal"

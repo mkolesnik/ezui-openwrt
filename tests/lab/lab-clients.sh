@@ -1,6 +1,5 @@
 #!/bin/sh
-# Lab only. make install LAB=1
-# One DHCP client and one IoT client on the LAN bridge, so the UI has devices.
+# E2E/staging mock helper: one DHCP client and one IoT client on the LAN bridge.
 # A client that already has a namespace, a DHCP process, and a lease is left up.
 set -eu
 lab_clients=""
