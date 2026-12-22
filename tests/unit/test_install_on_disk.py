@@ -750,6 +750,7 @@ def native_catalog_rows():
         {"name": "ca-bundle", "version": "1", "file-size": 3, "installed-size": 10},
         {"name": "adblock", "version": "1", "file-size": 8, "installed-size": 25},
         {"name": "mdns-repeater", "version": "1", "file-size": 6, "installed-size": 21},
+        {"name": "openssl-util", "version": "1", "file-size": 4, "installed-size": 15},
         {"name": "tailscale", "version": "1", "file-size": 10, "installed-size": 30},
         {"name": "kmod-tun", "version": "1", "file-size": 5, "installed-size": 12},
         {"name": "libdep", "version": "1", "file-size": 10, "installed-size": 30},
@@ -771,6 +772,8 @@ def fake_apk_download(url, target, **kwargs):
         data = b"adblock!"
     elif target.name.startswith("mdns-repeater-"):
         data = b"mdns!!"
+    elif target.name.startswith("openssl-util-"):
+        data = b"ssl!"
     elif target.name.startswith("tailscale-"):
         data = b"tailscale!"
     elif target.name.startswith("kmod-tun-"):
@@ -788,9 +791,15 @@ def fake_native_phase(tree, argv):
     if "query" in argv:
         assert "--no-network" in argv and "--no-cache" in argv
         assert argv[argv.index("--from") + 1] == "repositories"
-        assert {"python3", "ca-bundle", "adblock", "mdns-repeater", "tailscale", "kmod-tun"} <= set(
-            argv
-        )
+        assert {
+            "python3",
+            "ca-bundle",
+            "adblock",
+            "mdns-repeater",
+            "openssl-util",
+            "tailscale",
+            "kmod-tun",
+        } <= set(argv)
         return subprocess.CompletedProcess(argv, 0, json.dumps(native_catalog_rows()), "")
     if "fetch" in argv:
         assert {
@@ -798,6 +807,7 @@ def fake_native_phase(tree, argv):
             "ca-bundle=1",
             "adblock=1",
             "mdns-repeater=1",
+            "openssl-util=1",
             "tailscale=1",
             "kmod-tun=1",
             "libdep=1",
@@ -826,6 +836,7 @@ def test_native_apk_fetch_closure_then_offline_install(tmp_path, monkeypatch):
             assert (
                 "adblock=1" in argv
                 and "mdns-repeater=1" in argv
+                and "openssl-util=1" in argv
                 and "tailscale=1" in argv
                 and "kmod-tun=1" in argv
                 and "libdep=1" in argv

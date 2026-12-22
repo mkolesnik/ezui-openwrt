@@ -14,7 +14,6 @@ import argparse
 import gzip
 import hashlib
 import io
-import json
 import os
 import re
 import shutil
@@ -22,16 +21,15 @@ import stat
 import sys
 import tarfile
 import tempfile
-import time
 import urllib.error
 import urllib.request
-import zlib
 from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from ezui.core import bundle as bundle_module  # noqa: E402
 from scripts import openwrt_image as image  # noqa: E402
 
 # Stock combined images are ~120 MiB; EZUI + python3 need a larger rootfs.
@@ -119,21 +117,10 @@ def device_size_bytes(path: Path) -> int:
 
 def gzip_uncompressed_size(gz_path: Path, *, limit: int | None = None) -> int:
     """Validate every member and CRC, counting bytes without trailer wraparound."""
-    size = 0
-    deadline = time.monotonic() + image.COMMAND_TIMEOUT
     try:
-        with gzip.open(gz_path, "rb") as source:
-            while chunk := source.read(1024 * 1024):
-                if time.monotonic() >= deadline:
-                    raise SystemExit("gzip validation timed out")
-                size += len(chunk)
-                if limit is not None and size > limit:
-                    raise SystemExit("gzip exceeds uncompressed size limit")
-    except (OSError, EOFError, zlib.error) as exc:
+        return bundle_module.gzip_size(gz_path, limit=limit, timeout=image.COMMAND_TIMEOUT)
+    except bundle_module.BundleError as exc:
         raise SystemExit(f"invalid gzip image: {exc}") from exc
-    if not size:
-        raise SystemExit("empty gzip image")
-    return size
 
 
 def device_number(number: int) -> str:
@@ -283,62 +270,18 @@ def assert_block_fits_image(device: Path, gz_path: Path) -> None:
 
 
 def validate_bundle(bundle: Path) -> str:
-    seen: dict[str, bool] = {}
-    total = 0
-    python = None
-    ezui_version = None
     try:
-        with tarfile.open(bundle, "r:gz") as archive:
-            for member in archive:
-                name = member.name.removeprefix("./").rstrip("/")
-                if not name and member.isdir():
-                    continue
-                path = PurePosixPath(name)
-                if (
-                    not name
-                    or path.is_absolute()
-                    or ".." in path.parts
-                    or str(path) != name
-                    or name in seen
-                    or not (member.isdir() or member.isfile())
-                ):
-                    raise ValueError(f"unsafe/duplicate bundle member: {member.name}")
-                seen[name] = member.isdir()
-                total += member.size
-                if len(seen) > MAX_BUNDLE_MEMBERS or total > MAX_BUNDLE_BYTES:
-                    raise ValueError("bundle exceeds limits")
-                if member.isfile():
-                    stream = archive.extractfile(member)
-                    assert stream is not None
-                    if name == "build_info.json":
-                        if member.size > 4096:
-                            raise ValueError("oversized build_info.json")
-                        metadata = json.load(stream)
-                        if isinstance(metadata, dict):
-                            python = metadata.get("python")
-                            ezui_version = metadata.get("version")
-                    else:
-                        while stream.read(1024 * 1024):
-                            pass
-            # Force CRC/trailer validation, including bytes after tar end markers.
-        gzip_uncompressed_size(bundle, limit=MAX_BUNDLE_BYTES + MAX_BUNDLE_MEMBERS * 1024)
-        for name in seen:
-            if any(
-                str(parent) in seen and not seen[str(parent)]
-                for parent in PurePosixPath(name).parents
-            ):
-                raise ValueError("bundle file used as directory")
-        if python != image.SUPPORTED_PYTHON:
-            raise ValueError(
-                f"bundle Python {python!r}; installer supports {image.SUPPORTED_PYTHON}"
-            )
-        if not isinstance(ezui_version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", ezui_version):
-            raise ValueError(f"bundle has invalid EZUI version {ezui_version!r}")
-        if not {"ezui/__init__.py", "site", "build_info.json"} <= seen.keys():
-            raise ValueError("incomplete EZUI bundle")
-        return python
-    except (OSError, EOFError, tarfile.TarError, ValueError, KeyError) as exc:
+        info = bundle_module.validate(
+            bundle,
+            max_members=MAX_BUNDLE_MEMBERS,
+            max_bytes=MAX_BUNDLE_BYTES,
+            max_unpacked=MAX_BUNDLE_BYTES
+            + MAX_BUNDLE_MEMBERS * bundle_module.MAX_UNPACKED_PER_MEMBER,
+            python=image.SUPPORTED_PYTHON,
+        )
+    except bundle_module.BundleError as exc:
         raise SystemExit(f"invalid EZUI bundle: {exc}") from exc
+    return info["python"]
 
 
 def verify_runtime(tree: Path, bundle: Path) -> None:

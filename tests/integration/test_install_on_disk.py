@@ -113,6 +113,7 @@ def test_file_device_install_smoke(monkeypatch):
             installed = (tree / "lib/apk/db/installed").read_text(encoding="utf-8")
             assert "\nP:conntrack\n" in f"\n{installed}"
             assert "\nP:lm-sensors\n" in f"\n{installed}"
+            assert "\nP:openssl-util\n" in f"\n{installed}"
             assert not (tree / "tmp/ezui-apk-work").exists()
             assert not (tree / "tmp/ezui-check").exists()
             # This interpreter and all native modules come from the final filesystem.

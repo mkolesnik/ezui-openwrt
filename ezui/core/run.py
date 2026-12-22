@@ -74,6 +74,7 @@ ALLOWED = frozenset(
         "/sbin/ifdown",
         "/sbin/ifup",
         "owut",
+        "openssl",
     }
 )
 
@@ -87,12 +88,31 @@ class CommandError(Exception):
         super().__init__(f"{argv0} failed ({returncode}): {self.stderr}")
 
 
+def _environment(argv0: str, env: dict[str, str] | None) -> dict[str, str] | None:
+    if env is None:
+        return None
+    if not isinstance(env, dict) or any(
+        not isinstance(key, str)
+        or not key
+        or "=" in key
+        or "\0" in key
+        or not isinstance(value, str)
+        or "\0" in value
+        for key, value in env.items()
+    ):
+        raise CommandError(argv0, 0, "invalid environment")
+    merged = os.environ.copy()
+    merged.update(env)
+    return merged
+
+
 def run(
     argv: Sequence[str],
     *,
     input: str | None = None,
     timeout: int = 30,
     check: bool = True,
+    env: dict[str, str] | None = None,
 ) -> str:
     if isinstance(argv, str) or not isinstance(argv, (list, tuple)) or not argv:
         raise CommandError("?", 0, "argv must be a non-empty list")
@@ -100,6 +120,7 @@ def run(
         raise CommandError(str(argv[0]), 0, "bad argv item")
     if argv[0] not in ALLOWED:
         raise CommandError(argv[0], 0, "command not allowed")
+    environment = _environment(argv[0], env)
     deadline = getattr(_BUDGET, "deadline", None)
     if deadline is not None:
         remaining = deadline - time.clock_gettime(time.CLOCK_BOOTTIME)
@@ -115,6 +136,7 @@ def run(
                 text=True,
                 timeout=timeout,
                 check=False,
+                env=environment,
             )
         else:
             # Reap owned init descendants; netifd/procd convergence is checked separately.
@@ -125,6 +147,7 @@ def run(
                 stderr=subprocess.PIPE,
                 text=True,
                 start_new_session=True,
+                env=environment,
             ) as process:
                 try:
                     stdout, stderr = process.communicate(input, timeout=timeout)

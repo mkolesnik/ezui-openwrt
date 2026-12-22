@@ -15,7 +15,7 @@ from `scripts/openwrt_image.py`. Building templates needs root or
 `CAP_SYS_CHROOT` plus the same image tools as `make install-on-disk` (`sfdisk`,
 `e2fsprogs`, `chroot`, `qemu-img`). A template contains the stock OpenWrt image with
 a grown root filesystem, E2E packages (`python3`, `adblock`, `conntrack`,
-`lm-sensors`, `mdns-repeater`, `tailscale`, `kmod-tun`, `ip-full`, `kmod-veth`),
+`lm-sensors`, `mdns-repeater`, `openssl-util`, `tailscale`, `kmod-tun`, `ip-full`, `kmod-veth`),
 a generated SSH key, and WAN management forwards. It does not contain EZUI;
 the current checkout is built and installed into every fresh overlay.
 
@@ -87,6 +87,15 @@ The pinned older OpenWrt template exists only for upgrade tests. Those tests
 still install the current working-tree EZUI before exercising the upgrade, so
 the template stays independent of the EZUI commit. Normal tests always use the
 latest template.
+
+`make test-integration` runs `tests/integration/test_upgrade.py` on the pinned
+older template after the latest-template integration suite. It checks for an
+OpenWrt update through EZUI's unified updater, installs it via `owut upgrade`,
+waits for the reboot, and verifies the new release, EZUI files/configuration and
+runtime packages, and grown root filesystem size are preserved. The Attend
+Sysupgrade service is an external prerequisite; HTTP 529 overload, timeout, or
+an upgrade still unfinished within the test wait are reported as explicit skips
+rather than passing upgrade evidence.
 
 ## Restore acceptance and ownership
 

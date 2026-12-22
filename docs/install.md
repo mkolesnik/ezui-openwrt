@@ -27,7 +27,7 @@ make install ROUTER=root@192.168.1.1
 
 Open `http://192.168.1.1/`. A router with no root password shows a page to set one (typed twice). That password is also the LuCI password.
 
-EZUI installs its core adblock, cast/discovery helper, and Tailscale (`tailscale`, `kmod-tun`) packages during setup; there is no separate package install step on those pages.
+EZUI installs its core adblock, cast/discovery helper, Tailscale (`tailscale`, `kmod-tun`), and `openssl-util` packages during setup; there is no separate package install step on those pages.
 
 LuCI backup: `http://192.168.1.1:8080/cgi-bin/luci/`.
 
@@ -50,7 +50,7 @@ EZUI backup archives include the key; treat backup files as secrets. `make unins
 
 ## Install onto a disk (x86_64)
 
-Flash OpenWrt x86_64 ext4 combined image, grow root filesystem, put every `eth*` on LAN as the initial bridge, retain unbound `wan`/`wan6` interfaces and the WAN zone for EZUI's WAN card, bake Python and core runtime packages (including adblock, mdns-repeater, tailscale, and kmod-tun), and stage EZUI for first boot. Choose the WAN port in EZUI; saving a changed WAN port moves that physical port out of LAN or another network.
+Flash OpenWrt x86_64 ext4 combined image, grow root filesystem, put every `eth*` on LAN as the initial bridge, retain unbound `wan`/`wan6` interfaces and the WAN zone for EZUI's WAN card, bake Python and core runtime packages (including adblock, mdns-repeater, openssl-util, tailscale, and kmod-tun), and stage EZUI for first boot. Choose the WAN port in EZUI; saving a changed WAN port moves that physical port out of LAN or another network.
 Disk installer supports OpenWrt `25.12.x` with bundle Python `3.13`.
 It checks latest release and refuses incompatible release families without falling back silently.
 
@@ -125,9 +125,11 @@ sh /media/sr0/ezui-live/install_live.sh --uefi
 
 ## Upgrade
 
-Run `make install ROUTER=root@192.168.1.1` again. `/etc/ezui` (config and profiles) is kept.
+Use the Dashboard Overview's **Check for updates** and confirmed **Update now**, or enable **Automatically update router software** in Settings General. The combined updater verifies signed EZUI GitHub Releases and uses `owut` for OpenWrt and package updates. EZUI updates first when available and restart only EZUI, so your networks keep working; when a router OS or package update is included, `owut` installs it afterwards and the router restarts, with traffic down until it returns. `/etc/ezui` configuration and profiles are kept in both cases.
 
-After a firmware upgrade (sysupgrade), EZUI stays installed: `/etc/ezui/`, `/usr/lib/ezui/`, `/etc/init.d/ezui`, and `/etc/rc.d/S99ezui` are listed in `/etc/sysupgrade.conf`. Upgrading through Attended Sysupgrade (`owut` or LuCI) also keeps EZUI's runtime packages, but on x86 images with a grown root partition pass the matching ASU root filesystem size (`owut --rootfs-size` or the LuCI advanced option) so the new image keeps enough space for EZUI and its configuration; default ASU x86 images have a much smaller root filesystem. EZUI's automatic updater passes the computed root filesystem size for the disk and updates OpenWrt and packages only, not EZUI itself. The Dashboard Overview shows the current router OS version and update status with manual Check for updates and confirmed Update now actions; Settings General only configures the automatic update schedule. If you flash an image without EZUI's packages, run `make install` again to restore the runtime packages and EZUI.
+You can still run `make install ROUTER=root@192.168.1.1` manually; it replaces the bundle while keeping `/etc/ezui`.
+
+After a firmware upgrade (sysupgrade), EZUI stays installed: `/etc/ezui/`, `/usr/lib/ezui/`, `/etc/init.d/ezui`, and `/etc/rc.d/S99ezui` are listed in `/etc/sysupgrade.conf`. Upgrading through Attended Sysupgrade (`owut` or LuCI) also keeps EZUI's runtime packages, but on x86 images with a grown root partition pass the matching ASU root filesystem size (`owut --rootfs-size` or the LuCI advanced option) so the new image keeps enough space for EZUI and its configuration; default ASU x86 images have a much smaller root filesystem. EZUI's automatic updater passes the computed root filesystem size for the disk. Settings Operations has no update or check actions; Settings General only configures the automatic update schedule. If you flash an image without EZUI's packages, run `make install` again to restore the runtime packages and EZUI.
 
 ## Uninstall
 

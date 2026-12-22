@@ -436,7 +436,10 @@ def apk_catalog(result) -> list[dict]:
             names.add(name)
             files[filename] = size
             installed += expanded
-        if not {"python3", "ca-bundle", "adblock", "tailscale", "kmod-tun"} <= names:
+        if (
+            not {"python3", "ca-bundle", "adblock", "openssl-util", "tailscale", "kmod-tun"}
+            <= names
+        ):
             raise ValueError("incomplete APK roots")
         if sum(files.values()) > MAX_APK_BYTES or installed > MAX_APK_INSTALLED_BYTES:
             raise ValueError("APK closure exceeds input limits")
@@ -574,7 +577,15 @@ def install_apks_in_tree(tree: Path, version: str, extra_roots: tuple[str, ...] 
             "/tmp/ezui-apk-work/repositories",
         ]
         # Explicit factory provider avoids ambiguous virtual ca-certs.
-        roots = ["python3", "ca-bundle", "adblock", "mdns-repeater", "tailscale", "kmod-tun"]
+        roots = [
+            "python3",
+            "ca-bundle",
+            "adblock",
+            "mdns-repeater",
+            "openssl-util",
+            "tailscale",
+            "kmod-tun",
+        ]
         roots.extend(name for name in extras if name not in roots)
         result = run(
             apk

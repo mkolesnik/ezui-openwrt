@@ -14,12 +14,12 @@ EZUI replaces LuCI as the main admin UI on port 80 with a focused, plain-languag
 
 ## Features
 
-- **Dashboard** — live CPU, memory, disk, and connection gauges; WAN, LAN, custom-network, and Tailscale cards with traffic, ports, and uptime; known devices with traffic and pin controls; router OS version and software update status with a configurable automatic update schedule.
+- **Dashboard** — live CPU, memory, disk, and connection gauges; WAN, LAN, custom-network, and Tailscale cards with traffic, ports, and uptime; known devices with traffic and pin controls; router OS and EZUI versions with combined software update status and a configurable automatic update schedule.
 - **Networks** — LAN, WAN, and custom networks; physical port selection; DHCP pools and leases; pinned IPs with on-demand service discovery; per-network device lists; VLANs; IPv6 addressing; Tailscale VPN setup; cast and discovery reflection across local networks.
 - **Firewall** — zone access rules, internet access toggles, device and global rules, and port forwards with presets for common home services. Stock and expert-mode rules are preserved.
 - **Ad blocking** — bundled `adblock` integration with block-list bundles and individual feeds, allow/block domain lists, pause and restart controls, and optional AI-assisted feed descriptions.
 - **Parental controls** — per-child schedules and Allow/Schedule/Block modes, a live device pool, firewall enforcement, and quick controls for pausing access.
-- **Settings** — hostname, root password, SSH access and password-login switches, SSH key management with enable switches and temporary access timers, time and timezone, backup and restore, service restart, machine reboot, and automatic router software updates.
+- **Settings** — hostname, root password, SSH access and password-login switches, SSH key management with enable switches and temporary access timers, time and timezone, backup and restore, service restart, machine reboot, and automatic EZUI and router software updates.
 - **English and Russian UI** — selectable from the header.
 
 Wi-Fi configuration is not currently part of EZUI; use LuCI Expert mode for wireless and advanced UCI settings.
@@ -46,7 +46,7 @@ Next:
 
 1. Open `http://192.168.1.1/`. If the router has no root password yet, EZUI shows a first-run page to set one (the same password works for LuCI).
 2. LuCI remains available as a backup at `http://192.168.1.1:8080/cgi-bin/luci/`.
-3. Run `make install ROUTER=root@192.168.1.1` again to upgrade; `/etc/ezui` configuration and profiles are kept.
+3. Use **Check for updates** / **Update now** on the Dashboard, or run `make install ROUTER=root@192.168.1.1` again to upgrade; `/etc/ezui` configuration and profiles are kept.
 
 Always pass `ROUTER=root@<router-ip>` for your own router.
 
@@ -91,7 +91,7 @@ OpenWrt (uci, uhttpd, dnsmasq, fw4, adblock, Tailscale, owut)
 
 - **Single administrator:** EZUI is designed for a single LAN administrator using the router's root password.
 - **Secrets in backups:** backup archives can include the AI API key and Tailscale node state; treat backup files as secrets. See [docs/backup.md](docs/backup.md).
-- **Updates:** the optional automatic updater uses Attended Sysupgrade (`owut`) to check for and install OpenWrt and package updates. It updates OpenWrt and packages, not EZUI itself.
+- **Updates:** the combined updater checks signed GitHub Releases for EZUI and uses Attended Sysupgrade (`owut`) for OpenWrt and package updates. EZUI updates first and restarts only EZUI; router OS updates then restart the router. Manual `make install` remains available.
 - **Rollback scope:** LAN address and prefix changes have automatic rollback; see [docs/lan-recovery.md](docs/lan-recovery.md).
 - **Status:** active development. There are no production deployments yet, and configuration formats may change without migration.
 - **Releases:** release tags are built and published by GitHub Actions; see [docs/releasing.md](docs/releasing.md).

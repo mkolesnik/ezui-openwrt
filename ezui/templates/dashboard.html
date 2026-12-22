@@ -11,10 +11,10 @@
   </header>
   <div class="box-body" data-live data-dashboard-live>
     <div data-overview></div>
-    <div class="row update-line" data-software-update data-current-version="{{ software_version }}">
-      <div class="grow"><span data-software-status>{{ t('update.router_os', version=software_version) }} · {{ t('update.checking') }}</span></div>
+    <div class="row update-line" data-software-update data-current-version="{{ software_version }}" data-ezui-version="{{ ezui_version }}">
+      <div class="grow"><span data-software-status>{{ t('update.router_os', version=software_version) }} · {{ t('update.ezui_version', version=ezui_version) }} · {{ t('update.checking') }}</span></div>
       <span class="actions">
-        <button type="button" class="quiet gear with-ico" data-go="/settings#general-form" aria-label="{{ t('update.settings') }}">{{ i.gear() }}</button>
+        <button type="button" class="quiet gear with-ico" data-go="/settings#general-form" aria-label="{{ t('update.settings') }}">{{ i.gear() }}<span class="btn-label">{{ t('update.settings') }}</span></button>
         <button type="button" class="quiet with-ico" data-update-check aria-label="{{ t('update.check') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('update.check') }}</span></button>
         <button type="button" class="quiet with-ico hidden" data-update-now aria-label="{{ t('update.now') }}" title="{{ t('update.now_hint') }}">{{ i.backup_down() }}<span class="btn-label">{{ t('update.now') }}</span></button>
       </span>

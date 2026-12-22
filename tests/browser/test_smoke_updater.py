@@ -1,4 +1,4 @@
-"""Updater settings and dashboard software status/actions."""
+"""Updater settings and unified software status/actions."""
 
 from __future__ import annotations
 
@@ -61,7 +61,10 @@ def test_auto_update_schedule_ui_and_restore(ezui) -> None:
     help_button = form.locator('[data-note="auto-update-note"]')
     expect(help_button).to_be_visible()
     help_button.click()
-    expect(form.locator("#auto-update-note")).to_contain_text("quiet time")
+    note = form.locator("#auto-update-note")
+    expect(note).to_contain_text("quiet time")
+    expect(note).to_contain_text("When the router OS updates")
+    expect(note).to_contain_text("EZUI will restart")
     help_button.click()
     expect(
         ezui.page.locator("#operations-advanced button", has_text="Check for updates")
@@ -175,19 +178,53 @@ def test_auto_update_schedule_ui_and_restore(ezui) -> None:
     assert values["time"] == "03:17"
 
 
-def _snapshot(**overrides) -> dict:
-    value = {
-        "current_version": "25.12.7",
-        "checking": False,
-        "check_error": "",
-        "checked_at_ms": 1_700_000_000_000,
-        "last_check": {
+def _last_check(
+    *,
+    router_available: bool = False,
+    ezui_available: bool = False,
+    router_target: str = "25.12.8",
+    ezui_target: str = "0.2.0",
+    packages: int = 0,
+    release_update: bool | None = None,
+    ezui_current: str = "0.1.0",
+) -> dict:
+    if router_available:
+        if release_update is None:
+            release_update = router_target != "25.12.7"
+        router = {
+            "target_version": router_target,
+            "release_update": release_update,
+            "package_updates": packages,
+            "available": True,
+        }
+    else:
+        router = {
             "target_version": "25.12.7",
             "release_update": False,
             "package_updates": 0,
             "available": False,
-            "checked_at_ms": 1_700_000_000_000,
-        },
+        }
+    ezui = {
+        "current_version": ezui_current,
+        "target_version": ezui_target if ezui_available else ezui_current,
+        "available": ezui_available,
+    }
+    return {
+        "router": router,
+        "ezui": ezui,
+        "available": router_available or ezui_available,
+        "checked_at_ms": 1_700_000_000_000,
+    }
+
+
+def _snapshot(**overrides) -> dict:
+    value = {
+        "current_version": "25.12.7",
+        "ezui_version": "0.1.0",
+        "checking": False,
+        "check_error": "",
+        "checked_at_ms": 1_700_000_000_000,
+        "last_check": _last_check(),
         "update": {"state": "idle", "error": ""},
         "check_retry_at_ms": None,
         "schedule_retry_at_ms": None,
@@ -219,6 +256,7 @@ def test_dashboard_software_up_to_date_layout_and_settings_link(ezui) -> None:
         goto(ezui.page, ezui.config, "/")
         status_line = ezui.page.locator("[data-software-status]")
         expect(status_line).to_contain_text("Router OS: v25.12.7")
+        expect(status_line).to_contain_text("EZUI: v0.1.0")
         expect(status_line).to_contain_text("Up to date")
         expect(status_line).to_contain_text("Next automatic check:")
         row = ezui.page.locator("[data-software-update]")
@@ -251,21 +289,21 @@ def test_dashboard_software_up_to_date_layout_and_settings_link(ezui) -> None:
 
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_dashboard_update_now_confirm_and_in_progress(ezui) -> None:
+def test_dashboard_combined_update_confirm_and_in_progress(ezui) -> None:
     next_run = 1_700_172_800_000
     available = _snapshot(
-        last_check={
-            "target_version": "25.12.8",
-            "release_update": True,
-            "package_updates": 0,
-            "available": True,
-            "checked_at_ms": 1_700_000_000_000,
-        },
+        last_check=_last_check(router_available=True, ezui_available=True),
         auto_update={"enabled": True, "next_run_ms": next_run},
     )
     updating = {
         **available,
-        "update": {"state": "updating", "error": ""},
+        "update": {
+            "state": "updating",
+            "error": "",
+            "stage": "ezui_download",
+            "operation": "a" * 32,
+            "capability": "c" * 40,
+        },
     }
     posts = []
 
@@ -289,8 +327,11 @@ def test_dashboard_update_now_confirm_and_in_progress(ezui) -> None:
     try:
         goto(ezui.page, ezui.config, "/")
         status_line = ezui.page.locator("[data-software-status]")
-        expect(status_line).to_contain_text("Router OS: v25.12.7 → v25.12.8")
-        expect(status_line).to_contain_text("Update available")
+        expect(status_line).to_contain_text("Router OS: v25.12.7 (v25.12.8 available)")
+        expect(status_line).to_contain_text("EZUI: v0.1.0 (v0.2.0 available)")
+        expect(status_line).to_contain_text(
+            "Updating will restart the router, traffic will be down until it returns."
+        )
         expect(status_line).to_contain_text("Will update automatically on")
         update_button = ezui.page.locator("[data-update-now]")
         check = ezui.page.locator("[data-update-check]")
@@ -301,14 +342,17 @@ def test_dashboard_update_now_confirm_and_in_progress(ezui) -> None:
         update_button.click()
         expect(update_button.locator(".btn-label")).to_have_text("Confirm")
         expect(ezui.page.locator(".toast")).to_have_text(
-            "Click Update now again to install the update and restart the router."
+            "Click Update now again to update software. "
+            "The router will restart; traffic will be down until it returns."
         )
         assert posts == []
         update_button.click()
         expect(ezui.page.locator(".toast")).to_have_text(
             "Update started. The router will restart when it is ready."
         )
-        expect(status_line).to_contain_text("Updating router OS")
+        expect(status_line).to_contain_text("Router OS: v25.12.7 (v25.12.8 available)")
+        expect(status_line).to_contain_text("EZUI: v0.1.0 (v0.2.0 available)")
+        expect(status_line).to_contain_text("Updating EZUI")
         expect(check).to_be_disabled()
         expect(update_button).to_be_hidden()
         assert len(posts) == 1
@@ -317,6 +361,121 @@ def test_dashboard_update_now_confirm_and_in_progress(ezui) -> None:
     finally:
         ezui.page.unroute("**/dashboard/update.json", status)
         ezui.page.unroute("**/dashboard/update", update)
+
+
+@pytest.mark.browser
+@pytest.mark.smoke
+def test_dashboard_ezui_only_update_confirm_and_restart_continuity(ezui) -> None:
+    available = _snapshot(
+        last_check=_last_check(ezui_available=True),
+        update={"state": "idle", "error": ""},
+    )
+    updating = {
+        **available,
+        "update": {
+            "state": "updating",
+            "error": "",
+            "stage": "ezui_download",
+            "operation": "a" * 32,
+            "capability": "c" * 40,
+        },
+    }
+    completed = _snapshot(
+        ezui_version="0.2.0",
+        last_check=_last_check(ezui_current="0.2.0"),
+        update={
+            "state": "complete",
+            "error": "",
+            "stage": "",
+            "operation": "a" * 32,
+            "capability": "c" * 40,
+            "version": "0.2.0",
+        },
+    )
+    mode = {"value": "available"}
+    status_headers = []
+
+    def status(route):
+        status_headers.append(route.request.headers)
+        snapshot = {"available": available, "updating": updating, "complete": completed}[
+            mode["value"]
+        ]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(snapshot))
+
+    def update(route):
+        mode["value"] = "updating"
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"ok": True, "status": updating}),
+        )
+
+    ezui.page.route("**/dashboard/update.json", status)
+    ezui.page.route("**/dashboard/update", update)
+    try:
+        goto(ezui.page, ezui.config, "/")
+        status_line = ezui.page.locator("[data-software-status]")
+        expect(status_line).to_contain_text("Router OS: v25.12.7")
+        expect(status_line).to_contain_text("EZUI: v0.1.0 (v0.2.0 available)")
+        expect(status_line).to_contain_text(
+            "Updating will restart EZUI, your networks will keep working."
+        )
+        update_button = ezui.page.locator("[data-update-now]")
+        update_button.click()
+        expect(ezui.page.locator(".toast")).to_have_text(
+            "Click Update now again to update EZUI. "
+            "EZUI will restart; your networks will keep working."
+        )
+        update_button.click()
+        expect(ezui.page.locator(".toast")).to_have_text(
+            "EZUI update started. EZUI will restart when it is ready."
+        )
+        expect(ezui.page.locator("[data-software-status]")).to_contain_text(
+            "EZUI: v0.1.0 (v0.2.0 available)"
+        )
+        expect(ezui.page.locator("[data-software-status]")).to_contain_text("Updating EZUI")
+        mode["value"] = "complete"
+        expect(ezui.page.locator(".toast")).to_have_text("EZUI updated to v0.2.0.")
+        expect(status_line).to_contain_text("Router OS: v25.12.7")
+        expect(status_line).to_contain_text("EZUI: v0.2.0")
+        expect(status_line).to_contain_text("Up to date")
+        assert any(header.get("x-ezui-update-token") == "c" * 40 for header in status_headers)
+        assert any(header.get("x-ezui-update-operation") == "a" * 32 for header in status_headers)
+    finally:
+        ezui.page.unroute("**/dashboard/update.json", status)
+        ezui.page.unroute("**/dashboard/update", update)
+
+
+@pytest.mark.browser
+@pytest.mark.smoke
+def test_dashboard_router_stage_keeps_available_until_done(ezui) -> None:
+    snapshot = _snapshot(
+        ezui_version="0.2.0",
+        last_check=_last_check(
+            router_available=True,
+            ezui_current="0.2.0",
+        ),
+        update={
+            "state": "updating",
+            "error": "",
+            "stage": "router_update",
+            "operation": "a" * 32,
+            "capability": "c" * 40,
+        },
+    )
+
+    def status(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(snapshot))
+
+    ezui.page.route("**/dashboard/update.json", status)
+    try:
+        goto(ezui.page, ezui.config, "/")
+        status_line = ezui.page.locator("[data-software-status]")
+        expect(status_line).to_contain_text("Router OS: v25.12.7 (v25.12.8 available)")
+        expect(status_line).to_contain_text("EZUI: v0.2.0")
+        expect(status_line).to_contain_text("Updating router OS")
+    finally:
+        ezui.page.unroute("**/dashboard/update.json", status)
 
 
 @pytest.mark.browser
@@ -338,11 +497,7 @@ def test_dashboard_check_failure_warning_and_manual_retry_reset(ezui) -> None:
     posts = []
 
     def status(route):
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=json.dumps(failed),
-        )
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(failed))
 
     def check(route):
         posts.append(route.request)
@@ -358,6 +513,7 @@ def test_dashboard_check_failure_warning_and_manual_retry_reset(ezui) -> None:
         goto(ezui.page, ezui.config, "/")
         status_line = ezui.page.locator("[data-software-status]")
         expect(status_line).to_contain_text("Router OS: v25.12.7")
+        expect(status_line).to_contain_text("EZUI: v0.1.0")
         expect(status_line).to_contain_text("Could not check for updates")
         expect(status_line).to_contain_text("Retrying at")
         expect(status_line).to_have_class(re.compile(r"\bwarning-text\b"))
@@ -384,30 +540,22 @@ def test_dashboard_check_failure_warning_and_manual_retry_reset(ezui) -> None:
 @pytest.mark.smoke
 def test_dashboard_shows_package_only_update_available(ezui) -> None:
     snapshot = _snapshot(
-        last_check={
-            "target_version": "25.12.7",
-            "release_update": False,
-            "package_updates": 7,
-            "available": True,
-            "checked_at_ms": 1_700_000_000_000,
-        },
+        last_check=_last_check(router_available=True, packages=7, release_update=False),
     )
 
     def status(route):
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=json.dumps(snapshot),
-        )
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(snapshot))
 
     ezui.page.route("**/dashboard/update.json", status)
     try:
         goto(ezui.page, ezui.config, "/")
         status_line = ezui.page.locator("[data-software-status]")
-        expect(status_line).to_contain_text("Router OS: v25.12.7")
-        expect(status_line).to_contain_text("7 package updates available")
+        expect(status_line).to_contain_text("Router OS: v25.12.7 (7 package updates available)")
+        expect(status_line).to_contain_text("EZUI: v0.1.0")
+        expect(status_line).to_contain_text(
+            "Updating will restart the router, traffic will be down until it returns."
+        )
         expect(status_line).to_contain_text("Automatic updates off")
-        expect(status_line).not_to_contain_text("→")
         expect(ezui.page.locator("[data-update-now]")).to_be_visible()
     finally:
         ezui.page.unroute("**/dashboard/update.json", status)
@@ -417,29 +565,20 @@ def test_dashboard_shows_package_only_update_available(ezui) -> None:
 @pytest.mark.smoke
 def test_dashboard_shows_update_failure_warning_and_retry(ezui) -> None:
     snapshot = _snapshot(
-        last_check={
-            "target_version": "25.12.8",
-            "release_update": True,
-            "package_updates": 0,
-            "available": True,
-            "checked_at_ms": 1_700_000_000_000,
-        },
+        last_check=_last_check(router_available=True),
         update={"state": "failed", "error": "overloaded"},
         schedule_retry_at_ms=1_700_000_300_000,
     )
 
     def status(route):
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=json.dumps(snapshot),
-        )
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(snapshot))
 
     ezui.page.route("**/dashboard/update.json", status)
     try:
         goto(ezui.page, ezui.config, "/")
         status_line = ezui.page.locator("[data-software-status]")
-        expect(status_line).to_contain_text("Router OS: v25.12.7 → v25.12.8")
+        expect(status_line).to_contain_text("Router OS: v25.12.7 (v25.12.8 available)")
+        expect(status_line).to_contain_text("EZUI: v0.1.0")
         expect(status_line).to_contain_text("Update server is busy")
         expect(status_line).to_contain_text("Retrying at")
         expect(status_line).to_have_class(re.compile(r"\bwarning-text\b"))

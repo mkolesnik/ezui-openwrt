@@ -12,7 +12,7 @@ import uvicorn
 from ezui import config as config_module
 from ezui import main as ezui_main
 from ezui.core import adblock as adblock_core
-from ezui.core import discovery, lan_transition, service_restart, sshkeys
+from ezui.core import discovery, lan_transition, service_restart, sshkeys, updater
 from ezui.core import settings as settings_core
 from ezui.core.dhcp import vendor as dhcp_vendor
 from ezui.core.firewall import zones
@@ -186,6 +186,7 @@ def main() -> None:
     )
     server = uvicorn.Server(config)
     service_restart.replay()
+    updater.replay()
     stop = threading.Event()
     watcher = threading.Thread(
         target=_watch_listeners, args=(server, cfg, sockets, stop), daemon=True

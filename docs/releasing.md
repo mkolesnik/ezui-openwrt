@@ -24,7 +24,7 @@ EZUI uses [Semantic Versioning](https://semver.org/) with `v`-prefixed Git tags:
    git push origin main v0.2.0
    ```
 
-4. The [release workflow](../.github/workflows/release.yml) validates the tag against the source version, runs `make verify`, `make test`, and `make dist`, then publishes the GitHub Release.
+4. The [release workflow](../.github/workflows/release.yml) validates the tag against the source version, runs `make verify`, `make test`, and `make dist`, signs `ezui-release.json` with the private release key from the protected `release` environment secret `EZUI_RELEASE_SIGNING_KEY`, and publishes the GitHub Release.
 
 ## Release assets
 
@@ -32,6 +32,7 @@ Each GitHub Release contains:
 
 - `ezui-<version>.tar.gz` — the installable EZUI bundle (code, bundled Python wheels, `LICENSE`, and `build_info.json`)
 - `SHA256SUMS` — checksum for the bundle
+- `ezui-release.json.sig` — detached Ed25519 signature of `ezui-release.json`
 - `ezui-release.json` — machine-readable release metadata for EZUI self-update:
 
   ```json
@@ -49,6 +50,19 @@ Each GitHub Release contains:
   JSON is used rather than YAML because the router already uses `json` from the Python standard library and `build_info.json` uses the same format.
 
 Disk images and live CD ISOs are not published by the tag workflow. Build them locally with `make install-on-disk` or `make live-cd`.
+
+## Release signing
+
+EZUI verifies `ezui-release.json.sig` against the pinned Ed25519 public key in `ezui/core/release_pubkey.pem` before trusting the manifest or its SHA-256. The private key is kept outside the repository in Bitwarden and in the protected GitHub Actions `release` environment as `EZUI_RELEASE_SIGNING_KEY`; the workflow signs the exact manifest bytes and verifies them against the committed public key before publishing.
+
+Sign and verify locally with OpenSSL:
+
+```sh
+openssl pkeyutl -sign -inkey ezui-release.ed25519 -rawin -in ezui-release.json -out ezui-release.json.sig
+openssl pkeyutl -verify -pubin -inkey ezui/core/release_pubkey.pem -rawin -in ezui-release.json -sigfile ezui-release.json.sig
+```
+
+If the private key is lost or compromised, automatic updates cannot trust a new public key by themselves; recover with a manual `make install` over SSH using a build that carries the replacement public key. A newer release without a valid signature is rejected by the self-updater; an unsigned manifest whose version is the currently installed or an older version is never offered as an update.
 
 ## CI
 

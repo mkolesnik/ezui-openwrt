@@ -275,7 +275,7 @@ def test_setup_installs_mdns_helper_and_keeps_it_off_until_enabled(
 
     def command(argv, **kwargs):
         calls.append((argv, kwargs))
-        if argv[:2] == ["apk", "info"] and argv[-1] == "mdns-repeater":
+        if argv[:2] == ["apk", "info"] and argv[-1] in {"mdns-repeater", "openssl-util"}:
             raise CommandError("apk", 1, "not installed")
         return ""
 
@@ -283,6 +283,7 @@ def test_setup_installs_mdns_helper_and_keeps_it_off_until_enabled(
     setup._ensure_apk_packages()
 
     assert (["apk", "add", "mdns-repeater"], {"timeout": 180}) in calls
+    assert (["apk", "add", "openssl-util"], {"timeout": 180}) in calls
     assert (
         ["/etc/init.d/mdns-repeater", "stop"],
         {"check": False},

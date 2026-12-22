@@ -1,4 +1,4 @@
-"""Update scheduling, checks, installs, cache, single-flight, and retries."""
+"""Unified update checks, scheduling, durable worker handoff, and retries."""
 
 import os
 from datetime import datetime
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from ezui.config import Config
-from ezui.core import updater
+from ezui.core import self_update, updater
 from ezui.core.run import CommandError
 
 CHECK_AVAILABLE = """Version-from   25.12.7 r33553
@@ -42,7 +42,85 @@ def updater_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     size = tmp_path / "sys/block/vda/size"
     size.parent.mkdir(parents=True)
     size.write_text("2097152\n", encoding="utf-8")
+    boot = tmp_path / "proc/sys/kernel/random/boot_id"
+    boot.parent.mkdir(parents=True)
+    boot.write_text("boot-1\n", encoding="utf-8")
     yield tmp_path
+
+
+def _router_result(*, available=True, target="25.12.8", packages=0, release_update=True):
+    return {
+        "target_version": target,
+        "release_update": release_update,
+        "package_updates": packages,
+        "available": available,
+    }
+
+
+def _ezui_result(*, available=False, target=None):
+    current = self_update.current_version()
+    if target is None:
+        target = current
+    value = {
+        "current_version": current,
+        "target_version": target,
+        "available": available,
+    }
+    if available:
+        value.update(
+            {
+                "tag": f"v{target}",
+                "asset": f"ezui-{target}.tar.gz",
+                "sha256": "a" * 64,
+                "python": "3.12",
+                "commit": "b" * 64,
+            }
+        )
+    return value
+
+
+def _check_result(
+    *,
+    router_available=False,
+    ezui_available=False,
+    router_target="25.12.8",
+    ezui_target=None,
+    packages=0,
+    release_update=None,
+):
+    if router_available:
+        if release_update is None:
+            release_update = router_target != "25.12.7"
+        router = _router_result(
+            available=True,
+            target=router_target,
+            packages=packages,
+            release_update=release_update,
+        )
+    else:
+        router = _router_result(
+            available=False,
+            target="25.12.7",
+            packages=0,
+            release_update=False,
+        )
+    if ezui_target is None:
+        current = self_update.current_version()
+        major, minor, patch = (int(part) for part in current.split("."))
+        ezui_target = f"{major}.{minor}.{patch + 1}"
+    ezui = _ezui_result(available=ezui_available, target=ezui_target)
+    return {
+        "ok": True,
+        "result": {
+            "router": router,
+            "ezui": ezui,
+            "available": router_available or ezui_available,
+        },
+    }
+
+
+def _checked_plan(**kwargs):
+    return {**_check_result(**kwargs)["result"], "checked_at_ms": 1_000_000}
 
 
 class DeferredThread:
@@ -72,28 +150,29 @@ def _run(thread: DeferredThread) -> None:
 
 def test_release_helpers_rootfs_size_and_cap(updater_root, monkeypatch):
     assert updater.current_version() == "25.12.7"
+    assert updater.current_ezui_version() == self_update.current_version()
     assert updater.rootfs_size_mb() == 1000
     (updater_root / "sys/block/vda/size").write_text("8388608\n", encoding="utf-8")
     assert updater.rootfs_size_mb() == updater.MAX_ROOTFS_SIZE_MB == 1024
-    assert updater.MAX_ROOTFS_SIZE_MB == 1024
 
 
-def test_check_and_update_commands_and_results(updater_root, monkeypatch: pytest.MonkeyPatch):
+def test_check_and_router_update_commands_and_results(updater_root, monkeypatch):
     calls = []
     outputs = [CHECK_AVAILABLE, CHECK_UP_TO_DATE]
+    ezui_check = _ezui_result(available=False)
 
     def fake_run(argv, **kwargs):
         calls.append((list(argv), kwargs["timeout"]))
         return outputs.pop(0)
 
     monkeypatch.setattr(updater, "run", fake_run)
+    monkeypatch.setattr(self_update, "check_latest", lambda: ezui_check)
     check = updater._execute_check()
     assert check == {
         "ok": True,
         "result": {
-            "target_version": "25.12.8",
-            "release_update": True,
-            "package_updates": 12,
+            "router": _router_result(target="25.12.8", packages=12),
+            "ezui": ezui_check,
             "available": True,
         },
     }
@@ -106,7 +185,7 @@ def test_check_and_update_commands_and_results(updater_root, monkeypatch: pytest
     }
     up_to_date = updater._parse_check(CHECK_UP_TO_DATE, "25.12.7")
     assert up_to_date["available"] is False
-    assert updater._execute_update() == {"state": "up-to-date"}
+    assert updater.execute_router_update() == {"state": "up-to-date"}
     assert calls == [
         (["owut", "check", "--version-to", "25.12"], updater.CHECK_TIMEOUT_SECONDS),
         (
@@ -114,6 +193,16 @@ def test_check_and_update_commands_and_results(updater_root, monkeypatch: pytest
             updater.UPDATE_TIMEOUT_SECONDS,
         ),
     ]
+
+
+def test_check_fails_when_either_component_check_fails(updater_root, monkeypatch):
+    monkeypatch.setattr(updater, "run", lambda *_args, **_kwargs: CHECK_AVAILABLE)
+
+    def failed_ezui():
+        raise self_update.UpdateError("release signature verification failed")
+
+    monkeypatch.setattr(self_update, "check_latest", failed_ezui)
+    assert updater._execute_check() == {"ok": False}
 
 
 @pytest.mark.parametrize(
@@ -133,14 +222,14 @@ def test_check_and_update_commands_and_results(updater_root, monkeypatch: pytest
         (CommandError("owut", 1, "other failure"), "failed"),
     ],
 )
-def test_update_classifies_overload_timeout_and_failure(
+def test_router_update_classifies_overload_timeout_and_failure(
     updater_root, monkeypatch: pytest.MonkeyPatch, error, state
 ):
     def fail_run(_argv, **_kwargs):
         raise error
 
     monkeypatch.setattr(updater, "run", fail_run)
-    assert updater._execute_update() == {"state": state}
+    assert updater.execute_router_update() == {"state": state}
 
 
 def test_daily_weekly_and_monthly_schedule_math():
@@ -173,7 +262,7 @@ def test_daily_weekly_and_monthly_schedule_math():
         auto_update_month_day="15",
     )
     assert updater.scheduled_slot(datetime(2026, 12, 15, 4, 0), monthly_15)
-    assert updater.next_run(datetime(2026, 12, 15, 4, 0), monthly_15) == datetime(2027, 1, 15, 4, 0)
+    assert updater.next_run(datetime(2026, 12, 21, 4, 0), monthly_15) == datetime(2027, 1, 15, 4, 0)
     assert updater.next_run(datetime(2026, 12, 21, 4, 0), Config()) is None
 
 
@@ -224,22 +313,17 @@ def test_custom_schedule_anchor_intervals_and_clamped_months():
     assert updater.next_run(datetime(2026, 1, 31, 5, 0), every_two) == datetime(2026, 3, 31, 4, 0)
 
 
-def test_check_cache_single_flight_and_one_hour_ttl(updater_root, monkeypatch: pytest.MonkeyPatch):
+def test_check_cache_single_flight_and_one_hour_ttl(updater_root, monkeypatch):
     clock = [1000.0]
     epoch = [1_000_000]
     monkeypatch.setattr(updater, "_mono", lambda: clock[0])
     monkeypatch.setattr(updater, "_epoch_ms", lambda: epoch[0])
     created = _install_deferred_threads(monkeypatch)
-    check = {
-        "ok": True,
-        "result": {
-            "target_version": "25.12.8",
-            "release_update": True,
-            "package_updates": 12,
-            "available": True,
-        },
-    }
-    monkeypatch.setattr(updater, "_execute_check", lambda: check)
+    monkeypatch.setattr(
+        updater,
+        "_execute_check",
+        lambda: _check_result(router_available=True, packages=12),
+    )
     manager = updater.UpdateManager()
 
     first = manager.status(trigger_auto=True)
@@ -251,7 +335,8 @@ def test_check_cache_single_flight_and_one_hour_ttl(updater_root, monkeypatch: p
     assert done["checking"] is False
     assert done["check_error"] == ""
     assert done["last_check"]["available"] is True
-    assert done["last_check"]["package_updates"] == 12
+    assert done["last_check"]["router"]["package_updates"] == 12
+    assert done["last_check"]["ezui"]["current_version"] == self_update.current_version()
     assert done["last_check"]["checked_at_ms"] == 1_000_000
     assert done["cache_remaining_ms"] == updater.CHECK_TTL_SECONDS * 1000
     assert manager.status(trigger_auto=True)["checking"] is False
@@ -332,34 +417,99 @@ def test_manual_check_cancels_pending_retry_and_does_not_schedule_one(
     assert manager._check_retry is None
 
 
-def test_manual_update_clears_pending_check_retry_and_reports_failure(
+def test_manual_update_clears_retries_and_starts_durable_operation(
     updater_root, monkeypatch: pytest.MonkeyPatch
 ):
     clock = [1000.0]
     epoch = [1_000_000]
     monkeypatch.setattr(updater, "_mono", lambda: clock[0])
     monkeypatch.setattr(updater, "_epoch_ms", lambda: epoch[0])
-    created = _install_deferred_threads(monkeypatch)
-    monkeypatch.setattr(updater, "_execute_check", lambda: {"ok": False})
-    monkeypatch.setattr(updater, "_execute_update", lambda: {"state": "overloaded"})
+    monkeypatch.setattr(self_update, "_mono", lambda: clock[0])
+    monkeypatch.setattr(self_update, "_epoch_ms", lambda: epoch[0])
+    launches = []
+    monkeypatch.setattr(self_update, "launch", lambda operation: launches.append(operation))
     manager = updater.UpdateManager()
-    manager.status(trigger_auto=True)
-    _run(created[-1])
-    assert manager.status(trigger_auto=False)["check_retry_at_ms"] is not None
-    state = manager.manual_update(wait_seconds=0)
+    manager._last_check = {
+        **_check_result(router_available=True, ezui_available=True)["result"],
+        "checked_at_ms": epoch[0],
+    }
+    manager._check_retry = {
+        "attempt": 1,
+        "window_start": 0.0,
+        "deadline_mono": 2000.0,
+        "deadline_ms": 9,
+    }
+    manager._scheduled_retry = {
+        "attempt": 1,
+        "window_start": 0.0,
+        "deadline_mono": 2000.0,
+        "deadline_ms": 9,
+    }
+
+    state = manager.manual_update()
     assert state["check_retry_at_ms"] is None
-    assert state["update"]["state"] == "updating"
-    assert len(created) == 2
-    _run(created[-1])
-    state = manager.status(trigger_auto=False)
-    assert state["update"] == {"state": "failed", "error": "overloaded"}
     assert state["schedule_retry_at_ms"] is None
-    assert state["check_retry_at_ms"] is None
+    assert state["update"]["state"] == "updating"
+    assert launches == [state["update"]["operation"]]
+    durable = self_update.read_state()
+    assert durable["id"] == state["update"]["operation"]
+    assert durable["automatic"] is False
+    assert durable["plan"]["available"] is True
+    assert manager._check_retry is None and manager._scheduled_retry is None
 
 
-def test_scheduled_cadence_checks_then_installs_or_retries(
-    updater_root, monkeypatch: pytest.MonkeyPatch
-):
+def test_manual_update_launch_failure_is_reported(updater_root, monkeypatch):
+    monkeypatch.setattr(
+        self_update,
+        "launch",
+        lambda operation: (_ for _ in ()).throw(self_update.UpdateError("launch failed")),
+    )
+    manager = updater.UpdateManager()
+    manager._last_check = {
+        **_check_result(ezui_available=True)["result"],
+        "checked_at_ms": 1,
+    }
+    state = manager.manual_update()
+    assert state["update"]["state"] == "failed"
+    assert state["update"]["error"] == "failed"
+    assert self_update.read_state()["status"] == "failed"
+
+
+def test_scheduled_cycle_launches_automatic_update_worker(updater_root, monkeypatch):
+    clock = [1000.0]
+    epoch = [1_000_000]
+    monkeypatch.setattr(updater, "_mono", lambda: clock[0])
+    monkeypatch.setattr(updater, "_epoch_ms", lambda: epoch[0])
+    monkeypatch.setattr(self_update, "_mono", lambda: clock[0])
+    monkeypatch.setattr(self_update, "_epoch_ms", lambda: epoch[0])
+    created = _install_deferred_threads(monkeypatch)
+    cfg = Config(auto_update=True, auto_update_time="04:00")
+    monkeypatch.setattr(updater.config_module, "load", lambda: cfg)
+    monkeypatch.setattr(
+        updater,
+        "_execute_check",
+        lambda: _check_result(router_available=True, ezui_available=True),
+    )
+    launches = []
+    monkeypatch.setattr(self_update, "launch", lambda operation: launches.append(operation))
+    manager = updater.UpdateManager()
+    manager.poll(now=datetime(2026, 12, 21, 4, 0))
+    assert len(created) == 1
+    _run(created[-1])
+    assert len(launches) == 1
+    state = self_update.read_state()
+    assert state["id"] == launches[0]
+    assert state["automatic"] is True
+    assert state["attempt"] == 0
+    assert state["window_start"] == 1000.0
+    status = manager.status(trigger_auto=False)
+    assert status["update"]["state"] == "updating"
+    assert status["last_check"]["router"]["available"] is True
+    assert status["last_check"]["ezui"]["available"] is True
+    assert manager._scheduled_retry is None
+
+
+def test_scheduled_check_failure_retries_with_backoff(updater_root, monkeypatch):
     clock = [1000.0]
     epoch = [1_000_000]
     monkeypatch.setattr(updater, "_mono", lambda: clock[0])
@@ -367,47 +517,99 @@ def test_scheduled_cadence_checks_then_installs_or_retries(
     created = _install_deferred_threads(monkeypatch)
     cfg = Config(auto_update=True, auto_update_time="04:00")
     monkeypatch.setattr(updater.config_module, "load", lambda: cfg)
-    check = {
-        "ok": True,
-        "result": {
-            "target_version": "25.12.8",
-            "release_update": True,
-            "package_updates": 0,
-            "available": True,
-        },
-    }
-    checks = []
-    updates = []
-
-    def fake_check():
-        checks.append(1)
-        return check
-
-    def fake_update():
-        updates.append(1)
-        return {"state": "overloaded"}
-
-    monkeypatch.setattr(updater, "_execute_check", fake_check)
-    monkeypatch.setattr(updater, "_execute_update", fake_update)
+    monkeypatch.setattr(updater, "_execute_check", lambda: {"ok": False})
     manager = updater.UpdateManager()
     manager.poll(now=datetime(2026, 12, 21, 4, 0))
     assert len(created) == 1
     _run(created[-1])
-    assert checks == [1] and updates == [1]
     state = manager.status(trigger_auto=False)
-    assert state["update"] == {"state": "failed", "error": "overloaded"}
-    assert state["schedule_retry_at_ms"] == 1_300_000
-    manager.poll(now=datetime(2026, 12, 21, 4, 0))
-    assert len(created) == 1
+    assert state["check_error"] == "failed"
+    assert state["schedule_retry_at_ms"] == epoch[0] + 300_000
+    assert manager._scheduled_retry["attempt"] == 1
     clock[0] += 300
     epoch[0] += 300_000
     manager.poll(now=datetime(2026, 12, 21, 4, 5))
     assert len(created) == 2
-    monkeypatch.setattr(
-        updater, "_execute_update", lambda: updates.append(1) or {"state": "started"}
+
+
+def test_durable_automatic_retry_is_resumed_and_cancelled(updater_root, monkeypatch):
+    clock = [1000.0]
+    epoch = [1_000_000]
+    monkeypatch.setattr(updater, "_mono", lambda: clock[0])
+    monkeypatch.setattr(updater, "_epoch_ms", lambda: epoch[0])
+    monkeypatch.setattr(self_update, "_mono", lambda: clock[0])
+    monkeypatch.setattr(self_update, "_epoch_ms", lambda: epoch[0])
+    cfg = Config(auto_update=True, auto_update_time="04:00")
+    monkeypatch.setattr(updater.config_module, "load", lambda: cfg)
+    state = self_update.new_state(
+        _checked_plan(router_available=True),
+        automatic=True,
+        window_start=1000.0,
+        attempt=0,
     )
-    _run(created[-1])
-    state = manager.status(trigger_auto=False)
-    assert state["update"]["state"] == "updating"
-    assert state["schedule_retry_at_ms"] is None
-    assert updates == [1, 1]
+    self_update.schedule_retry(state, "overloaded")
+    self_update.write_state(state)
+    launches = []
+    monkeypatch.setattr(self_update, "launch", lambda operation: launches.append(operation))
+    manager = updater.UpdateManager()
+
+    clock[0] += 299
+    manager.poll(now=datetime(2026, 12, 21, 4, 0))
+    assert launches == []
+    clock[0] += 1
+    epoch[0] += 300_000
+    manager.poll(now=datetime(2026, 12, 21, 4, 0))
+    assert launches == [state["id"]]
+    active = self_update.read_state()
+    assert active["status"] == "active"
+    assert active["attempt"] == 1
+    assert active["retry"] is None
+
+    self_update.remove_state()
+    state = self_update.new_state(
+        _checked_plan(router_available=True),
+        automatic=True,
+        window_start=1000.0,
+        attempt=1,
+    )
+    self_update.schedule_retry(state, "timeout")
+    self_update.write_state(state)
+    cfg.auto_update = False
+    manager.poll(now=datetime(2026, 12, 21, 4, 0))
+    failed = self_update.read_state()
+    assert failed["status"] == "failed"
+    assert failed["error"] == "timeout"
+    assert failed["retry"] is None
+
+
+def test_status_uses_durable_plan_and_capability_after_restart(updater_root, monkeypatch):
+    monkeypatch.setattr(self_update, "launch", lambda operation: None)
+    plan = _checked_plan(router_available=True, ezui_available=True)
+    state = self_update.new_state(plan, automatic=False)
+    manager = updater.UpdateManager()
+    snapshot = manager.status(trigger_auto=True)
+    assert snapshot["update"]["state"] == "updating"
+    assert snapshot["update"]["operation"] == state["id"]
+    assert snapshot["update"]["capability"] == state["capability"]
+    assert snapshot["last_check"]["ezui"]["available"] is True
+    assert self_update.authorize(state["id"], state["capability"]) is True
+    assert updater.authorize(state["id"], state["capability"]) is True
+    assert updater.authorize(state["id"], "wrong") is False
+
+
+def test_stale_active_update_becomes_failed_after_worker_disappears(updater_root, monkeypatch):
+    clock = [1000.0]
+    epoch = [1_000_000]
+    monkeypatch.setattr(updater, "_mono", lambda: clock[0])
+    monkeypatch.setattr(updater, "_epoch_ms", lambda: epoch[0])
+    monkeypatch.setattr(self_update, "_mono", lambda: clock[0])
+    monkeypatch.setattr(self_update, "_epoch_ms", lambda: epoch[0])
+    monkeypatch.setattr(self_update, "worker_running", lambda: False)
+    cfg = Config(auto_update=False)
+    monkeypatch.setattr(updater.config_module, "load", lambda: cfg)
+    self_update.new_state(_checked_plan(ezui_available=True), automatic=False)
+    epoch[0] += 11_000
+    updater.UpdateManager().poll(now=datetime(2026, 12, 21, 4, 0))
+    failed = self_update.read_state()
+    assert failed["status"] == "failed"
+    assert failed["error"] == "failed"

@@ -14,7 +14,7 @@ from ezui.core import tailscale as tailscale_core
 from ezui.core.auth import Session
 from ezui.core.network import logic as network_logic
 from ezui.web import common
-from ezui.web.common import templates
+from ezui.web.common import Redirect, templates
 
 router = APIRouter()
 
@@ -34,6 +34,17 @@ def _devices() -> list[dict]:
     for row in rows:
         row["pinned"] = row["in_range"] and row["ip"] in pinned
     return rows
+
+
+def _update_status_auth(request: Request) -> Session:
+    try:
+        return common.require_admin(request)
+    except Redirect:
+        operation = request.headers.get("x-ezui-update-operation", "")
+        token = request.headers.get("x-ezui-update-token", "")
+        if updater.authorize(operation, token):
+            return Session(csrf="", user="root")
+        raise
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -88,13 +99,14 @@ def home(request: Request, sess: Session = Depends(common.require_admin)):
             ),
             "adblock": adblock,
             "software_version": updater.current_version(),
+            "ezui_version": updater.current_ezui_version(),
             "csrf": sess.csrf,
         },
     )
 
 
 @router.get("/dashboard/update.json")
-def dashboard_update_status(_sess: Session = Depends(common.require_admin)):
+def dashboard_update_status(_sess: Session = Depends(_update_status_auth)):
     return JSONResponse(updater.status(trigger_auto=True), headers={"Cache-Control": "no-store"})
 
 

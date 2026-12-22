@@ -11,6 +11,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
@@ -80,6 +81,21 @@ jobs:
               json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
           )
           PY
+      - name: Sign release manifest
+        env:
+          EZUI_RELEASE_SIGNING_KEY: ${{ secrets.EZUI_RELEASE_SIGNING_KEY }}
+        run: |
+          set -eu
+          if [ -z "$EZUI_RELEASE_SIGNING_KEY" ]; then
+            echo "missing EZUI_RELEASE_SIGNING_KEY environment secret" >&2
+            exit 1
+          fi
+          key="$RUNNER_TEMP/ezui-release-signing-key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$EZUI_RELEASE_SIGNING_KEY" > "$key"
+          chmod 600 "$key"
+          openssl pkeyutl -sign -inkey "$key" -rawin -in release/ezui-release.json -out release/ezui-release.json.sig
+          openssl pkeyutl -verify -pubin -inkey ezui/core/release_pubkey.pem -rawin -in release/ezui-release.json -sigfile release/ezui-release.json.sig
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

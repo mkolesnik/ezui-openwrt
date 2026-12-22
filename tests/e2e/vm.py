@@ -36,7 +36,7 @@ RUN_ROOT = E2E_ROOT / "runs"
 BUNDLE = REPO_ROOT / "build" / "ezui.tar.gz"
 FEED_CATALOG = REPO_ROOT / "tests" / "e2e" / "fixtures" / "feed_catalog.json"
 UPGRADE_VERSION = "25.12.5"
-TEMPLATE_SCHEMA = 4
+TEMPLATE_SCHEMA = 5
 TEMPLATE_DISK_BYTES = 1024 * 1024 * 1024
 TEMPLATE_PACKAGES = ("conntrack", "lm-sensors", "ip-full", "kmod-veth")
 LAN_IP = "192.168.1.1"
@@ -736,7 +736,11 @@ def run_integration() -> int:
             check=True,
             capture=False,
         )
-        return _run_pytest("tests/integration", vm.pytest_env())
+        code = _run_pytest("tests/integration", vm.pytest_env())
+    if code:
+        return code
+    with run_vm(UPGRADE_VERSION) as vm:
+        return _run_pytest("tests/integration/test_upgrade.py", vm.pytest_env())
 
 
 def boot_image_health(image_path: Path, work_dir: Path) -> dict[str, Any]:

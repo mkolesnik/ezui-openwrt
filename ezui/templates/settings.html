@@ -78,7 +78,7 @@
       <label class="mode"><span class="switch"><input type="checkbox" id="auto-update" name="auto_update" value="1" {% if data.auto_update %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.auto_update_label') }}</span></label>
       {{ m.help_note('auto-update-note', t('settings.about_auto_update')) }}
     </div>
-    <p class="hint hidden" id="auto-update-note">{{ t('settings.auto_update_hint_1') }}<br>{{ t('settings.auto_update_hint_2') }}<br>{{ t('settings.auto_update_hint_3') }}</p>
+    <p class="hint hidden" id="auto-update-note">{{ t('settings.auto_update_hint_1') }}<br>{{ t('settings.auto_update_hint_2') }}<br>{{ t('settings.auto_update_hint_3') }}<br>{{ t('settings.auto_update_hint_4') }}</p>
   </div>
   <div data-auto-update-schedule class="{% if not data.auto_update %}hidden{% endif %}">
     <label><span>{{ t('settings.update_cadence') }}</span>

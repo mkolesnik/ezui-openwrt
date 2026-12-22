@@ -114,6 +114,22 @@ def test_runtime_runner_still_rejects_installer_only_command():
         run.run(["chroot", "/owned", "/usr/bin/apk"])
 
 
+def test_runtime_runner_merges_explicit_environment(monkeypatch):
+    captured = {}
+
+    def execute(argv, **kwargs):
+        captured.update(kwargs)
+        return subprocess.CompletedProcess(argv, 0, "ok", "")
+
+    monkeypatch.setattr(run.subprocess, "run", execute)
+    monkeypatch.setenv("EZUI_TEST_KEEP", "yes")
+    assert run.run(["uci", "show", "network"], env={"PYTHONPATH": "/new:/new/site"}) == "ok"
+    assert captured["env"]["EZUI_TEST_KEEP"] == "yes"
+    assert captured["env"]["PYTHONPATH"] == "/new:/new/site"
+    with pytest.raises(run.CommandError, match="environment"):
+        run.run(["uci"], env={"BAD=KEY": "x"})
+
+
 def test_detached_runtime_worker_has_no_request_lifetime_resources(monkeypatch):
     captured = {}
 

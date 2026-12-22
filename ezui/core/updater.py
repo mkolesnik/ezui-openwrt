@@ -1,8 +1,9 @@
-"""Router software update checks, scheduling, and Attended Sysupgrade installs."""
+"""Unified EZUI and OpenWrt software update checks, scheduling, and installs."""
 
 from __future__ import annotations
 
 import calendar
+import copy
 import logging
 import os
 import re
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from ezui import config as config_module
 from ezui import paths
+from ezui.core import self_update
 from ezui.core.run import CommandError, run
 
 log = logging.getLogger(__name__)
@@ -23,10 +25,9 @@ _ROOTFS_HEADROOM_MB = 24
 CHECK_TTL_SECONDS = 3600
 CHECK_TIMEOUT_SECONDS = 120
 UPDATE_TIMEOUT_SECONDS = 3600
-MANUAL_UPDATE_WAIT_SECONDS = 10.0
-RETRY_DELAYS_SECONDS = (300, 600, 1200)
-MAX_RETRY_WINDOW_SECONDS = 3600
-_BUSY_RETRY_SECONDS = 30
+RETRY_DELAYS_SECONDS = self_update.RETRY_DELAYS_SECONDS
+MAX_RETRY_WINDOW_SECONDS = self_update.MAX_RETRY_WINDOW_SECONDS
+_BUSY_RETRY_SECONDS = self_update.BUSY_RETRY_SECONDS
 POLL_SECONDS = 15
 _RELEASE = re.compile(r"^DISTRIB_RELEASE=['\"]?([^'\"\n]+)['\"]?\s*$", re.MULTILINE)
 _VERSION = re.compile(r"^(\d+)\.(\d+)(?:\.\d+)?$")
@@ -52,6 +53,10 @@ def current_version() -> str:
         return ""
     match = _RELEASE.search(text)
     return match.group(1).strip() if match else ""
+
+
+def current_ezui_version() -> str:
+    return self_update.current_version()
 
 
 def _release_branch() -> str:
@@ -111,36 +116,60 @@ def _parse_check(output: str, current: str) -> dict:
     }
 
 
-def _execute_check() -> dict:
+def _execute_router_check() -> dict | None:
     try:
         branch = _release_branch()
     except (OSError, ValueError) as exc:
         log.warning("update check preparation failed (%s)", type(exc).__name__)
-        return {"ok": False}
+        return None
     try:
         output = run(["owut", "check", "--version-to", branch], timeout=CHECK_TIMEOUT_SECONDS)
     except CommandError as exc:
-        log.warning("update check failed (%s code=%s)", exc.argv0, exc.returncode)
-        return {"ok": False}
+        log.warning("router update check failed (%s code=%s)", exc.argv0, exc.returncode)
+        return None
     except OSError as exc:
-        log.warning("update check failed (%s)", type(exc).__name__)
-        return {"ok": False}
+        log.warning("router update check failed (%s)", type(exc).__name__)
+        return None
     try:
         result = _parse_check(output, current_version())
     except ValueError as exc:
-        log.warning("update check result invalid (%s)", type(exc).__name__)
-        return {"ok": False}
+        log.warning("router update check result invalid (%s)", type(exc).__name__)
+        return None
     log.info(
-        "update check: %s -> %s, package updates=%d, available=%s",
+        "router update check: %s -> %s, package updates=%d, available=%s",
         current_version(),
         result["target_version"],
         result["package_updates"],
         result["available"],
     )
+    return result
+
+
+def _execute_check() -> dict:
+    ezui_result = None
+    try:
+        ezui_result = self_update.check_latest()
+    except Exception as exc:
+        log.warning("EZUI update check failed (%s)", type(exc).__name__)
+    router_result = _execute_router_check()
+    if ezui_result is None or router_result is None:
+        return {"ok": False}
+    result = {
+        "router": router_result,
+        "ezui": ezui_result,
+        "available": bool(router_result["available"] or ezui_result["available"]),
+    }
+    log.info(
+        "update check: EZUI %s -> %s available=%s, router available=%s",
+        ezui_result["current_version"],
+        ezui_result["target_version"],
+        ezui_result["available"],
+        router_result["available"],
+    )
     return {"ok": True, "result": result}
 
 
-def _execute_update() -> dict:
+def execute_router_update() -> dict:
     try:
         target = _release_branch()
         size = rootfs_size_mb()
@@ -148,26 +177,26 @@ def _execute_update() -> dict:
         log.warning("software update preparation failed (%s)", type(exc).__name__)
         return {"state": "failed"}
     argv = ["owut", "upgrade", "--version-to", target, "--rootfs-size", str(size)]
-    log.info("software update: target %s rootfs %d MB", target, size)
+    log.info("router software update: target %s rootfs %d MB", target, size)
     try:
         output = run(argv, timeout=UPDATE_TIMEOUT_SECONDS)
     except CommandError as exc:
         if exc.returncode == 124:
-            log.warning("software update failed: timeout")
+            log.warning("router software update failed: timeout")
             return {"state": "timeout"}
         detail = f"{exc.stderr or ''}\n{exc.stdout or ''}"
         if "status 529" in detail or "server overload" in detail:
-            log.warning("software update deferred: update server is busy")
+            log.warning("router software update deferred: update server is busy")
             return {"state": "overloaded"}
-        log.warning("software update failed (%s code=%s)", exc.argv0, exc.returncode)
+        log.warning("router software update failed (%s code=%s)", exc.argv0, exc.returncode)
         return {"state": "failed"}
     except OSError as exc:
-        log.warning("software update failed (%s)", type(exc).__name__)
+        log.warning("router software update failed (%s)", type(exc).__name__)
         return {"state": "failed"}
     if "There are no changes" in output:
-        log.info("software update: router software is up to date")
+        log.info("router software update: router software is up to date")
         return {"state": "up-to-date"}
-    log.info("software update image installed; router restart follows")
+    log.info("router software update image installed; router restart follows")
     return {"state": "started"}
 
 
@@ -235,11 +264,8 @@ class UpdateManager:
         self._lock = threading.RLock()
         self._op_lock = threading.Lock()
         self._checking = False
-        self._updating = False
-        self._update_started = False
         self._last_check: dict | None = None
         self._check_error = ""
-        self._update_error = ""
         self._check_retry: dict | None = None
         self._scheduled_retry: dict | None = None
         self._auto_check_due_mono = 0.0
@@ -283,22 +309,11 @@ class UpdateManager:
             "deadline_ms": _epoch_ms() + delay * 1000,
         }
         log.warning(
-            "automatic update failed; retry %d/%d in %d minutes",
+            "automatic update check failed; retry %d/%d in %d minutes",
             attempt + 1,
             len(RETRY_DELAYS_SECONDS),
             delay // 60,
         )
-
-    def _mark_up_to_date_locked(self) -> None:
-        self._last_check = {
-            "target_version": current_version(),
-            "release_update": False,
-            "package_updates": 0,
-            "available": False,
-            "checked_at_ms": _epoch_ms(),
-        }
-        self._check_error = ""
-        self._auto_check_due_mono = _mono() + CHECK_TTL_SECONDS
 
     def _start_check(
         self,
@@ -310,7 +325,8 @@ class UpdateManager:
     ) -> bool:
         previous_due = self._auto_check_due_mono
         with self._lock:
-            if self._checking or self._updating or self._update_started:
+            state = self_update.read_state()
+            if self._checking or (state and state["status"] == "active"):
                 return False
             if not self._op_lock.acquire(blocking=False):
                 return False
@@ -357,6 +373,9 @@ class UpdateManager:
                     self._check_error = ""
                     self._check_retry = None
                     self._auto_check_due_mono = _mono() + CHECK_TTL_SECONDS
+                    state = self_update.read_state()
+                    if state and state["status"] in {"complete", "failed"}:
+                        self_update.remove_state(state["id"])
                 else:
                     self._check_error = "failed"
                     if manual:
@@ -367,17 +386,53 @@ class UpdateManager:
         finally:
             self._op_lock.release()
 
+    def _clear_check_retries_locked(self) -> None:
+        self._check_retry = None
+        self._scheduled_retry = None
+
+    def _launch_update_locked(
+        self,
+        plan: dict,
+        *,
+        automatic: bool,
+        window_start: float | None = None,
+        attempt: int = 0,
+    ) -> bool:
+        state = None
+        try:
+            state = self_update.new_state(
+                plan,
+                automatic=automatic,
+                window_start=window_start,
+                attempt=attempt,
+            )
+            self_update.launch(state["id"])
+            return True
+        except Exception as exc:
+            log.warning("software update launch failed (%s)", type(exc).__name__)
+            if state is not None:
+                try:
+                    state["status"] = "failed"
+                    state["stage"] = ""
+                    state["error"] = "failed"
+                    state["retry"] = None
+                    state["updated_ms"] = _epoch_ms()
+                    self_update.write_state(state)
+                except Exception:
+                    log.warning("software update failure state could not be recorded")
+            return False
+
     def _start_scheduled_cycle(
         self, *, retry_attempt: int = 0, window_start: float | None = None
     ) -> bool:
         with self._lock:
-            if self._checking or self._updating or self._update_started:
+            state = self_update.read_state()
+            if self._checking or (state and state["status"] == "active"):
                 return False
             if not self._op_lock.acquire(blocking=False):
                 return False
             self._checking = True
             self._check_error = ""
-            self._update_error = ""
         try:
             thread = threading.Thread(
                 target=self._scheduled_worker,
@@ -403,81 +458,44 @@ class UpdateManager:
                 result = _execute_check()
             except Exception as exc:
                 log.warning("scheduled update check failed (%s)", type(exc).__name__)
-            available = False
-            with self._lock:
-                if result.get("ok"):
-                    self._last_check = {
-                        **result["result"],
-                        "checked_at_ms": _epoch_ms(),
-                    }
-                    self._check_error = ""
-                    self._auto_check_due_mono = _mono() + CHECK_TTL_SECONDS
-                    available = bool(self._last_check["available"])
-                    if not available:
-                        self._checking = False
-                        self._update_error = ""
-                        self._scheduled_retry = None
-                else:
+            if not result.get("ok"):
+                with self._lock:
                     self._checking = False
                     self._check_error = "failed"
                     self._auto_check_due_mono = _mono() + CHECK_TTL_SECONDS
                     self._schedule_scheduled_retry_locked(window_start, retry_attempt)
-            if not result.get("ok") or not available:
                 return
+            plan = {
+                **result["result"],
+                "checked_at_ms": _epoch_ms(),
+            }
             with self._lock:
-                self._checking = False
-                self._updating = True
-                self._update_error = ""
-            update = {"state": "failed"}
-            try:
-                update = _execute_update()
-            except Exception as exc:
-                log.warning("scheduled update failed (%s)", type(exc).__name__)
-            with self._lock:
-                self._updating = False
-                state = update.get("state", "failed")
-                if state == "started":
-                    self._update_started = True
-                    self._update_error = ""
-                    self._scheduled_retry = None
-                elif state == "up-to-date":
-                    self._mark_up_to_date_locked()
-                    self._update_error = ""
-                    self._scheduled_retry = None
+                self._last_check = plan
+                self._check_error = ""
+                self._auto_check_due_mono = _mono() + CHECK_TTL_SECONDS
+                self._scheduled_retry = None
+                available = bool(plan["available"])
+                if available:
+                    self._launch_update_locked(
+                        copy.deepcopy(plan),
+                        automatic=True,
+                        window_start=window_start,
+                        attempt=retry_attempt,
+                    )
                 else:
-                    self._update_error = state if state in {"overloaded", "timeout"} else "failed"
-                    self._schedule_scheduled_retry_locked(window_start, retry_attempt)
+                    state = self_update.read_state()
+                    if state and state["status"] in {"complete", "failed"}:
+                        self_update.remove_state(state["id"])
+                self._checking = False
         finally:
             self._op_lock.release()
-
-    def _apply_manual_update_outcome_locked(self, state: str) -> None:
-        self._updating = False
-        if state == "started":
-            self._update_started = True
-            self._update_error = ""
-        elif state == "up-to-date":
-            self._mark_up_to_date_locked()
-            self._update_error = ""
-        else:
-            self._update_error = state if state in {"overloaded", "timeout"} else "failed"
-
-    def _manual_update_worker(self, done: threading.Event) -> None:
-        result = {"state": "failed"}
-        try:
-            try:
-                result = _execute_update()
-            except Exception as exc:
-                log.warning("software update worker failed (%s)", type(exc).__name__)
-            with self._lock:
-                self._apply_manual_update_outcome_locked(result.get("state", "failed"))
-        finally:
-            self._op_lock.release()
-            done.set()
 
     def trigger_auto_check(self) -> None:
         now = _mono()
         with self._lock:
-            if self._checking or self._updating or self._update_started:
+            if self._checking:
+                return
+            if self_update.read_state() is not None:
                 return
             if self._check_retry is not None or self._scheduled_retry is not None:
                 return
@@ -488,81 +506,35 @@ class UpdateManager:
         except Exception as exc:
             log.warning("automatic update check launch failed (%s)", type(exc).__name__)
 
-    def status(self, *, trigger_auto: bool = True) -> dict:
-        if trigger_auto:
-            self.trigger_auto_check()
-        now_ms = _epoch_ms()
-        now_mono = _mono()
-        try:
-            cfg = config_module.load()
-            next_ms = None
-            if cfg.auto_update:
-                upcoming = next_run(datetime.now(), cfg)
-                if upcoming is not None:
-                    next_ms = int(upcoming.timestamp() * 1000)
-            auto = {"enabled": bool(cfg.auto_update), "next_run_ms": next_ms}
-        except Exception as exc:
-            log.warning("automatic update settings unavailable (%s)", type(exc).__name__)
-            auto = {"enabled": False, "next_run_ms": None}
+    def _launch_due_retry(self, state: dict) -> None:
+        retry = state.get("retry")
+        if not retry:
+            return
         with self._lock:
-            if self._updating or self._update_started:
-                update_state = "updating"
-            elif self._update_error:
-                update_state = "failed"
-            else:
-                update_state = "idle"
-            return {
-                "current_version": current_version(),
-                "checking": self._checking,
-                "check_error": self._check_error,
-                "checked_at_ms": (self._last_check["checked_at_ms"] if self._last_check else None),
-                "last_check": dict(self._last_check) if self._last_check else None,
-                "update": {"state": update_state, "error": self._update_error},
-                "check_retry_at_ms": (
-                    self._check_retry["deadline_ms"] if self._check_retry else None
-                ),
-                "schedule_retry_at_ms": (
-                    self._scheduled_retry["deadline_ms"] if self._scheduled_retry else None
-                ),
-                "auto_update": auto,
-                "cache_remaining_ms": max(0, int((self._auto_check_due_mono - now_mono) * 1000)),
-                "now_ms": now_ms,
-            }
-
-    def manual_check(self) -> dict:
-        try:
-            self._start_check(manual=True)
-        except Exception as exc:
-            log.warning("manual update check launch failed (%s)", type(exc).__name__)
-        return self.status(trigger_auto=False)
-
-    def manual_update(self, *, wait_seconds: float | None = None) -> dict:
-        done = threading.Event()
-        with self._lock:
-            if self._checking or self._updating or self._update_started:
-                return self.status(trigger_auto=False)
-            if not self._op_lock.acquire(blocking=False):
-                return self.status(trigger_auto=False)
-            self._updating = True
-            self._update_error = ""
-            self._check_retry = None
-            self._scheduled_retry = None
-        try:
-            thread = threading.Thread(
-                target=self._manual_update_worker,
-                args=(done,),
-                daemon=True,
-                name="ezui-update-request",
-            )
-            thread.start()
-        except BaseException:
-            with self._lock:
-                self._updating = False
-            self._op_lock.release()
-            raise
-        if wait_seconds:
-            done.wait(wait_seconds)
-        return self.status(trigger_auto=False)
+            if self._checking:
+                return
+            fresh = self_update.read_state()
+            if (
+                fresh is None
+                or fresh["id"] != state["id"]
+                or fresh["status"] != "retrying"
+                or fresh["retry"] is None
+                or _mono() < fresh["retry"]["deadline"]
+            ):
+                return
+            attempt = fresh["retry"]["attempt"]
+            fresh["status"] = "active"
+            fresh["stage"] = ""
+            fresh["retry"] = None
+            fresh["attempt"] = attempt
+            fresh["updated_ms"] = _epoch_ms()
+            self_update.write_state(fresh)
+            try:
+                self_update.launch(fresh["id"])
+            except Exception as exc:
+                log.warning("software update retry launch failed (%s)", type(exc).__name__)
+                self_update.reschedule_busy_retry(fresh)
+                self_update.write_state(fresh)
 
     def poll(self, now: datetime | None = None) -> None:
         try:
@@ -572,6 +544,25 @@ class UpdateManager:
             return
         now = now or datetime.now()
         mono = _mono()
+        state = self_update.read_state()
+        if (
+            state
+            and state["status"] == "active"
+            and state["stage"] != "router_restart"
+            and _epoch_ms() - state["updated_ms"] > 10_000
+            and not self_update.worker_running()
+        ):
+            self_update.schedule_retry(state, "failed")
+            self_update.write_state(state)
+            log.warning("software update worker stopped before completion")
+        if state and state["status"] == "retrying":
+            if not cfg.auto_update:
+                state["status"] = "failed"
+                state["retry"] = None
+                state["updated_ms"] = _epoch_ms()
+                self_update.write_state(state)
+            elif state["retry"] and mono >= state["retry"]["deadline"] and not self._checking:
+                self._launch_due_retry(state)
         due_scheduled = None
         due_check = None
         with self._lock:
@@ -618,12 +609,115 @@ class UpdateManager:
             return
         slot = scheduled_slot(now, cfg)
         if slot and slot != self._last_slot:
+            current = self_update.read_state()
+            if current and current["status"] in {"active", "retrying"}:
+                self._last_slot = slot
+                return
             try:
                 started = self._start_scheduled_cycle()
             except Exception:
                 started = False
             if started:
                 self._last_slot = slot
+
+    def replay(self) -> None:
+        state = self_update.read_state()
+        if state and state["status"] == "retrying" and state["automatic"] and state["retry"]:
+            if _mono() >= state["retry"]["deadline"]:
+                self._launch_due_retry(state)
+
+    def status(self, *, trigger_auto: bool = True) -> dict:
+        if trigger_auto:
+            self.trigger_auto_check()
+        now_ms = _epoch_ms()
+        now_mono = _mono()
+        try:
+            cfg = config_module.load()
+            next_ms = None
+            if cfg.auto_update:
+                upcoming = next_run(datetime.now(), cfg)
+                if upcoming is not None:
+                    next_ms = int(upcoming.timestamp() * 1000)
+            auto = {"enabled": bool(cfg.auto_update), "next_run_ms": next_ms}
+        except Exception as exc:
+            log.warning("automatic update settings unavailable (%s)", type(exc).__name__)
+            auto = {"enabled": False, "next_run_ms": None}
+        state = self_update.read_state()
+        with self._lock:
+            if state:
+                self._last_check = copy.deepcopy(state["plan"])
+            last_check = copy.deepcopy(state["plan"] if state else self._last_check)
+            if state:
+                base = {
+                    "operation": state["id"],
+                    "capability": state["capability"],
+                    "stage": state["stage"],
+                }
+                if state["status"] == "active":
+                    update = {"state": "updating", "error": "", **base}
+                elif state["status"] == "retrying":
+                    update = {
+                        "state": "failed",
+                        "error": state["error"],
+                        **base,
+                    }
+                elif state["status"] == "failed":
+                    update = {"state": "failed", "error": state["error"], **base}
+                else:
+                    update = {
+                        "state": "complete",
+                        "error": "",
+                        "operation": state["id"],
+                        "capability": state["capability"],
+                        "stage": "",
+                        "version": state["result_version"],
+                    }
+            else:
+                update = {"state": "idle", "error": ""}
+            if state and state["status"] == "retrying" and state["retry"]:
+                schedule_retry_at_ms = state["retry"]["deadline_ms"]
+            elif self._scheduled_retry:
+                schedule_retry_at_ms = self._scheduled_retry["deadline_ms"]
+            else:
+                schedule_retry_at_ms = None
+            return {
+                "current_version": current_version(),
+                "ezui_version": current_ezui_version(),
+                "checking": self._checking,
+                "check_error": self._check_error,
+                "checked_at_ms": last_check["checked_at_ms"] if last_check else None,
+                "last_check": last_check,
+                "update": update,
+                "check_retry_at_ms": (
+                    self._check_retry["deadline_ms"] if self._check_retry else None
+                ),
+                "schedule_retry_at_ms": schedule_retry_at_ms,
+                "auto_update": auto,
+                "cache_remaining_ms": max(0, int((self._auto_check_due_mono - now_mono) * 1000)),
+                "now_ms": now_ms,
+            }
+
+    def manual_check(self) -> dict:
+        try:
+            self._start_check(manual=True)
+        except Exception as exc:
+            log.warning("manual update check launch failed (%s)", type(exc).__name__)
+        return self.status(trigger_auto=False)
+
+    def manual_update(self) -> dict:
+        with self._lock:
+            state = self_update.read_state()
+            if self._checking or (state and state["status"] == "active"):
+                return self.status(trigger_auto=False)
+            if state and state["plan"]["available"]:
+                plan = state["plan"]
+            elif self._last_check and self._last_check["available"]:
+                plan = self._last_check
+            else:
+                return self.status(trigger_auto=False)
+            self._clear_check_retries_locked()
+            self._launch_update_locked(copy.deepcopy(plan), automatic=False)
+        return self.status(trigger_auto=False)
 
 
 _manager = UpdateManager()
@@ -646,5 +740,13 @@ def manual_check() -> dict:
     return _manager.manual_check()
 
 
-def manual_update(*, wait_seconds: float | None = MANUAL_UPDATE_WAIT_SECONDS) -> dict:
-    return _manager.manual_update(wait_seconds=wait_seconds)
+def manual_update() -> dict:
+    return _manager.manual_update()
+
+
+def authorize(operation_id: str, capability: str) -> bool:
+    return self_update.authorize(operation_id, capability)
+
+
+def replay() -> None:
+    _manager.replay()

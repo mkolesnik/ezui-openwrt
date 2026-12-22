@@ -4336,19 +4336,19 @@
   {
     "key": "settings.auto_update_hint_1",
     "role": "hint",
-    "meaning": "Keeps your router's software up to date automatically.",
+    "meaning": "Keeps EZUI and router software up to date automatically.",
     "constraints": []
   },
   {
     "key": "settings.auto_update_hint_2",
     "role": "hint",
-    "meaning": "Updates install at the scheduled time on the router's clock, and the router restarts when an update is ready.",
+    "meaning": "EZUI updates install first. When only EZUI updates, EZUI will restart and your networks will keep working.",
     "constraints": []
   },
   {
     "key": "settings.auto_update_hint_3",
     "role": "hint",
-    "meaning": "Pick a quiet time when a restart won't interrupt you; leave this off to update only when you choose.",
+    "meaning": "When the router OS updates, the router will restart and traffic will be down until it returns.",
     "constraints": []
   },
   {
@@ -4460,21 +4460,9 @@
     "constraints": []
   },
   {
-    "key": "update.confirm_message",
-    "role": "confirmation",
-    "meaning": "Click Update now again to install the update and restart the router.",
-    "constraints": []
-  },
-  {
     "key": "update.router_os",
     "role": "status",
     "meaning": "Router OS: v{version}",
-    "constraints": []
-  },
-  {
-    "key": "update.router_os_transition",
-    "role": "status",
-    "meaning": "Router OS: v{current} → v{target}",
     "constraints": []
   },
   {
@@ -4486,25 +4474,13 @@
   {
     "key": "update.up_to_date_message",
     "role": "message",
-    "meaning": "Router OS is up to date.",
+    "meaning": "Software is up to date.",
     "constraints": []
   },
   {
     "key": "update.checking",
     "role": "status",
     "meaning": "Checking for updates…",
-    "constraints": []
-  },
-  {
-    "key": "update.update_available",
-    "role": "status",
-    "meaning": "Update available",
-    "constraints": []
-  },
-  {
-    "key": "update.package_updates",
-    "role": "status",
-    "meaning": "{count} package updates available",
     "constraints": []
   },
   {
@@ -4576,7 +4552,7 @@
   {
     "key": "update.update_failed_message",
     "role": "message",
-    "meaning": "Could not update router OS. Try again later.",
+    "meaning": "Could not update software. Try again later.",
     "constraints": []
   },
   {
@@ -4589,6 +4565,78 @@
     "key": "update.update_timeout_message",
     "role": "message",
     "meaning": "The update timed out. Try again later.",
+    "constraints": []
+  },
+  {
+    "key": "settings.auto_update_hint_4",
+    "role": "hint",
+    "meaning": "Pick a quiet time when a restart won't interrupt you; leave this off to update only when you choose.",
+    "constraints": []
+  },
+  {
+    "key": "update.confirm_router",
+    "role": "confirmation",
+    "meaning": "Click Update now again to update software. The router will restart; traffic will be down until it returns.",
+    "constraints": []
+  },
+  {
+    "key": "update.confirm_ezui",
+    "role": "confirmation",
+    "meaning": "Click Update now again to update EZUI. EZUI will restart; your networks will keep working.",
+    "constraints": []
+  },
+  {
+    "key": "update.router_os_available",
+    "role": "status",
+    "meaning": "Router OS: v{version} (v{target} available)",
+    "constraints": []
+  },
+  {
+    "key": "update.router_os_packages",
+    "role": "status",
+    "meaning": "Router OS: v{version} ({count} package updates available)",
+    "constraints": []
+  },
+  {
+    "key": "update.ezui_version",
+    "role": "status",
+    "meaning": "EZUI: v{version}",
+    "constraints": []
+  },
+  {
+    "key": "update.ezui_version_available",
+    "role": "status",
+    "meaning": "EZUI: v{version} (v{target} available)",
+    "constraints": []
+  },
+  {
+    "key": "update.consequence_router",
+    "role": "message",
+    "meaning": "Updating will restart the router, traffic will be down until it returns.",
+    "constraints": []
+  },
+  {
+    "key": "update.consequence_ezui",
+    "role": "message",
+    "meaning": "Updating will restart EZUI, your networks will keep working.",
+    "constraints": []
+  },
+  {
+    "key": "update.updating_ezui",
+    "role": "status",
+    "meaning": "Updating EZUI…",
+    "constraints": []
+  },
+  {
+    "key": "update.ezui_update_started",
+    "role": "message",
+    "meaning": "EZUI update started. EZUI will restart when it is ready.",
+    "constraints": []
+  },
+  {
+    "key": "update.ezui_updated",
+    "role": "message",
+    "meaning": "EZUI updated to v{version}.",
     "constraints": []
   }
 ]

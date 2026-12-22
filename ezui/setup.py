@@ -142,7 +142,15 @@ def _wait(url: str, seconds: int, check) -> bool:
 
 def _ensure_apk_packages() -> None:
     """Install the runtime packages EZUI owns, including adblock, discovery, and Tailscale."""
-    for pkg in ("adblock", "conntrack", "lm-sensors", "mdns-repeater", "tailscale", "kmod-tun"):
+    for pkg in (
+        "adblock",
+        "conntrack",
+        "lm-sensors",
+        "mdns-repeater",
+        "openssl-util",
+        "tailscale",
+        "kmod-tun",
+    ):
         try:
             run(["apk", "info", "-e", pkg])
         except CommandError:
