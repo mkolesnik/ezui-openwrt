@@ -1,0 +1,40 @@
+{% macro _svg(name, cls="", box="0 0 24 24", label="") -%}
+<svg{% if cls %} class="{{ cls }}"{% endif %} viewBox="{{ box }}"{% if label %} aria-label="{{ label }}"{% else %} aria-hidden="true"{% endif %}><use href="/static/icons.svg?v={{ asset_v() }}#{{ name }}"></use></svg>
+{%- endmacro %}
+{% macro drag() %}{{ _svg('drag') }}{% endmacro %}
+{% macro fold() %}{{ _svg('chev-up', 'chev chev-up') }}{{ _svg('chev-down', 'chev chev-down') }}{% endmacro %}
+{% macro gear() %}{{ _svg('gear') }}{% endmacro %}
+{% macro firewall() %}{{ _svg('firewall') }}{% endmacro %}
+{% macro network() %}{{ _svg('network') }}{% endmacro %}
+{% macro block() %}{{ _svg('block') }}{% endmacro %}
+{% macro calendar() %}{{ _svg('calendar') }}{% endmacro %}
+{% macro clock() %}{{ _svg('clock') }}{% endmacro %}
+{% macro plus() %}{{ _svg('plus') }}{% endmacro %}
+{% macro edit() %}{{ _svg('edit') }}{% endmacro %}
+{% macro save() %}{{ _svg('ok') }}{% endmacro %}
+{% macro cancel() %}{{ _svg('cancel') }}{% endmacro %}
+{% macro pause() %}{{ _svg('pause') }}{% endmacro %}
+{% macro play() %}{{ _svg('play') }}{% endmacro %}
+{% macro restart() %}{{ _svg('restart') }}{% endmacro %}
+{% macro iface_restart() %}{{ _svg('restart') }}{% endmacro %}
+{% macro backup_down() %}{{ _svg('backup-down') }}{% endmacro %}
+{% macro backup_up() %}{{ _svg('backup-up') }}{% endmacro %}
+{% macro parental() %}{{ _svg('parental') }}{% endmacro %}
+{% macro pin() %}{{ _svg('pin') }}{% endmacro %}
+{% macro trash() %}{{ _svg('trash', '', '0 0 18 18') }}{% endmacro %}
+{% macro eye() %}{{ _svg('eye') }}{% endmacro %}
+{% macro menu() %}{{ _svg('menu') }}{% endmacro %}
+{% macro help() %}{{ _svg('help') }}{% endmacro %}
+{% macro warning() %}{{ _svg('warning') }}{% endmacro %}
+{% macro now() %}{{ _svg('now', '', '0 0 12 10') }}{% endmacro %}
+{% macro feed_star() %}{{ _svg('feed-star', 'feed-tag-icon feed-tag-star', '0 0 24 24', 'Recommended') }}{% endmacro %}
+{% macro feed_tag(tag) -%}
+{% if tag == 'privacy' %}{{ _svg('feed-privacy', 'feed-tag-icon') }}
+{% elif tag == 'threat' %}{{ _svg('feed-threat', 'feed-tag-icon') }}
+{% elif tag == 'kids' %}{{ _svg('feed-kids', 'feed-tag-icon') }}
+{% elif tag == 'social' %}{{ _svg('feed-social', 'feed-tag-icon') }}
+{% endif %}
+{%- endmacro %}
+{% macro plug(connected) -%}
+<svg class="plug-icon{% if connected %} on{% else %} off{% endif %}" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">{% if connected %}<rect x="8" y="2" width="3" height="7" rx="1" fill="#4caf50"/><rect x="13" y="2" width="3" height="7" rx="1" fill="#4caf50"/><rect x="6" y="8" width="12" height="7" rx="3" fill="#4caf50"/><rect x="9.5" y="15" width="5" height="6" rx="2" fill="#4caf50"/>{% else %}<rect x="8" y="2" width="3" height="7" rx="1" fill="#f44336"/><rect x="13" y="2" width="3" height="7" rx="1" fill="#f44336"/><rect x="6" y="8" width="12" height="7" rx="3" fill="#f44336"/><rect x="9.5" y="15" width="5" height="6" rx="2" fill="#f44336"/><line x1="4" y1="21" x2="20" y2="3" stroke="#fff" stroke-width="3" stroke-linecap="round"/><line x1="4" y1="21" x2="20" y2="3" stroke="#f44336" stroke-width="2" stroke-linecap="round"/>{% endif %}</svg>
+{%- endmacro %}

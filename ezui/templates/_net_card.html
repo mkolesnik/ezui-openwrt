@@ -1,0 +1,164 @@
+{% import "_macros.html" as m %}
+{% import "_icons.html" as i %}
+{% set picker = page.defaults if card.kind == 'new' else card.picker %}
+<form class="card{% if card.kind == 'new' %} editing{% endif %}" method="post" action="{% if card.kind == 'new' %}/network/add{% elif card.kind == 'lan' %}/network/lan{% else %}/network/{{ card.name }}{% endif %}"{% if card.kind == 'new' %} data-net-new{% else %} id="{{ card.name }}"{% endif %} data-wait-save="{% if card.kind == 'new' %}{{ t('network.saving') }}{% else %}{{ t('network.saving_settings') }}{% endif %}"{% if card.kind != 'new' %}{% endif %}>
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    {% if card.kind == 'lan' %}
+    <h2>{{ zone_display_name(card.name) }}{% if card.vid %} <span class="badge">VLAN {{ card.vid }}</span>{% endif %}</h2>
+    {% else %}
+    <h2 data-net-name>{% if card.name %}{{ card.name }}{% endif %}{% if card.vid %} <span class="badge" data-vlan-badge>VLAN {{ card.vid }}</span>{% elif card.kind == 'new' %} <span class="badge hidden" data-vlan-badge>VLAN</span>{% endif %}</h2>
+    <input class="kid-name-input" name="iface_name" data-net-name-input value="{{ card.name }}" placeholder="{{ t('network.name_placeholder') }}" aria-label="{{ t('network.name_aria') }}" maxlength="12" pattern="[A-Za-z][A-Za-z0-9_]{0,11}" autocapitalize="off" spellcheck="false">
+    {% endif %}
+    <div class="card-tools">
+      <label class="mode adv-check"><input type="checkbox" data-mode><span class="mode-label"><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
+      {% if card.zone %}<button type="button" class="quiet with-ico" data-go="/firewall#{{ card.zone }}" aria-label="{{ t('nav.firewall') }}">{{ i.firewall() }}<span class="btn-label">{{ t('nav.firewall') }}</span></button>{% endif %}
+      {{ m.edit_tools('net') }}
+      {% if card.kind == 'extra' %}
+      {{ m.delete_tool('/network/' ~ card.name ~ '/delete') }}
+      {% endif %}
+    </div>
+  </div>
+  <fieldset class="net-fields">
+    <div class="toggle">
+      <div class="toggle-head">
+        <label class="mode"><span class="switch"><input type="checkbox" name="internet" value="1" {% if card.internet %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('network.internet_access') }}</span></label>
+        {{ m.help_note((card.name or 'new') ~ '-inet', t('network.about_internet')) }}
+      </div>
+      <p class="hint hidden" id="{{ (card.name or 'new') ~ '-inet' }}">{{ t('network.internet_hint_1') }}<br>{{ t('network.internet_hint_2') }}</p>
+    </div>
+    <div class="field" data-net-ports>
+      <span>{{ t('network.ports') }}</span>
+      <div class="checks">
+        {% for port in page.ports %}
+        {% if card.kind == 'new' %}
+        <label><input type="checkbox" value="{{ port.name }}"{% if port.owner %} disabled{% endif %}> {{ m.port_label(port, card.name) }}{{ m.port_plug(port.link) }}</label>
+        {% else %}
+        <label><input type="checkbox"{% if port.name in card.member_ports %} checked{% endif %}{% if port.owner and port.owner != card.name %} disabled{% endif %} data-keep-disabled="1"> {{ m.port_label(port, card.name) }}{{ m.port_plug(port.link) }}</label>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {{ m.port_chips(page.ports, card.member_ports, card.zone or card.name) }}
+    </div>
+    {% if picker %}
+    <div data-picker='{{ picker | tojson }}'></div>
+    <input type="hidden" name="ipaddr" value="{{ picker.ipaddr }}">
+    <input type="hidden" name="prefix" value="{{ picker.prefix }}">
+    {% else %}
+    <label>
+      <span>{{ t('dashboard.address') }}</span>
+      <span class="addr">
+        <input name="ipaddr" value="{{ card.ipaddr }}" inputmode="decimal">
+        <b>/</b>
+        <input name="prefix" value="{{ card.prefix }}" inputmode="numeric">
+        <b class="readout">{{ card.ipaddr }}/{{ card.prefix }}</b>
+      </span>
+    </label>
+    {% endif %}
+    <div data-k="advanced" class="hidden">
+      {% if card.kind in ('new', 'extra') %}
+      <h2 class="split-head">{{ t('network.vlan') }} {{ m.help_note('vlan-note-' ~ (card.name or 'new'), t('network.about_vlan')) }}</h2>
+      <p class="hint hidden" id="vlan-note-{{ card.name or 'new' }}">{{ t('network.vlan_hint_1') }}<br>{{ t('network.vlan_hint_2') }}</p>
+      {% endif %}
+      {% if card.kind == 'new' %}
+      <label class="mode"><span class="switch"><input type="checkbox" data-vlan><i></i></span> <span class="toggle-label">{{ t('network.use_vlan') }}</span></label>
+    <div data-vlan-on>
+      <label><span>{{ t('network.vlan_id') }}</span><input name="vid" data-vlan-id value="" inputmode="numeric" maxlength="4" pattern="(?:[2-9]|[1-9]\d{1,2}|[1-3]\d{3}|40[0-8]\d|409[0-4])" placeholder="2-4094"></label>
+      <div class="field" data-vlan-tagged>
+        <span>{{ t('network.tagged_ports') }}</span>
+        <div class="checks">
+          {% for port in page.ports %}
+          <label><input type="checkbox" value="{{ port.name }}"{% if port.owner == 'wan' %} disabled{% endif %}> {{ m.port_label(port, card.name) }}{{ m.port_plug(port.link) }}</label>
+          {% endfor %}
+        </div>
+        {{ m.port_chips(page.ports, card.tagged_ports, card.zone or card.name) }}
+      </div>
+    </div>
+    {% elif card.kind == 'extra' %}
+    <label class="mode"><span class="switch"><input type="checkbox" data-vlan{% if card.vid %} checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('network.use_vlan') }}</span></label>
+    <input type="hidden" name="vlan_on" data-vlan-state value="{{ '1' if card.vid else '0' }}">
+    <div data-vlan-on>
+      <label><span>{{ t('network.vlan_id') }}</span><input name="vid" data-vlan-id value="{{ card.vid or '' }}" inputmode="numeric" maxlength="4" pattern="(?:[2-9]|[1-9]\d{1,2}|[1-3]\d{3}|40[0-8]\d|409[0-4])"{% if not card.vid %} disabled{% endif %}><b class="readout">{{ card.vid or '' }}</b></label>
+      <div class="field" data-vlan-tagged>
+        <span>{{ t('network.tagged_ports') }}</span>
+        <div class="checks">
+          {% for port in page.ports %}
+          <label><input type="checkbox" name="port_tagged" value="{{ port.name }}"{% if port.name in card.tagged_ports %} checked{% endif %}{% if port.owner == 'wan' or not card.vid %} disabled{% endif %}> {{ m.port_label(port, card.name) }}{{ m.port_plug(port.link) }}</label>
+          {% endfor %}
+        </div>
+        {{ m.port_chips(page.ports, card.tagged_ports, card.zone or card.name) }}
+      </div>
+    </div>
+    {% endif %}
+      {% if card.kind in ('new', 'extra') %}
+      <div class="toggle">
+        <div class="toggle-head">
+          <label class="mode"><span class="switch"><input type="checkbox" name="ipv6" value="1" {% if card.ipv6 %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('network.ipv6_addressing') }}</span></label>
+          {{ m.help_note((card.name or 'new') ~ '-ipv6', t('network.about_ipv6')) }}
+        </div>
+        <p class="hint hidden" id="{{ (card.name or 'new') ~ '-ipv6' }}">{{ t('network.ipv6_hint_1') }}<br>{{ t('network.ipv6_hint_2') }}<br>{{ t('network.ipv6_hint_3') }}</p>
+      </div>
+      {% endif %}
+      {% if picker %}
+      <input type="hidden" name="start" value="{{ picker.start }}">
+      <input type="hidden" name="limit" value="{{ picker.limit }}">
+      <input type="hidden" name="leasetime" value="{{ picker.leasetime }}">
+      <input type="hidden" name="ignore" value="{{ '1' if card.ignore else '0' }}" data-dhcp-ignore>
+      {% if card.kind == 'new' %}<input type="hidden" name="dhcp" value="1">{% endif %}
+      {% else %}
+      <h2 class="split-head">{{ t('network.ip_allocation') }}</h2>
+      <div class="toggle">
+        <div class="toggle-head">
+          <label class="mode"><span class="switch"><input type="checkbox" name="dhcp_on" value="1" {% if not card.ignore %}checked{% endif %} data-dhcp-toggle><i></i></span> <span class="toggle-label">{{ t('network.dhcp_server') }}</span></label>
+          {{ m.help_note('dhcp-note-' ~ (card.name or 'new'), t('network.about_dhcp')) }}
+        </div>
+        <p class="hint hidden" id="dhcp-note-{{ card.name or 'new' }}">{{ t('network.dhcp_hint_1') }}<br>{{ t('network.dhcp_hint_2') }}</p>
+      </div>
+      <div data-dhcp-fields>
+      <label><span>{{ t('network.lease_time') }}</span><select name="leasetime">{% for opt in ['1h', '2h', '4h', '8h', '12h', '1d', '3d', '1w', '2w', '1m'] %}<option{% if card.leasetime == opt %} selected{% endif %}>{{ opt }}</option>{% endfor %}</select><b class="readout">{{ card.leasetime }}</b></label>
+      <label><span>{{ t('network.dhcp_start') }}</span><input name="start" value="{{ card.start }}"><b class="readout">{{ card.start }}</b></label>
+      <label><span>{{ t('network.dhcp_limit') }}</span><input name="limit" value="{{ card.limit }}"><b class="readout">{{ card.limit }}</b></label>
+      </div>
+      <input type="hidden" name="ignore" value="{{ '1' if card.ignore else '0' }}" data-dhcp-ignore>
+      {% endif %}
+    </div>
+  <div class="split-head-row">
+    <h2 class="split-head">{{ t('network.fixed_addresses') }}</h2>
+    {% if card.kind != 'new' %}
+    <button type="button" class="quiet with-ico" data-pin-services aria-label="{{ t('network.pin_services') }}">{{ i.pin() }}<span class="btn-label">{{ t('network.pin_services') }}</span></button>
+    {% endif %}
+  </div>
+  <table class="fixed" data-fixed data-empty="{{ t('network.fixed_empty') }}">
+    <tr><th>{{ t('network.name_placeholder') }}</th><th>{{ t('dashboard.mac') }}</th><th>{{ t('dashboard.address') }}</th><th></th></tr>
+    {% for host in card.hosts %}
+    <tr data-set data-name="{{ host.hostname }}" data-mac="{{ host.mac }}" data-ip="{{ host.ip }}">
+      <td data-h="{{ t('network.name_placeholder') }}">{{ host.hostname }}</td>
+      <td data-h="{{ t('dashboard.mac') }}">{{ host.mac }}</td>
+      <td data-h="{{ t('dashboard.address') }}">{{ host.ip }}</td>
+      <td><button type="button" class="icon icon-trash" data-row-del aria-label="{{ t('common.delete') }}">{{ i.trash() }}</button></td>
+    </tr>
+    {% endfor %}
+    <tr data-draft>
+      <td><input data-f="name" data-hostname placeholder="{{ t('network.name_placeholder') }}" maxlength="63" pattern="[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?" autocapitalize="off" spellcheck="false"></td>
+      <td><input data-f="mac" placeholder="AA:BB:CC:DD:EE:FF" maxlength="17" spellcheck="false" pattern="([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"></td>
+      <td><select data-f="ip">{% for ip in card.pool_ips %}<option value="{{ ip }}">{{ ip }}</option>{% endfor %}</select></td>
+      <td><button type="button" class="icon icon-ok" aria-label="{{ t('network.add') }}">{{ i.save() }}</button></td>
+    </tr>
+  </table>
+  {% if card.kind != 'new' %}
+  <template class="seen-filter-template">{{ m.seen_filters() }}</template>
+  <h2 class="split-head"><span class="title-long">{{ t('network.devices_seen') }}</span><span class="title-short">{{ t('dashboard.devices') }}</span></h2>
+  <table class="fixed" data-seen>
+    <tr><th aria-sort="none"><button type="button" class="sort-btn" data-sort="name">{{ t('network.name_placeholder') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th aria-sort="none"><button type="button" class="sort-btn" data-sort="mac">{{ t('dashboard.mac') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th aria-sort="none"><button type="button" class="sort-btn" data-sort="ip">{{ t('dashboard.address') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th></th></tr>
+    {% for row in card.seen %}
+    <tr data-ago="{{ row.ago }}" data-last-seen="{{ row.last_seen | default(0) }}" data-name="{{ row.hostname }}" data-mac="{{ row.mac }}" data-ip="{{ row.ip }}"{% if row.iot %} data-iot="1"{% endif %}{% if not row.in_range %} data-outside="1"{% endif %}>
+      <td class="who">{{ m.device_name(row) }}{{ m.kind_tag(row.category) }}</td>
+      <td>{{ row.mac }}</td>
+      <td>{{ row.ip }}</td>
+      <td class="act">{% if row.in_range %}<span class="act-v"><button type="button" class="icon icon-ok" data-fill-pin aria-label="{{ t('network.add') }}">{{ i.save() }}</button></span>{% endif %}<span class="act-pin"></span></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  </fieldset>
+</form>

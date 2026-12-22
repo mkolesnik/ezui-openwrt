@@ -1,0 +1,25 @@
+{% import "_macros.html" as m %}
+{% import "_icons.html" as i %}
+{# Shared adblock switch row. card_tools adds the dashboard title controls. #}
+{% set busy = restarting %}
+{% set runtime_labels = {"running": t('adblock.runtime_running'), "paused": t('adblock.runtime_paused'), "off": t('adblock.runtime_off'), "loading": t('adblock.runtime_loading')} %}
+<section class="panel{% if card_tools %} box{% endif %}"{% if card_tools %} data-box="adblock"{% endif %}>
+  {% if card_tools %}
+  <header class="box-head">
+    <h2>{{ t('nav.adblock') }}</h2>
+    {{ m.box_tools('/adblock') }}
+  </header>
+  <div class="box-body">
+  {% endif %}
+  <div class="row adblock-line" data-adblock-card>
+    <label class="mode"><span class="switch"><input type="checkbox" name="enabled" value="1" data-adblock-enabled data-toast-on="{{ t('adblock.on_toast') }}" data-toast-off="{{ t('adblock.off_toast') }}" {% if enabled %}checked{% endif %}{% if busy %} disabled{% endif %}><i></i></span> <span class="toggle-label">{{ t('adblock.toggle_label') }}</span></label>
+    <div class="grow"><span data-adblock-detail{% if not enabled %} hidden{% endif %}>· {{ t('adblock.currently') }} <b data-adblock-runtime>{{ runtime_labels.get(runtime, runtime) }}</b> · {{ t('adblock.domains_blocked') }} <span data-adblock-domains>{{ domains }}</span></span></div>
+    <span class="actions">
+      <button type="button" class="quiet with-ico" data-adblock-act data-adblock-pause-btn data-adblock-paused="{{ '1' if paused else '0' }}" data-toast="{{ t('adblock.resumed_toast') if paused else t('adblock.paused_toast') }}" aria-label="{{ t('adblock.resume') if paused else t('adblock.pause') }}" {% if busy or not enabled %}disabled{% endif %}>{% if paused %}{{ i.play() }}{% else %}{{ i.pause() }}{% endif %}<span class="btn-label">{{ t('adblock.resume') if paused else t('adblock.pause') }}</span></button>
+      <button type="button" class="quiet with-ico" data-adblock-act data-adblock-restart data-toast="{{ t('adblock.restarting_toast') }}" aria-label="{{ t('adblock.restart') }}" {% if busy %}disabled{% endif %}>{{ i.restart() }}<span class="btn-label">{{ t('adblock.restart') }}</span></button>
+    </span>
+  </div>
+  {% if card_tools %}
+  </div>
+  {% endif %}
+</section>

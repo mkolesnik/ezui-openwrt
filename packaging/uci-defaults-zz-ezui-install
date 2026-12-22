@@ -1,0 +1,23 @@
+#!/bin/sh
+# First boot: install EZUI from the bundle staged by install-on-disk.
+# python3 is already on the image; conntrack/lm-sensors need apk (optional here).
+set -e
+BUNDLE=/usr/lib/ezui.bundle
+[ -f "$BUNDLE/ezui.tar.gz" ] || exit 0
+if ! uci -q show network.wan >/dev/null 2>&1; then
+  uci -q set network.wan=interface
+  uci -q set network.wan.proto='dhcp'
+  uci commit network
+fi
+if [ -e /proc/sys/net/ipv6 ] && ! uci -q show network.wan6 >/dev/null 2>&1; then
+  uci -q set network.wan6=interface
+  uci -q set network.wan6.proto='dhcpv6'
+  uci commit network
+fi
+apk add conntrack lm-sensors >/dev/null 2>&1 || true
+rm -rf /tmp/ezui.new
+mkdir -p /tmp/ezui.new
+tar -xzf "$BUNDLE/ezui.tar.gz" -C /tmp/ezui.new
+PYTHONPATH=/tmp/ezui.new:/tmp/ezui.new/site python3 -m ezui.setup install /tmp/ezui.new --offline
+rm -rf "$BUNDLE"
+exit 0

@@ -1,0 +1,98 @@
+{% import "_icons.html" as i %}
+
+{% macro tool(label, icon, attrs, extra="") -%}
+<button type="button" class="quiet{% if extra %} {{ extra }}{% endif %} with-ico" aria-label="{{ label }}" {{ attrs|safe }}>{{ icon }}<span class="btn-label">{{ label }}</span></button>
+{%- endmacro %}
+
+{% macro port_label(port, card_name) -%}
+{{ port.name }}{% if port.owner and port.owner != card_name %} · {{ zone_display_name(port.owner).split('(')[0].strip() }}{% endif %}
+{%- endmacro %}
+
+{% macro port_plug(link) -%}
+<span class="port-link{% if link %} on{% else %} off{% endif %}" role="img" aria-label="{{ t('dashboard.connected') if link else t('dashboard.no_cable') }}" title="{{ t('dashboard.connected') if link else t('dashboard.no_cable') }}">{{ i.plug(link) }}</span>
+{%- endmacro %}
+
+{% macro port_chip(name, link, zone="") -%}
+<span class="port-chip">{{ name }}{% if zone %} · {{ zone_display_name(zone).split('(')[0].strip() }}{% endif %}{{ port_plug(link) }}</span>
+{%- endmacro %}
+
+{% macro port_chips(ports, names, zone="") -%}
+{% set chosen = names or [] %}
+{% set ns = namespace(any=false) %}
+{% for port in ports %}{% if port.name in chosen %}{% set ns.any = true %}{% endif %}{% endfor %}
+{% if ns.any %}<span class="port-chips">{% for port in ports %}{% if port.name in chosen %}{{ port_chip(port.name, port.link, zone) }}{% endif %}{% endfor %}</span>{% endif %}
+{%- endmacro %}
+
+{% macro edit_tools(kind) -%}
+{{ tool(t('common.edit'), i.edit(), 'data-' ~ kind ~ '-edit') }}
+<span class="{{ kind }}-actions">
+{{ tool(t('common.save'), i.save(), 'data-' ~ kind ~ '-save') }}
+{{ tool(t('common.cancel'), i.cancel(), 'data-' ~ kind ~ '-cancel') }}
+</span>
+{%- endmacro %}
+
+{% macro delete_tool(action) -%}
+<button type="submit" class="quiet with-ico trash-text" formaction="{{ action }}" data-confirm-del formnovalidate aria-label="{{ t('common.delete') }}">{{ i.trash() }}<span class="btn-label">{{ t('common.delete') }}</span></button>
+{%- endmacro %}
+
+{% macro box_tools(settings="") -%}
+<div class="box-tools">
+{% if settings %}{{ tool(t('common.settings'), i.gear(), 'data-go="' ~ settings ~ '"', 'gear') }}{% endif %}
+{{ tool(t('common.hide'), i.fold(), 'data-fold') }}
+{{ tool(t('common.reorder'), i.drag(), 'data-drag') }}
+</div>
+{%- endmacro %}
+{% macro help_note(note_id, label) -%}
+<button type="button" class="help" data-note="{{ note_id }}" aria-label="{{ label }}">{{ i.help() }}</button>
+{%- endmacro %}
+
+{% macro warning_note(note_id, label) -%}
+<button type="button" class="help warning" data-note="{{ note_id }}" aria-label="{{ label }}">{{ i.warning() }}</button>
+{%- endmacro %}
+
+{% macro feed_star() %}{{ i.feed_star() }}{% endmacro %}
+
+{% macro feed_bundle_icon(tag) -%}
+{% if tag == 'recommended' %}{{ feed_star() }}{% else %}{{ i.feed_tag(tag) }}{% endif %}
+{%- endmacro %}
+
+{% macro feed_row_tag_icons(tags, star) -%}
+<span class="feed-tag-icons">{% if star %}{{ feed_star() }}{% endif %}{% for tag in ['privacy', 'threat', 'kids', 'social'] %}{% if tag in tags %}{{ feed_bundle_icon(tag) }}{% endif %}{% endfor %}</span>
+{%- endmacro %}
+
+{% macro csrf(token) -%}
+<input type="hidden" name="csrf" value="{{ token }}">
+{%- endmacro %}
+
+{% macro tri_control(mode, action=None, scope="kid", disabled=False) -%}
+{# data-*-mode falls back to schedule; button highlight follows mode as given (empty = none on). #}
+<div class="tri" {% if scope == "all" %}data-all-mode{% else %}data-kid-mode{% endif %}="{{ mode or 'schedule' }}"{% if action %} data-tri-action="{{ action }}"{% endif %} role="group" aria-label="{{ t('common.tri_label') }}">
+  <button type="button" data-mode="block" class="{{ 'on' if mode == 'deny' else '' }}" aria-pressed="{{ 'true' if mode == 'deny' else 'false' }}"{% if disabled %} disabled{% endif %}>{{ i.block() }}<span class="tri-label">{{ t('common.block') }}</span></button>
+  <button type="button" data-mode="schedule" class="{{ 'on' if mode == 'schedule' else '' }}" aria-pressed="{{ 'true' if mode == 'schedule' else 'false' }}"{% if disabled %} disabled{% endif %}>{{ i.calendar() }}<span class="tri-label">{{ t('common.schedule') }}</span></button>
+  <button type="button" data-mode="allow" class="{{ 'on' if mode == 'allow' else '' }}" aria-pressed="{{ 'true' if mode == 'allow' else 'false' }}"{% if disabled %} disabled{% endif %}>{{ i.save() }}<span class="tri-label">{{ t('common.allow') }}</span></button>
+</div>
+{%- endmacro %}
+
+{% macro seen_time_filter(saved_value="2") -%}
+<div class="filter-line">
+  <span class="seen-phrase">{{ t('seen.last') }} <b class="seen-label"><span class="seen-now">{{ t('seen.minutes_15') }}</span><span class="seen-wide" aria-hidden="true">{{ t('seen.minute_1') }}</span><span class="seen-wide" aria-hidden="true">{{ t('seen.minutes_5') }}</span><span class="seen-wide" aria-hidden="true">{{ t('seen.minutes_15') }}</span><span class="seen-wide" aria-hidden="true">{{ t('seen.minutes_30') }}</span><span class="seen-wide" aria-hidden="true">{{ t('seen.hour_1') }}</span><span class="seen-wide" aria-hidden="true">{{ t('seen.hours_6') }}</span><span class="seen-wide" aria-hidden="true">{{ t('seen.hours_24') }}</span></b></span>
+  <input class="seen-range" type="range" min="0" max="6" step="1" value="{{ saved_value }}" aria-label="{{ t('seen.how_far') }}">
+</div>
+{%- endmacro %}
+
+{% macro seen_filters(saved_value="2") -%}
+{{ seen_time_filter(saved_value) }}
+{%- endmacro %}
+
+{% macro kid_tag(name, child_id) -%}
+<a class="badge kid-tag" href="/parental#{{ child_id }}" aria-label="{{ t('nav.parental') }}">{{ i.parental() }}<span>{{ name }}</span></a>
+{%- endmacro %}
+
+{% macro device_name(row) -%}
+{% if row.hostname %}{{ row.hostname }}{% endif %}
+{% if not row.in_range %}<span class="unknown">{{ t('device.outside_subnet') }}</span>{% elif not row.hostname %}<span class="unknown">{{ t('device.unknown') }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro kind_tag(category) -%}
+{% if category == "smart-home" %}<span class="badge kind-tag">{{ t('kind.smart_home') }}</span>{% elif category == "streaming" %}<span class="badge kind-tag">{{ t('kind.streaming') }}</span>{% elif category == "network" %}<span class="badge kind-tag">{{ t('kind.network') }}</span>{% elif category == "container" %}<span class="badge kind-tag">{{ t('kind.container') }}</span>{% elif category == "vm" %}<span class="badge kind-tag">{{ t('kind.vm') }}</span>{% endif %}
+{%- endmacro %}

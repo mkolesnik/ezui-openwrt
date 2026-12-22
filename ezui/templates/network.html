@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% import "_icons.html" as i %}
+{% block body_attrs %} class="net"{% endblock %}
+{% block body %}
+<h1 class="page-title">{{ t('nav.networks') }}</h1>
+{% if error %}<span hidden data-toast-on-load="{{ tm(error) }}"></span>{% endif %}
+{% set wan_cards = page.cards | selectattr('kind', 'equalto', 'wan') | list %}
+{% if not wan_cards %}{% include "_tailscale_card.html" %}{% endif %}
+{% for card in page.cards %}
+{% if card.kind == 'wan' %}
+<form class="card" method="post" action="/network/wan" id="{{ card.name }}" data-wait-save="{{ t('network.saving_settings') }}">
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    <h2>{{ zone_display_name(card.name) }}{% if card.vid %} <span class="badge">VLAN {{ card.vid }}</span>{% endif %}</h2>
+    <div class="card-tools">
+      <label class="mode adv-check"><input type="checkbox" data-mode><span class="mode-label"><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
+      <button type="button" class="quiet with-ico" data-go="/firewall#{{ card.zone }}" aria-label="{{ t('nav.firewall') }}">{{ i.firewall() }}<span class="btn-label">{{ t('nav.firewall') }}</span></button>
+      {{ m.edit_tools('net') }}
+    </div>
+  </div>
+  <fieldset class="net-fields">
+    <div class="field" data-net-ports>
+      <span>{{ t('network.port') }}</span>
+      <div class="checks">
+        {% for port in page.ports %}
+        <label><input type="radio" name="wan-port" value="{{ port.name }}"{% if port.name in card.member_ports %} checked{% endif %} data-keep-disabled="1"> {{ m.port_label(port, card.name) }}{{ m.port_plug(port.link) }}</label>
+        {% endfor %}
+      </div>
+      {{ m.port_chips(page.ports, card.member_ports, card.name) }}
+    </div>
+    <input type="hidden" name="proto" id="wan-proto-field" value="{{ card.proto }}">
+    <label class="mode"><span class="switch"><input type="checkbox" id="wan-proto" {% if card.proto == 'dhcp' %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('network.automatic_isp') }}</span></label>
+    <label>
+      <span>{{ t('dashboard.address') }}</span>
+      <span class="addr wan-cidr">
+        <input name="ipaddr" value="{{ card.ipaddr }}" data-wan-live inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)">
+        <b>/</b>
+        <select name="prefix" data-wan-live>{% for p in range(16, 33) %}<option value="{{ p }}"{% if card.prefix == p %} selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+        <b class="readout">{{ card.ipaddr }}/{{ card.prefix }}</b>
+      </span>
+    </label>
+    <label><span>{{ t('network.gateway') }}</span><input name="gateway" value="{{ card.gateway }}" data-wan-live inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"><b class="readout">{{ card.gateway or "-" }}</b></label>
+    <div data-k="advanced" class="hidden">
+      <div class="dns-pair">
+        <label><span class="with-help"><span class="lab">{{ t('network.dns_primary') }}</span>{{ m.help_note('wan-dns-note', t('network.about_dns')) }}</span><input name="dns" value="{{ card.dns[0] if card.dns else '' }}" data-wan-dns inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"></label>
+        <label><span class="with-help"><span class="lab">{{ t('network.dns_secondary') }}</span>{{ m.help_note('wan-dns-note-2', t('network.about_dns')) }}</span><input name="dns2" value="{{ card.dns[1] if card.dns|length > 1 else '' }}" data-wan-dns inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"></label>
+      </div>
+      <p class="hint hidden" id="wan-dns-note">{{ t('network.dns_blank') }}</p>
+      <p class="hint hidden" id="wan-dns-note-2">{{ t('network.dns_blank') }}</p>
+    </div>
+  </fieldset>
+</form>
+{% include "_tailscale_card.html" %}
+{% else %}
+{% include "_net_card.html" %}
+{% endif %}
+{% endfor %}
+{% set blank_card = {
+  'kind': 'new', 'name': '', 'zone': '', 'internet': false, 'ipv6': false,
+  'vid': '', 'member_ports': [], 'tagged_ports': [],
+  'hosts': [], 'pool_ips': [], 'seen': [], 'ignore': false,
+  'ipaddr': '', 'prefix': '', 'start': 100, 'limit': 155, 'leasetime': '12h',
+} %}
+<script type="application/json" id="net-defaults">{{ page.defaults | tojson }}</script>
+<template id="net-blank">{% with card=blank_card %}{% include "_net_card.html" %}{% endwith %}</template>
+<section class="card add-box"><button type="button" id="show-add">{{ t('network.add_network') }}</button></section>
+{% endblock %}
+{% block extra_scripts %}<script src="/static/network-picker.js?v={{ asset_v() }}"></script><script src="/static/network-ui.js?v={{ asset_v() }}"></script><script src="/static/tailscale-ui.js?v={{ asset_v() }}"></script>{% endblock %}

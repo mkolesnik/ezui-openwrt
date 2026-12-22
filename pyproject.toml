@@ -1,0 +1,32 @@
+[project]
+name = "ezui"
+version = "0.1.0"
+description = "Simple OpenWrt router web UI"
+readme = "README.md"
+license = "GPL-2.0-only"
+authors = [{ name = "Mike Kolesnik" }]
+requires-python = ">=3.12"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["ezui", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# Embedded OpenWrt shell for UCI sweep; keep as one line for the remote script.
+"tests/browser/support/lab_router.py" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "browser: live-router Playwright tests under tests/browser/",
+    "smoke: fast non-destructive browser checks",
+    "slow: UCI or topology-changing browser workflow",
+    "requires_vlan_lab: may change lab network topology",
+    "requires_adblock: requires the OpenWrt adblock package on the lab router",
+    "lan_recovery: controlled LAN address rollback acceptance",
+]

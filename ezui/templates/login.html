@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{ current_lang(request) }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t('auth.sign_in') }} - EZUI</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v() }}">
+</head>
+<body class="narrow">
+  <main>
+    <h1>EZUI</h1>
+    {% if errors.get("form") %}<p class="err">{{ tm(errors.get("form")) }}</p>{% endif %}
+    <form method="post" action="/login" class="card">
+      {% import "_macros.html" as m %}
+      {% import "_icons.html" as i %}
+      {{ m.csrf(csrf) }}
+      <label>
+        <span>{{ t('auth.username') }}</span>
+        <input name="username" value="{{ values.get('username') or 'root' }}" maxlength="32" autocapitalize="off" spellcheck="false" autocomplete="username">
+        {% if errors.get("username") %}<small class="err">{{ tm(errors.get("username")) }}</small>{% endif %}
+      </label>
+      <label>
+        <span>{{ t('auth.password') }}</span>
+        <span class="pw-field">
+          <input type="password" name="password" autocomplete="current-password" maxlength="128">
+          <button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button>
+        </span>
+        {% if errors.get("password") %}<small class="err">{{ tm(errors.get("password")) }}</small>{% endif %}
+      </label>
+      <button type="submit">{{ t('auth.sign_in') }}</button>
+    </form>
+    <p><a href="{{ luci_url(request) }}">{{ t('auth.luci_backup') }}</a></p>
+  </main>
+  <script src="/static/i18n.js?v={{ asset_v() }}"></script>
+  <script src="/static/row-icons.js?v={{ asset_v() }}"></script>
+  <script src="/static/ui.js?v={{ asset_v() }}"></script>
+</body>
+</html>

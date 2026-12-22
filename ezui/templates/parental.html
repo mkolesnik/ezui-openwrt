@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block body %}
+<h1 class="page-title">{{ t('nav.parental') }}</h1>
+{% if error %}<span hidden data-toast-on-load="{{ tm(error) }}"></span>{% endif %}
+{% if recovery_required %}
+<p class="flash">{{ t('parental.recovery') }}</p>
+{% endif %}
+<section class="panel">
+  <div class="card-head">
+    <h2>{{ t('parental.all_children') }}</h2>
+    <div class="card-tools">
+    {{ m.tri_control(all_mode, '/parental/mode', 'all', disabled=not children) }}
+    </div>
+  </div>
+  <p class="kid-now" id="block-all-state"></p>
+</section>
+{% for entry in children %}
+{% with card=entry %}{% include "_parental_card.html" %}{% endwith %}
+{% endfor %}
+<section class="card add-box"><button type="button" id="add-child">{{ t('parental.add_child') }}</button></section>
+<template id="blank-kid-template">{% with blank=true %}{% include "_parental_card.html" %}{% endwith %}</template>
+<meta name="ezui-week-start" content="{{ week_start }}">
+<template class="seen-filter-template">{{ m.seen_time_filter() }}</template>
+{% endblock %}
+{% block extra_scripts %}<script src="/static/parental-ui.js?v={{ asset_v() }}"></script>{% endblock %}

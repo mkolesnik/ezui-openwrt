@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="drag" viewBox="0 0 24 24">
+    <g fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></g>
+  </symbol>
+  <symbol id="chev-up" viewBox="0 0 24 24">
+    <path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="chev-down" viewBox="0 0 24 24">
+    <path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="gear" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94L14.4 2.81a.49.49 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41L9.25 5.35c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/>
+  </symbol>
+  <symbol id="firewall" viewBox="0 0 24 24">
+    <path fill="#ff8c2f" d="M12 .6c2.4 3 3.6 4.6 3.6 6.8 0 1.3-.6 2.4-1.5 3 .9-1 1.2-2.2.6-3.4-2.4 2.6-2.2 4.6-1 6 2.1.2 3.5-1.5 3.5-3.6C17.2 5.4 12 .6 12 .6z"/>
+    <path fill="#ffd166" d="M12 4.4c1.3 1.7 1.9 2.7 1.9 3.8 0 1.4-1 2.3-1.9 2.3S10.1 9.6 10.1 8.2c0-1.1.6-2.1 1.9-3.8z"/>
+    <path fill="currentColor" d="M1 13h10v3H1v-3zm12 0h10v3H13v-3zM1 17h6v3H1v-3zm8 0h6v3H9v-3zm8 0h6v3h-6v-3zM1 21h10v2H1v-2zm12 0h10v2H13v-2z"/>
+  </symbol>
+  <symbol id="network" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M8 1h8v5H8V1zM11 6h2v4H11V6zM3 10h18v2H3v-2zM4 12h2v4H4v-4zm14 0h2v4h-2v-4zM2 16h8v6H2v-6zm12 0h8v6h-8v-6z"/>
+  </symbol>
+  <symbol id="block" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/><path d="M7.2 16.8L16.8 7.2"/></g>
+  </symbol>
+  <symbol id="calendar" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></g>
+  </symbol>
+  <symbol id="clock" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 12V8"/><path class="clock-minute" d="M12 12l3 2"/></g>
+  </symbol>
+  <symbol id="plus" viewBox="0 0 24 24">
+    <path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M12 5v14M5 12h14"/>
+  </symbol>
+  <symbol id="edit" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+  </symbol>
+  <symbol id="ok" viewBox="0 0 24 24">
+    <path d="M5 12.5l5 5L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="cancel" viewBox="0 0 24 24">
+    <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="pause" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M6 5h4v14H6zM14 5h4v14h-4z"/>
+  </symbol>
+  <symbol id="play" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M8 5v14l11-7z"/>
+  </symbol>
+  <symbol id="restart" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></g>
+  </symbol>
+  <symbol id="backup-down" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></g>
+  </symbol>
+  <symbol id="backup-up" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9"/><path d="M7 13l5-5 5 5"/><path d="M5 4h14"/></g>
+  </symbol>
+  <symbol id="parental" viewBox="0 0 24 24">
+    <g fill="currentColor"><circle cx="8" cy="8.6" r="2.15"/><circle cx="16.35" cy="11.15" r="1.6"/><path d="M3.6 19.3v-4.5C3.6 13 6.2 11.8 8 11.8s4.4 1.2 4.4 3V19.3z"/><path d="M13.4 19.3v-3.5c0-1.15 1.7-1.75 2.95-1.75s2.95.6 2.95 1.75v3.5z"/></g>
+  </symbol>
+  <symbol id="pin" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6h2v-6h5v-2z"/>
+  </symbol>
+  <symbol id="trash" viewBox="0 0 18 18">
+    <g fill="currentColor"><path d="M7.15 1.55h3.7c.5 0 .9.4.9.9v.55H6.25v-.55c0-.5.4-.9.9-.9z"/><path d="M3.2 4h11.6c.45 0 .8.35.8.8s-.35.8-.8.8H3.2c-.45 0-.8-.35-.8-.8s.35-.8.8-.8z"/><path d="M4.55 6.35h8.9c.4 0 .72.33.7.73l-.5 8.05A1.45 1.45 0 0 1 12.22 16.5H5.78a1.45 1.45 0 0 1-1.43-1.37l-.5-8.05a.72.72 0 0 1 .7-.73zm1.95 2.05c-.36 0-.65.29-.65.65v5.1c0 .36.29.65.65.65s.65-.29.65-.65v-5.1c0-.36-.29-.65-.65-.65zm2.5 0c-.36 0-.65.29-.65.65v5.1c0 .36.29.65.65.65s.65-.29.65-.65v-5.1c0-.36-.29-.65-.65-.65zm2.5 0c-.36 0-.65.29-.65.65v5.1c0 .36.29.65.65.65s.65-.29.65-.65v-5.1c0-.36-.29-.65-.65-.65z"/></g>
+  </symbol>
+  <symbol id="eye" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g>
+  </symbol>
+  <symbol id="menu" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/>
+  </symbol>
+  <symbol id="warning" viewBox="0 0 24 24">
+    <path fill="#e0a106" d="M12 2 1 21h22L12 2z"/>
+    <path fill="#111" d="M11 7h2v8h-2zm0 10h2v2h-2z"/>
+  </symbol>
+  <symbol id="help" viewBox="0 0 24 24">
+    <circle fill="none" stroke="currentColor" stroke-width="2" cx="12" cy="12" r="10"/>
+    <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M9.1 9.4a2.9 2.9 0 0 1 5.6 1c0 1.9-2.7 2.2-2.7 4.1"/>
+    <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 17.6h.1"/>
+  </symbol>
+  <symbol id="now" viewBox="0 0 12 10">
+    <path fill="currentColor" d="M6 10L0 0h12z"/>
+  </symbol>
+  <symbol id="feed-star" viewBox="0 0 24 24">
+    <path fill="#e0a106" d="M12 2.6l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.8 6.6 19.4l1-6.1L3.2 9l6.1-.9z"/>
+  </symbol>
+  <symbol id="feed-privacy" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></g>
+  </symbol>
+  <symbol id="feed-threat" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 7.2 7 4.4M14.8 7.2 17 4.4"/><circle cx="12" cy="8.2" r="2"/><ellipse cx="12" cy="14.8" rx="3.3" ry="4.4"/><path d="M12 10.4v8"/><path d="M8.8 12.6 5.4 10.4M8.6 15.4H5M8.8 18.2 5.6 20.4M15.2 12.6 18.6 10.4M15.4 15.4H19M15.2 18.2 18.4 20.4"/><path d="M4.5 19.5 19.5 4.5" stroke-width="2.2"/></g>
+  </symbol>
+  <symbol id="feed-kids" viewBox="0 0 24 24">
+    <g fill="currentColor"><circle cx="12" cy="7" r="3.2"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></g>
+  </symbol>
+  <symbol id="feed-social" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h9M8 4v16M8 11.5h7"/><path d="M4.5 19.5 19.5 4.5"/></g>
+  </symbol>
+</svg>

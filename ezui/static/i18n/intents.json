@@ -1,0 +1,4594 @@
+[
+  {
+    "key": "brand.name",
+    "role": "brand",
+    "meaning": "EZUI",
+    "constraints": [
+      "keep_latin_brand"
+    ]
+  },
+  {
+    "key": "language.label",
+    "role": "language_picker",
+    "meaning": "Language",
+    "constraints": []
+  },
+  {
+    "key": "language.en",
+    "role": "language_picker",
+    "meaning": "English",
+    "constraints": [
+      "keep_endonym"
+    ]
+  },
+  {
+    "key": "language.ru",
+    "role": "language_picker",
+    "meaning": "Русский",
+    "constraints": [
+      "keep_endonym"
+    ]
+  },
+  {
+    "key": "nav.dashboard",
+    "role": "navigation",
+    "meaning": "Dashboard",
+    "constraints": []
+  },
+  {
+    "key": "nav.networks",
+    "role": "navigation",
+    "meaning": "Networks",
+    "constraints": []
+  },
+  {
+    "key": "nav.firewall",
+    "role": "navigation",
+    "meaning": "Firewall",
+    "constraints": []
+  },
+  {
+    "key": "nav.adblock",
+    "role": "navigation",
+    "meaning": "Ad blocking",
+    "constraints": []
+  },
+  {
+    "key": "nav.parental",
+    "role": "navigation",
+    "meaning": "Parental controls",
+    "constraints": []
+  },
+  {
+    "key": "nav.settings",
+    "role": "navigation",
+    "meaning": "Settings",
+    "constraints": []
+  },
+  {
+    "key": "nav.expert",
+    "role": "navigation",
+    "meaning": "Expert mode",
+    "constraints": []
+  },
+  {
+    "key": "nav.logout",
+    "role": "navigation",
+    "meaning": "Logout",
+    "constraints": []
+  },
+  {
+    "key": "nav.menu",
+    "role": "chrome",
+    "meaning": "Menu",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "common.allow",
+    "role": "action",
+    "meaning": "Allow",
+    "constraints": []
+  },
+  {
+    "key": "common.block",
+    "role": "action",
+    "meaning": "Block",
+    "constraints": []
+  },
+  {
+    "key": "common.cancel",
+    "role": "action",
+    "meaning": "Cancel",
+    "constraints": []
+  },
+  {
+    "key": "common.delete",
+    "role": "action",
+    "meaning": "Delete",
+    "constraints": []
+  },
+  {
+    "key": "common.edit",
+    "role": "action",
+    "meaning": "Edit",
+    "constraints": []
+  },
+  {
+    "key": "common.hide",
+    "role": "action",
+    "meaning": "Hide",
+    "constraints": []
+  },
+  {
+    "key": "common.reorder",
+    "role": "action",
+    "meaning": "Reorder",
+    "constraints": []
+  },
+  {
+    "key": "common.save",
+    "role": "action",
+    "meaning": "Save",
+    "constraints": []
+  },
+  {
+    "key": "common.schedule",
+    "role": "action",
+    "meaning": "Schedule",
+    "constraints": []
+  },
+  {
+    "key": "common.settings",
+    "role": "action",
+    "meaning": "Settings",
+    "constraints": []
+  },
+  {
+    "key": "common.tri_label",
+    "role": "accessibility",
+    "meaning": "Block, schedule, or allow",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "common.delete_confirm",
+    "role": "message",
+    "meaning": "Click Delete again to remove {name}",
+    "constraints": [
+      "keep_placeholder:{name}"
+    ]
+  },
+  {
+    "key": "common.this_item",
+    "role": "ui_string",
+    "meaning": "this item",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.title",
+    "role": "heading",
+    "meaning": "Dashboard",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.overview",
+    "role": "heading",
+    "meaning": "Overview",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.system_status",
+    "role": "heading",
+    "meaning": "System status",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.known_devices",
+    "role": "heading",
+    "meaning": "Known devices",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.devices",
+    "role": "heading",
+    "meaning": "Devices",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.restart",
+    "role": "action",
+    "meaning": "Restart",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "dashboard.restarting",
+    "role": "message",
+    "meaning": "Restarting {name}",
+    "constraints": [
+      "keep_placeholder:{name}"
+    ]
+  },
+  {
+    "key": "dashboard.ports",
+    "role": "label",
+    "meaning": "Ports",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.connected",
+    "role": "status",
+    "meaning": "Connected",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.no_cable",
+    "role": "status",
+    "meaning": "No cable",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.no_ports",
+    "role": "status",
+    "meaning": "No ports",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.up_for",
+    "role": "label",
+    "meaning": "Up for",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.address",
+    "role": "label",
+    "meaning": "IP address",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.automatic",
+    "role": "value",
+    "meaning": "Automatic",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.fixed",
+    "role": "value",
+    "meaning": "Fixed",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.ip",
+    "role": "label",
+    "meaning": "IP",
+    "constraints": [
+      "keep_acronym"
+    ]
+  },
+  {
+    "key": "dashboard.mac",
+    "role": "label",
+    "meaning": "MAC",
+    "constraints": [
+      "keep_acronym"
+    ]
+  },
+  {
+    "key": "dashboard.received",
+    "role": "label",
+    "meaning": "Rcvd",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.sent",
+    "role": "label",
+    "meaning": "Sent",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.device",
+    "role": "table_header",
+    "meaning": "Device",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.down_up",
+    "role": "table_header",
+    "meaning": "Down / Up",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.pin_ip",
+    "role": "action",
+    "meaning": "Pin IP",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "dashboard.unpin_ip",
+    "role": "action",
+    "meaning": "Unpin IP",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "dashboard.cpu",
+    "role": "label",
+    "meaning": "CPU",
+    "constraints": [
+      "keep_acronym"
+    ]
+  },
+  {
+    "key": "dashboard.memory",
+    "role": "label",
+    "meaning": "Memory",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.disk",
+    "role": "label",
+    "meaning": "Disk",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.connections",
+    "role": "label",
+    "meaning": "Connections",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.active",
+    "role": "status",
+    "meaning": "active",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.down",
+    "role": "label",
+    "meaning": "Down",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.up",
+    "role": "label",
+    "meaning": "Up",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.uptime",
+    "role": "message",
+    "meaning": "Uptime: {value}",
+    "constraints": [
+      "keep_placeholder:{value}"
+    ]
+  },
+  {
+    "key": "dashboard.wan_ip",
+    "role": "message",
+    "meaning": "WAN (Internet) IP: {value}",
+    "constraints": [
+      "keep_placeholder:{value}",
+      "keep_wan"
+    ]
+  },
+  {
+    "key": "dashboard.active_connections",
+    "role": "message",
+    "meaning": "Active connections: {value}",
+    "constraints": [
+      "keep_placeholder:{value}"
+    ]
+  },
+  {
+    "key": "dashboard.none",
+    "role": "value",
+    "meaning": "none",
+    "constraints": []
+  },
+  {
+    "key": "dashboard.packets",
+    "role": "message",
+    "meaning": "({count} packets)",
+    "constraints": [
+      "keep_placeholder:{count}"
+    ]
+  },
+  {
+    "key": "seen.last",
+    "role": "label",
+    "meaning": "Seen in the last",
+    "constraints": []
+  },
+  {
+    "key": "seen.how_far",
+    "role": "accessibility",
+    "meaning": "How far back",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "seen.show_iot",
+    "role": "action",
+    "meaning": "Show IoT",
+    "constraints": [
+      "keep_iot"
+    ]
+  },
+  {
+    "key": "seen.empty",
+    "role": "message",
+    "meaning": "None seen in the last {label}...",
+    "constraints": [
+      "keep_placeholder:{label}"
+    ]
+  },
+  {
+    "key": "seen.minute_1",
+    "role": "duration",
+    "meaning": "1 minute",
+    "constraints": []
+  },
+  {
+    "key": "seen.minutes_5",
+    "role": "duration",
+    "meaning": "5 minutes",
+    "constraints": []
+  },
+  {
+    "key": "seen.minutes_15",
+    "role": "duration",
+    "meaning": "15 minutes",
+    "constraints": []
+  },
+  {
+    "key": "seen.minutes_30",
+    "role": "duration",
+    "meaning": "30 minutes",
+    "constraints": []
+  },
+  {
+    "key": "seen.hour_1",
+    "role": "duration",
+    "meaning": "1 hour",
+    "constraints": []
+  },
+  {
+    "key": "seen.hours_6",
+    "role": "duration",
+    "meaning": "6 hours",
+    "constraints": []
+  },
+  {
+    "key": "seen.hours_24",
+    "role": "duration",
+    "meaning": "24 hours",
+    "constraints": []
+  },
+  {
+    "key": "time.day_short",
+    "role": "duration",
+    "meaning": "d",
+    "constraints": []
+  },
+  {
+    "key": "time.hour_short",
+    "role": "duration",
+    "meaning": "h",
+    "constraints": []
+  },
+  {
+    "key": "time.minute_short",
+    "role": "duration",
+    "meaning": "m",
+    "constraints": []
+  },
+  {
+    "key": "device.unknown",
+    "role": "status",
+    "meaning": "<unknown>",
+    "constraints": [
+      "keep_angle_brackets"
+    ]
+  },
+  {
+    "key": "device.outside_subnet",
+    "role": "status",
+    "meaning": "<outside subnet>",
+    "constraints": [
+      "keep_angle_brackets"
+    ]
+  },
+  {
+    "key": "kind.smart_home",
+    "role": "tag",
+    "meaning": "Smart home",
+    "constraints": []
+  },
+  {
+    "key": "kind.streaming",
+    "role": "tag",
+    "meaning": "Streaming",
+    "constraints": []
+  },
+  {
+    "key": "kind.network",
+    "role": "tag",
+    "meaning": "Network",
+    "constraints": []
+  },
+  {
+    "key": "kind.container",
+    "role": "tag",
+    "meaning": "Container",
+    "constraints": []
+  },
+  {
+    "key": "kind.vm",
+    "role": "tag",
+    "meaning": "VM",
+    "constraints": []
+  },
+  {
+    "key": "network.saving",
+    "role": "message",
+    "meaning": "Saving network, please wait",
+    "constraints": []
+  },
+  {
+    "key": "network.saving_settings",
+    "role": "message",
+    "meaning": "Saving network settings, please wait",
+    "constraints": []
+  },
+  {
+    "key": "network.port",
+    "role": "label",
+    "meaning": "Port",
+    "constraints": []
+  },
+  {
+    "key": "network.ports",
+    "role": "label",
+    "meaning": "Ports",
+    "constraints": []
+  },
+  {
+    "key": "network.automatic_isp",
+    "role": "value",
+    "meaning": "Get settings from ISP automatically (DHCP)",
+    "constraints": [
+      "keep_dhcp"
+    ]
+  },
+  {
+    "key": "network.gateway",
+    "role": "label",
+    "meaning": "Gateway",
+    "constraints": []
+  },
+  {
+    "key": "network.dns_primary",
+    "role": "label",
+    "meaning": "Primary DNS",
+    "constraints": [
+      "keep_dns"
+    ]
+  },
+  {
+    "key": "network.dns_secondary",
+    "role": "label",
+    "meaning": "Secondary DNS",
+    "constraints": [
+      "keep_dns"
+    ]
+  },
+  {
+    "key": "network.about_dns",
+    "role": "help_title",
+    "meaning": "About DNS",
+    "constraints": [
+      "keep_dns"
+    ]
+  },
+  {
+    "key": "network.dns_blank",
+    "role": "hint",
+    "meaning": "DNS servers look up website names; leave blank to use the default servers.",
+    "constraints": []
+  },
+  {
+    "key": "network.about_internet",
+    "role": "help_title",
+    "meaning": "About internet access",
+    "constraints": []
+  },
+  {
+    "key": "network.about_ipv6",
+    "role": "help_title",
+    "meaning": "About IPv6",
+    "constraints": []
+  },
+  {
+    "key": "network.about_dhcp",
+    "role": "help_title",
+    "meaning": "About automatic IP addresses",
+    "constraints": []
+  },
+  {
+    "key": "network.dhcp_hint_1",
+    "role": "help",
+    "meaning": "Lets the router assign IP addresses to devices on this network automatically.",
+    "constraints": []
+  },
+  {
+    "key": "network.dhcp_hint_2",
+    "role": "help",
+    "meaning": "Turn it off if another device on this network hands out IP addresses or you set IP addresses manually.",
+    "constraints": []
+  },
+  {
+    "key": "network.ipv6_hint_1",
+    "role": "help",
+    "meaning": "IPv6 is a newer internet address format.",
+    "constraints": []
+  },
+  {
+    "key": "network.ipv6_hint_2",
+    "role": "help",
+    "meaning": "Turn it on to let devices on this network get IPv6 addresses from the router.",
+    "constraints": []
+  },
+  {
+    "key": "network.ipv6_hint_3",
+    "role": "help",
+    "meaning": "Leave it off unless your internet provider supports IPv6 or you need IPv6 on this network.",
+    "constraints": []
+  },
+  {
+    "key": "network.internet_hint_1",
+    "role": "hint",
+    "meaning": "Lets devices on this network use the internet.",
+    "constraints": []
+  },
+  {
+    "key": "network.internet_hint_2",
+    "role": "hint",
+    "meaning": "Turn it off to keep devices on this network offline.",
+    "constraints": []
+  },
+  {
+    "key": "network.advanced",
+    "role": "control",
+    "meaning": "Advanced",
+    "constraints": []
+  },
+  {
+    "key": "network.adv_short",
+    "role": "control",
+    "meaning": "Adv.",
+    "constraints": []
+  },
+  {
+    "key": "network.vlan",
+    "role": "heading",
+    "meaning": "Virtual LAN (VLAN)",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.vlan_id",
+    "role": "label",
+    "meaning": "VLAN ID",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.about_vlan",
+    "role": "help_title",
+    "meaning": "About VLANs",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.tagged_ports",
+    "role": "label",
+    "meaning": "Tagged ports",
+    "constraints": []
+  },
+  {
+    "key": "network.ip_allocation",
+    "role": "heading",
+    "meaning": "Automatic IP addresses",
+    "constraints": []
+  },
+  {
+    "key": "network.lease_time",
+    "role": "label",
+    "meaning": "Keep IP address for",
+    "constraints": []
+  },
+  {
+    "key": "network.dhcp_start",
+    "role": "label",
+    "meaning": "Range start",
+    "constraints": [
+      "keep_dhcp"
+    ]
+  },
+  {
+    "key": "network.dhcp_limit",
+    "role": "label",
+    "meaning": "Number of IP addresses",
+    "constraints": [
+      "keep_dhcp"
+    ]
+  },
+  {
+    "key": "network.fixed_addresses",
+    "role": "heading",
+    "meaning": "Pinned IPs",
+    "constraints": []
+  },
+  {
+    "key": "network.fixed_empty",
+    "role": "empty_state",
+    "meaning": "No pinned IPs yet...",
+    "constraints": []
+  },
+  {
+    "key": "network.devices_seen",
+    "role": "heading",
+    "meaning": "Devices seen on this network",
+    "constraints": []
+  },
+  {
+    "key": "network.add",
+    "role": "action",
+    "meaning": "Add",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "network.add_network",
+    "role": "action",
+    "meaning": "Add network",
+    "constraints": []
+  },
+  {
+    "key": "network.name_placeholder",
+    "role": "placeholder",
+    "meaning": "Name",
+    "constraints": []
+  },
+  {
+    "key": "network.name_aria",
+    "role": "accessibility",
+    "meaning": "Name",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "network.address_pool",
+    "role": "label",
+    "meaning": "IP address range",
+    "constraints": []
+  },
+  {
+    "key": "network.first_octet",
+    "role": "accessibility",
+    "meaning": "First octet",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "network.second_octet",
+    "role": "accessibility",
+    "meaning": "Second octet",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "network.third_octet",
+    "role": "accessibility",
+    "meaning": "Third octet",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "network.prefix",
+    "role": "label",
+    "meaning": "Prefix",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "network.name_required",
+    "role": "message",
+    "meaning": "Type a name",
+    "constraints": []
+  },
+  {
+    "key": "network.name_limit",
+    "role": "message",
+    "meaning": "Use up to 12 letters, numbers, or underscores",
+    "constraints": []
+  },
+  {
+    "key": "network.name_taken",
+    "role": "message",
+    "meaning": "That name is already used",
+    "constraints": []
+  },
+  {
+    "key": "network.port_tagged_untagged",
+    "role": "message",
+    "meaning": "Port cannot be both tagged and untagged",
+    "constraints": []
+  },
+  {
+    "key": "network.wan_port_other",
+    "role": "message",
+    "meaning": "WAN port cannot join another network",
+    "constraints": []
+  },
+  {
+    "key": "network.vlan_required",
+    "role": "message",
+    "meaning": "Fill in VLAN ID",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.vlan_range",
+    "role": "message",
+    "meaning": "VLAN ID must be from 2 to 4094",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.vlan_taken",
+    "role": "message",
+    "meaning": "That VLAN ID is already in use",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.open_first",
+    "role": "message",
+    "meaning": "Save or cancel the open network first.",
+    "constraints": []
+  },
+  {
+    "key": "network.fixed_mac_exists",
+    "role": "message",
+    "meaning": "That MAC already has a pinned IP",
+    "constraints": [
+      "keep_mac"
+    ]
+  },
+  {
+    "key": "network.fixed_address_exists",
+    "role": "message",
+    "meaning": "That IP address is already pinned",
+    "constraints": []
+  },
+  {
+    "key": "network.fixed_pick",
+    "role": "message",
+    "meaning": "Pick an IP address",
+    "constraints": []
+  },
+  {
+    "key": "network.fixed_pinned",
+    "role": "message",
+    "meaning": "That IP address is already pinned. The first free IP address is selected.",
+    "constraints": []
+  },
+  {
+    "key": "network.fixed_error",
+    "role": "message",
+    "meaning": "Could not update the pinned IP.",
+    "constraints": []
+  },
+  {
+    "key": "network.fixed_pinned_toast",
+    "role": "message",
+    "meaning": "IP pinned",
+    "constraints": []
+  },
+  {
+    "key": "network.fixed_unpinned_toast",
+    "role": "message",
+    "meaning": "IP unpinned",
+    "constraints": []
+  },
+  {
+    "key": "network.interface_restart_failed",
+    "role": "message",
+    "meaning": "Could not restart interface",
+    "constraints": []
+  },
+  {
+    "key": "network.this",
+    "role": "label",
+    "meaning": "this network",
+    "constraints": []
+  },
+  {
+    "key": "network.network",
+    "role": "label",
+    "meaning": "Network",
+    "constraints": []
+  },
+  {
+    "key": "zone.lan",
+    "role": "heading",
+    "meaning": "LAN (Your network)",
+    "constraints": [
+      "keep_lan"
+    ]
+  },
+  {
+    "key": "zone.wan",
+    "role": "heading",
+    "meaning": "WAN (Internet)",
+    "constraints": [
+      "keep_wan"
+    ]
+  },
+  {
+    "key": "network.pinned",
+    "role": "message",
+    "meaning": "Pinned {name}",
+    "constraints": [
+      "keep_placeholder:{name}"
+    ]
+  },
+  {
+    "key": "validation.ip",
+    "role": "message",
+    "meaning": "Enter a complete IP address",
+    "constraints": []
+  },
+  {
+    "key": "validation.mac",
+    "role": "message",
+    "meaning": "6 pairs of hexadecimal digits, e.g. 12:34:56:AB:CD:EF",
+    "constraints": [
+      "keep_example_mac"
+    ]
+  },
+  {
+    "key": "validation.ports",
+    "role": "message",
+    "meaning": "Ports are 1 to 65535",
+    "constraints": []
+  },
+  {
+    "key": "validation.kid_name",
+    "role": "message",
+    "meaning": "Use up to 32 characters without line breaks",
+    "constraints": []
+  },
+  {
+    "key": "validation.hostname",
+    "role": "message",
+    "meaning": "Use letters, numbers, and hyphens",
+    "constraints": []
+  },
+  {
+    "key": "validation.display_name",
+    "role": "message",
+    "meaning": "Use up to 122 bytes without line breaks",
+    "constraints": []
+  },
+  {
+    "key": "validation.check",
+    "role": "message",
+    "meaning": "Check {label}",
+    "constraints": [
+      "keep_placeholder:{label}"
+    ]
+  },
+  {
+    "key": "validation.entry",
+    "role": "message",
+    "meaning": "Enter a complete value",
+    "constraints": []
+  },
+  {
+    "key": "validation.default",
+    "role": "value",
+    "meaning": "Default",
+    "constraints": []
+  },
+  {
+    "key": "common.name",
+    "role": "label",
+    "meaning": "Name",
+    "constraints": []
+  },
+  {
+    "key": "common.name_placeholder",
+    "role": "placeholder",
+    "meaning": "name",
+    "constraints": []
+  },
+  {
+    "key": "common.from",
+    "role": "table_header",
+    "meaning": "From",
+    "constraints": []
+  },
+  {
+    "key": "common.to",
+    "role": "table_header",
+    "meaning": "To",
+    "constraints": []
+  },
+  {
+    "key": "common.port",
+    "role": "table_header",
+    "meaning": "Port",
+    "constraints": []
+  },
+  {
+    "key": "common.action",
+    "role": "table_header",
+    "meaning": "Action",
+    "constraints": []
+  },
+  {
+    "key": "common.protocol",
+    "role": "table_header",
+    "meaning": "Protocol",
+    "constraints": []
+  },
+  {
+    "key": "common.device",
+    "role": "table_header",
+    "meaning": "Device",
+    "constraints": []
+  },
+  {
+    "key": "common.router_port",
+    "role": "table_header",
+    "meaning": "Router port",
+    "constraints": []
+  },
+  {
+    "key": "common.device_port",
+    "role": "table_header",
+    "meaning": "Device port",
+    "constraints": []
+  },
+  {
+    "key": "common.select_device",
+    "role": "placeholder",
+    "meaning": "Select a device",
+    "constraints": []
+  },
+  {
+    "key": "common.any_device",
+    "role": "value",
+    "meaning": "<any device>",
+    "constraints": [
+      "keep_angle_brackets"
+    ]
+  },
+  {
+    "key": "common.any_network",
+    "role": "value",
+    "meaning": "<any network>",
+    "constraints": [
+      "keep_angle_brackets"
+    ]
+  },
+  {
+    "key": "common.this_router",
+    "role": "value",
+    "meaning": "<this router>",
+    "constraints": [
+      "keep_angle_brackets"
+    ]
+  },
+  {
+    "key": "common.add",
+    "role": "action",
+    "meaning": "Add",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "common.what_this_means",
+    "role": "help_title",
+    "meaning": "What this means",
+    "constraints": []
+  },
+  {
+    "key": "policy.ignore",
+    "role": "action",
+    "meaning": "Ignore",
+    "constraints": []
+  },
+  {
+    "key": "firewall.saving_settings",
+    "role": "message",
+    "meaning": "Saving firewall settings, please wait",
+    "constraints": []
+  },
+  {
+    "key": "firewall.saving_rules",
+    "role": "message",
+    "meaning": "Saving firewall rules, please wait",
+    "constraints": []
+  },
+  {
+    "key": "firewall.port_help_1",
+    "role": "help",
+    "meaning": "Port is the port the service uses; leave it empty for all ports.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.port_help_2",
+    "role": "help",
+    "meaning": "You can enter single ports or ranges, e.g. 445, 139, 8000-8010.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.wan_intro_1",
+    "role": "hint",
+    "meaning": "This controls your internet connection.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.wan_intro_2",
+    "role": "hint",
+    "meaning": "By default, the firewall keeps devices on your network private from the internet.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.wan_intro_3",
+    "role": "hint",
+    "meaning": "You can open specific devices or services to the internet below.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.input_label",
+    "role": "label",
+    "meaning": "Allow access to the router",
+    "constraints": []
+  },
+  {
+    "key": "firewall.input_help_lan",
+    "role": "help",
+    "meaning": "Lets devices on this network connect to the router.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.input_help_lan_2",
+    "role": "help",
+    "meaning": "Turning it off blocks router settings and network services for devices here.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.input_help_leave_allow",
+    "role": "help",
+    "meaning": "Leave this on Allow unless you know what you're doing.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.input_help_leave_block",
+    "role": "help",
+    "meaning": "Leave this on Block or Ignore unless you know what you're doing.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.output_label",
+    "role": "label",
+    "meaning": "Allow the router to connect to this network",
+    "constraints": []
+  },
+  {
+    "key": "firewall.output_wan_label",
+    "role": "label",
+    "meaning": "Allow the router to use the internet",
+    "constraints": []
+  },
+  {
+    "key": "firewall.output_help",
+    "role": "help",
+    "meaning": "Lets the router connect to devices on this network.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_label",
+    "role": "control",
+    "meaning": "Use the router's IP address when going to this network",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_wan_label",
+    "role": "label",
+    "meaning": "Use the router's IP address when going to the internet",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_help_title",
+    "role": "help_title",
+    "meaning": "About using the router's IP address",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_help_off_safe",
+    "role": "help",
+    "meaning": "Leave this off unless you know what you're doing.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_help_on_safe",
+    "role": "help",
+    "meaning": "Leave this on unless you know what you're doing.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_help_share",
+    "role": "help",
+    "meaning": "Devices on your local networks use this router's internet IP address when going online.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_help_break",
+    "role": "help",
+    "meaning": "Turning it off can break your internet access.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_help_local",
+    "role": "help",
+    "meaning": "Traffic from other networks reaches devices here as the router's IP address.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.masq_help_local_2",
+    "role": "help",
+    "meaning": "Devices on this network still see each other's own IP addresses.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.reach_heading",
+    "role": "heading",
+    "meaning": "Allow access to other networks",
+    "constraints": []
+  },
+  {
+    "key": "firewall.reach_help_title",
+    "role": "help_title",
+    "meaning": "What this list does",
+    "constraints": []
+  },
+  {
+    "key": "firewall.reach_help_1",
+    "role": "help",
+    "meaning": "Turn a network on to let devices here talk to devices there.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.reach_help_2",
+    "role": "help",
+    "meaning": "Turn it off to keep the two networks apart.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.no_other_networks",
+    "role": "empty_state",
+    "meaning": "No other networks",
+    "constraints": []
+  },
+  {
+    "key": "settings.cast_label",
+    "role": "label",
+    "meaning": "Enable cast & discovery between networks",
+    "constraints": []
+  },
+  {
+    "key": "settings.about_cast",
+    "role": "help_title",
+    "meaning": "About cast and discovery",
+    "constraints": []
+  },
+  {
+    "key": "firewall.input_wan_help",
+    "role": "help",
+    "meaning": "Lets devices from the internet connect to the router.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.input_wan_help_2",
+    "role": "help",
+    "meaning": "This exposes the router's login and services to the internet, so leave it on Block unless you know what you're doing.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.output_wan_help",
+    "role": "help",
+    "meaning": "Lets the router connect to the internet.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.output_wan_help_2",
+    "role": "help",
+    "meaning": "Turning it off can stop router updates, time sync, and DNS lookups.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.rules_heading",
+    "role": "heading",
+    "meaning": "Rules",
+    "constraints": []
+  },
+  {
+    "key": "firewall.rules_help_title",
+    "role": "help_title",
+    "meaning": "What these rules do",
+    "constraints": []
+  },
+  {
+    "key": "firewall.rules_wan_help_1",
+    "role": "help",
+    "meaning": "These rules control traffic coming in from the internet.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.rules_wan_help_2",
+    "role": "help",
+    "meaning": "<b>To &lt;this router&gt;</b> applies to traffic aimed at the router itself.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.rules_wan_help_3",
+    "role": "help",
+    "meaning": "<b>To &lt;any device&gt;</b> applies to forwarded traffic for any device on your network.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.rules_wan_help_4",
+    "role": "help",
+    "meaning": "<b>A specific device</b> applies only to forwarded traffic for that device.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.rules_net_help_1",
+    "role": "help",
+    "meaning": "These rules control traffic to and from devices on this network.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.rules_net_help_2",
+    "role": "help",
+    "meaning": "<b>From</b> is the device that starts the connection; leave it on &lt;any device&gt; to match all devices.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.rules_net_help_3",
+    "role": "help",
+    "meaning": "<b>To</b> is where the traffic goes: &lt;this router&gt;, &lt;any device&gt;, or a specific device.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.empty_rules",
+    "role": "empty_state",
+    "meaning": "No rules yet...",
+    "constraints": []
+  },
+  {
+    "key": "firewall.port_forwarding",
+    "role": "heading",
+    "meaning": "Port forwarding",
+    "constraints": []
+  },
+  {
+    "key": "firewall.port_forward_help_title",
+    "role": "help_title",
+    "meaning": "What port forwarding does",
+    "constraints": []
+  },
+  {
+    "key": "firewall.port_forward_help_1",
+    "role": "help",
+    "meaning": "Makes a device on your network reachable from the internet.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.port_forward_help_2",
+    "role": "help",
+    "meaning": "<b>Device</b> is a device with a pinned IP.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.port_forward_help_3",
+    "role": "help",
+    "meaning": "<b>Router port</b> is the port people on the internet connect to.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.port_forward_help_4",
+    "role": "help",
+    "meaning": "<b>Device port</b> is the port the app or service uses on that device.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.port_forward_help_5",
+    "role": "help",
+    "meaning": "<b>Protocol</b>: turn on TCP, UDP, or both.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.preset_label",
+    "role": "label",
+    "meaning": "Port forwarding preset",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_placeholder",
+    "role": "placeholder",
+    "meaning": "Choose a preset...",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_plex",
+    "role": "label",
+    "meaning": "Plex Media Server",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_jellyfin",
+    "role": "label",
+    "meaning": "Jellyfin",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_home_assistant",
+    "role": "label",
+    "meaning": "Home Assistant",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_transmission",
+    "role": "label",
+    "meaning": "Transmission",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_qbittorrent",
+    "role": "label",
+    "meaning": "qBittorrent",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_minecraft",
+    "role": "label",
+    "meaning": "Minecraft",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_wireguard",
+    "role": "label",
+    "meaning": "WireGuard",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_storj",
+    "role": "label",
+    "meaning": "Storj Node",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_emby",
+    "role": "label",
+    "meaning": "Emby",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_factorio",
+    "role": "label",
+    "meaning": "Factorio",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_immich",
+    "role": "label",
+    "meaning": "Immich",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_minecraft_bedrock",
+    "role": "label",
+    "meaning": "Minecraft Bedrock",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_navidrome",
+    "role": "label",
+    "meaning": "Navidrome",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_node_red",
+    "role": "label",
+    "meaning": "Node-RED",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_octoprint",
+    "role": "label",
+    "meaning": "OctoPrint",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_openvpn",
+    "role": "label",
+    "meaning": "OpenVPN",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_palworld",
+    "role": "label",
+    "meaning": "Palworld",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_secure_web",
+    "role": "label",
+    "meaning": "Secure Web Server",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_terraria",
+    "role": "label",
+    "meaning": "Terraria",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_valheim",
+    "role": "label",
+    "meaning": "Valheim",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_web_server",
+    "role": "label",
+    "meaning": "Web Server",
+    "constraints": []
+  },
+  {
+    "key": "firewall.preset_custom",
+    "role": "label",
+    "meaning": "Custom...",
+    "constraints": []
+  },
+  {
+    "key": "firewall.empty_forwards",
+    "role": "empty_state",
+    "meaning": "No port forwards yet...",
+    "constraints": []
+  },
+  {
+    "key": "firewall.global_rules",
+    "role": "heading",
+    "meaning": "Rules between networks",
+    "constraints": []
+  },
+  {
+    "key": "firewall.global_rules_help_title",
+    "role": "help_title",
+    "meaning": "What a network rule does",
+    "constraints": []
+  },
+  {
+    "key": "firewall.global_rules_help_1",
+    "role": "help",
+    "meaning": "Control traffic between your networks.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.global_rules_help_2",
+    "role": "help",
+    "meaning": "<b>From</b> and <b>To</b> can each be a specific network or &lt;any network&gt;.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.global_rules_help_3",
+    "role": "help",
+    "meaning": "<b>Action</b> is Allow, Block, or Ignore.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "firewall.empty_global",
+    "role": "empty_state",
+    "meaning": "No global rules yet...",
+    "constraints": []
+  },
+  {
+    "key": "firewall.device_rules",
+    "role": "heading",
+    "meaning": "Rules between devices",
+    "constraints": []
+  },
+  {
+    "key": "firewall.device_rules_help_title",
+    "role": "help_title",
+    "meaning": "What a device rule does",
+    "constraints": []
+  },
+  {
+    "key": "firewall.device_rules_help_1",
+    "role": "help",
+    "meaning": "Control traffic between specific devices.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.device_rules_help_2",
+    "role": "help",
+    "meaning": "The network comes from the chosen device.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.device_rules_help_3",
+    "role": "help",
+    "meaning": "Either side can be <any device>.",
+    "constraints": [
+      "keep_inline_html"
+    ]
+  },
+  {
+    "key": "table.fill_name",
+    "role": "message",
+    "meaning": "Fill in Name",
+    "constraints": []
+  },
+  {
+    "key": "table.fill_label",
+    "role": "message",
+    "meaning": "Fill in {label}",
+    "constraints": [
+      "keep_placeholder:{label}"
+    ]
+  },
+  {
+    "key": "table.protocol_required",
+    "role": "message",
+    "meaning": "Turn on TCP or UDP",
+    "constraints": [
+      "keep_tcp_udp"
+    ]
+  },
+  {
+    "key": "table.pick_device",
+    "role": "message",
+    "meaning": "Pick a device for From or for To",
+    "constraints": []
+  },
+  {
+    "key": "table.duplicate",
+    "role": "message",
+    "meaning": "That is already listed",
+    "constraints": []
+  },
+  {
+    "key": "table.key_duplicate",
+    "role": "message",
+    "meaning": "That key is already listed",
+    "constraints": []
+  },
+  {
+    "key": "table.domain_duplicate",
+    "role": "message",
+    "meaning": "That domain is already listed",
+    "constraints": []
+  },
+  {
+    "key": "table.public_key",
+    "role": "message",
+    "meaning": "Paste a full public key line",
+    "constraints": []
+  },
+  {
+    "key": "table.key",
+    "role": "table_header",
+    "meaning": "Key",
+    "constraints": []
+  },
+  {
+    "key": "table.domain",
+    "role": "table_header",
+    "meaning": "Domain",
+    "constraints": []
+  },
+  {
+    "key": "firewall.tap_edit",
+    "role": "message",
+    "meaning": "Tap Edit to add or change rules",
+    "constraints": []
+  },
+  {
+    "key": "firewall.empty_device",
+    "role": "empty_state",
+    "meaning": "No device rules yet...",
+    "constraints": []
+  },
+  {
+    "key": "table.domain_name_required",
+    "role": "message",
+    "meaning": "Type a domain name",
+    "constraints": []
+  },
+  {
+    "key": "table.domain_use_name",
+    "role": "message",
+    "meaning": "Use a name, not a link",
+    "constraints": []
+  },
+  {
+    "key": "table.domain_invalid",
+    "role": "message",
+    "meaning": "That does not look like a domain name",
+    "constraints": []
+  },
+  {
+    "key": "table.this_field",
+    "role": "label",
+    "meaning": "this field",
+    "constraints": []
+  },
+  {
+    "key": "adblock.initializing",
+    "role": "message",
+    "meaning": "Setting up the block lists for you. You can keep using the page while this finishes.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.will_restart",
+    "role": "message",
+    "meaning": "Ad blocking will restart",
+    "constraints": []
+  },
+  {
+    "key": "adblock.global_settings",
+    "role": "heading",
+    "meaning": "Global settings",
+    "constraints": []
+  },
+  {
+    "key": "adblock.force_dns",
+    "role": "control",
+    "meaning": "Use this router's DNS on all devices",
+    "constraints": [
+      "keep_dns"
+    ]
+  },
+  {
+    "key": "adblock.about_force_dns",
+    "role": "help_title",
+    "meaning": "About router DNS on all devices",
+    "constraints": [
+      "keep_dns"
+    ]
+  },
+  {
+    "key": "adblock.force_dns_hint_1",
+    "role": "help",
+    "meaning": "Makes every device use this router's DNS.",
+    "constraints": [
+      "keep_dns"
+    ]
+  },
+  {
+    "key": "adblock.force_dns_hint_2",
+    "role": "help",
+    "meaning": "That stops apps and devices from skipping ad blocking with their own DNS settings.",
+    "constraints": [
+      "keep_dns"
+    ]
+  },
+  {
+    "key": "adblock.force_dns_hint_3",
+    "role": "help",
+    "meaning": "It covers standard DNS requests, including DNS over TCP.",
+    "constraints": [
+      "keep_dns",
+      "keep_tcp"
+    ]
+  },
+  {
+    "key": "adblock.force_dns_hint_4",
+    "role": "help",
+    "meaning": "Leave it off if another device on your network provides DNS for your devices.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.force_safesearch",
+    "role": "control",
+    "meaning": "Force Safe Search",
+    "constraints": []
+  },
+  {
+    "key": "adblock.about_force_safesearch",
+    "role": "help_title",
+    "meaning": "About Safe Search",
+    "constraints": []
+  },
+  {
+    "key": "adblock.safesearch_hint_1",
+    "role": "help",
+    "meaning": "Turns on Safe Search for Google, Bing, Brave, DuckDuckGo, Yandex, YouTube, and Pixabay.",
+    "constraints": [
+      "keep_brand_names"
+    ]
+  },
+  {
+    "key": "adblock.safesearch_hint_2",
+    "role": "help",
+    "meaning": "This applies to every network and every device.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.safesearch_hint_3",
+    "role": "help",
+    "meaning": "Turn it off if you need unfiltered search results.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.ai_descriptions",
+    "role": "control",
+    "meaning": "Use AI to describe block lists",
+    "constraints": []
+  },
+  {
+    "key": "adblock.about_ai_descriptions",
+    "role": "help_title",
+    "meaning": "About AI descriptions",
+    "constraints": []
+  },
+  {
+    "key": "adblock.ai_descriptions_hint_1",
+    "role": "help",
+    "meaning": "Uses AI to write short names, descriptions, and tags for block lists.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.ai_descriptions_hint_2",
+    "role": "help",
+    "meaning": "It needs an internet connection and an AI API key.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.ai_descriptions_hint_3",
+    "role": "help",
+    "meaning": "Turning it off stops new AI text; existing names, descriptions, and tags are kept.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.api_key",
+    "role": "label",
+    "meaning": "AI API key",
+    "constraints": []
+  },
+  {
+    "key": "adblock.about_api_key",
+    "role": "help_title",
+    "meaning": "About the AI API key",
+    "constraints": []
+  },
+  {
+    "key": "adblock.api_key_hint_1",
+    "role": "help",
+    "meaning": "Create a <a href=\"https://enter.pollinations.ai/keys\" target=\"_blank\" rel=\"noopener\">Pollinations API key</a>, then paste it here.",
+    "constraints": [
+      "keep_inline_html",
+      "keep_brand_names"
+    ]
+  },
+  {
+    "key": "adblock.api_key_hint_2",
+    "role": "help",
+    "meaning": "The key is stored only on this router.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.key_not_set",
+    "role": "label",
+    "meaning": "<not set>",
+    "constraints": []
+  },
+  {
+    "key": "adblock.key_placeholder_keep",
+    "role": "placeholder",
+    "meaning": "************",
+    "constraints": []
+  },
+  {
+    "key": "adblock.key_placeholder_new",
+    "role": "placeholder",
+    "meaning": "Paste your API key",
+    "constraints": []
+  },
+  {
+    "key": "adblock.key_invalid",
+    "role": "message",
+    "meaning": "Enter a valid API key using letters, numbers, and symbols without spaces.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.key_required",
+    "role": "message",
+    "meaning": "AI API key is required to turn on AI descriptions.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.key_rejected",
+    "role": "message",
+    "meaning": "The AI API key was rejected. Check the key and try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.key_check_failed",
+    "role": "message",
+    "meaning": "Could not verify the AI API key. Check the router's internet connection and try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.ai_save_failed",
+    "role": "message",
+    "meaning": "AI descriptions settings could not be saved. Try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.refresh_descriptions",
+    "role": "action",
+    "meaning": "Refresh descriptions",
+    "constraints": []
+  },
+  {
+    "key": "adblock.refresh_failed",
+    "role": "message",
+    "meaning": "Could not refresh descriptions. Try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.refresh_needs_ai",
+    "role": "message",
+    "meaning": "Turn on AI to describe block lists and add an API key first.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.descriptions_off",
+    "role": "message",
+    "meaning": "Descriptions are turned off.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.block_lists",
+    "role": "heading",
+    "meaning": "Block lists",
+    "constraints": []
+  },
+  {
+    "key": "adblock.about_block_lists",
+    "role": "help_title",
+    "meaning": "About block lists",
+    "constraints": []
+  },
+  {
+    "key": "adblock.block_lists_hint_1",
+    "role": "help",
+    "meaning": "Turn on a category to use all lists in that group.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.block_lists_hint_2",
+    "role": "help",
+    "meaning": "Open Advanced to pick individual lists.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.block_lists_hint_3",
+    "role": "help",
+    "meaning": "More lists use more memory on the router.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.block_lists_hint_4",
+    "role": "help",
+    "meaning": "Some lists may block sites you want to use.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.always_allow",
+    "role": "heading",
+    "meaning": "Always allow",
+    "constraints": []
+  },
+  {
+    "key": "adblock.always_block",
+    "role": "heading",
+    "meaning": "Always block",
+    "constraints": []
+  },
+  {
+    "key": "adblock.about_always_allow",
+    "role": "help_title",
+    "meaning": "About always allow",
+    "constraints": []
+  },
+  {
+    "key": "adblock.about_always_block",
+    "role": "help_title",
+    "meaning": "About always block",
+    "constraints": []
+  },
+  {
+    "key": "adblock.allow_hint_1",
+    "role": "help",
+    "meaning": "Type a website name, such as example.com.",
+    "constraints": [
+      "keep_example_domain"
+    ]
+  },
+  {
+    "key": "adblock.allow_hint_2",
+    "role": "help",
+    "meaning": "Do not paste a link.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.allow_hint_3",
+    "role": "help",
+    "meaning": "A name here is never blocked.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.block_hint_1",
+    "role": "help",
+    "meaning": "Type a website name, such as ads.example.",
+    "constraints": [
+      "keep_example_domain"
+    ]
+  },
+  {
+    "key": "adblock.block_hint_2",
+    "role": "help",
+    "meaning": "Do not paste a link.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.block_hint_3",
+    "role": "help",
+    "meaning": "A name here is always blocked.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.empty_allow",
+    "role": "empty_state",
+    "meaning": "No allowed domains yet...",
+    "constraints": []
+  },
+  {
+    "key": "adblock.empty_block",
+    "role": "empty_state",
+    "meaning": "No blocked domains yet...",
+    "constraints": []
+  },
+  {
+    "key": "adblock.builtin_lists",
+    "role": "heading",
+    "meaning": "Built-in block lists",
+    "constraints": []
+  },
+  {
+    "key": "adblock.about_builtin",
+    "role": "help_title",
+    "meaning": "About built-in block lists",
+    "constraints": []
+  },
+  {
+    "key": "adblock.builtin_hint_1",
+    "role": "help",
+    "meaning": "These lists are already included on the router.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.builtin_hint_2",
+    "role": "help",
+    "meaning": "Each list blocks a type of site or content, such as ads, trackers, or phishing.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.builtin_hint_3",
+    "role": "help",
+    "meaning": "Turn on the ones you want.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.about_feed",
+    "role": "help_title",
+    "meaning": "About this list",
+    "constraints": []
+  },
+  {
+    "key": "adblock.bundle_recommended",
+    "role": "bundle",
+    "meaning": "Recommended lists",
+    "constraints": []
+  },
+  {
+    "key": "adblock.bundle_kids",
+    "role": "bundle",
+    "meaning": "Kid safety (porn, gambling)",
+    "constraints": []
+  },
+  {
+    "key": "adblock.bundle_privacy",
+    "role": "bundle",
+    "meaning": "Privacy blocking",
+    "constraints": []
+  },
+  {
+    "key": "adblock.bundle_social",
+    "role": "bundle",
+    "meaning": "Social network blocking",
+    "constraints": []
+  },
+  {
+    "key": "adblock.bundle_threat",
+    "role": "bundle",
+    "meaning": "Malware and phishing blocking",
+    "constraints": []
+  },
+  {
+    "key": "adblock.currently",
+    "role": "label",
+    "meaning": "currently",
+    "constraints": []
+  },
+  {
+    "key": "adblock.domains_blocked",
+    "role": "label",
+    "meaning": "Domains blocked:",
+    "constraints": []
+  },
+  {
+    "key": "adblock.runtime_running",
+    "role": "status",
+    "meaning": "running",
+    "constraints": []
+  },
+  {
+    "key": "adblock.runtime_paused",
+    "role": "status",
+    "meaning": "paused",
+    "constraints": []
+  },
+  {
+    "key": "adblock.runtime_off",
+    "role": "status",
+    "meaning": "off",
+    "constraints": []
+  },
+  {
+    "key": "adblock.runtime_loading",
+    "role": "status",
+    "meaning": "loading",
+    "constraints": []
+  },
+  {
+    "key": "adblock.pause",
+    "role": "action",
+    "meaning": "Pause",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "adblock.resume",
+    "role": "action",
+    "meaning": "Resume",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "adblock.restart",
+    "role": "action",
+    "meaning": "Restart",
+    "constraints": [
+      "aria_label"
+    ]
+  },
+  {
+    "key": "adblock.paused_toast",
+    "role": "message",
+    "meaning": "Ad blocking paused",
+    "constraints": []
+  },
+  {
+    "key": "adblock.resumed_toast",
+    "role": "message",
+    "meaning": "Ad blocking resumed",
+    "constraints": []
+  },
+  {
+    "key": "adblock.restarting_toast",
+    "role": "message",
+    "meaning": "Ad blocking is restarting",
+    "constraints": []
+  },
+  {
+    "key": "adblock.on_toast",
+    "role": "message",
+    "meaning": "Ad blocking is on",
+    "constraints": []
+  },
+  {
+    "key": "adblock.off_toast",
+    "role": "message",
+    "meaning": "Ad blocking is off",
+    "constraints": []
+  },
+  {
+    "key": "adblock.source_hagezi_about",
+    "role": "help",
+    "meaning": "HaGeZi lists block ads, trackers, malware, and other unwanted sites.\nPick one Multi list.\nBigger lists block more, and they are more likely to break a site.\nThe other rows are extras you can add, such as gambling or social networks.",
+    "constraints": [
+      "preserve_newlines"
+    ]
+  },
+  {
+    "key": "adblock.source_stevenblack_about",
+    "role": "help",
+    "meaning": "Steven Black's list blocks ads and malware.\nYou can add fake news, gambling, porn, or social networks separately.\nLists that mix those together are under Advanced.",
+    "constraints": [
+      "preserve_newlines"
+    ]
+  },
+  {
+    "key": "adblock.source_1hosts_about",
+    "role": "help",
+    "meaning": "1Hosts blocks ads and trackers.\nLite is the smaller list.\nXtra blocks more and is more likely to break a site.",
+    "constraints": [
+      "preserve_newlines"
+    ]
+  },
+  {
+    "key": "adblock.source_ipfire_about",
+    "role": "help",
+    "meaning": "IPFire lists are split by topic.\nTurn on a topic to block that kind of site, such as ads or malware.",
+    "constraints": [
+      "preserve_newlines"
+    ]
+  },
+  {
+    "key": "adblock.not_ready",
+    "role": "message",
+    "meaning": "Adblock is not ready to save. Wait for it to settle, then try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.confirm_failed",
+    "role": "message",
+    "meaning": "Could not confirm the ad blocking change. Reload to check.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.recovery_uncertain",
+    "role": "message",
+    "meaning": "Some settings may have been saved, but recovery is incomplete. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.recovery_incomplete_saved",
+    "role": "message",
+    "meaning": "Some settings were saved but could not be fully applied. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.recovery_incomplete_unsaved",
+    "role": "message",
+    "meaning": "Settings were not saved, and recovery is incomplete. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.saved_not_applied",
+    "role": "message",
+    "meaning": "Setting saved, but ad blocking could not be applied. Use Restart to retry.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.pause_failed",
+    "role": "message",
+    "meaning": "Ad blocking could not be paused. Try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.resume_failed",
+    "role": "message",
+    "meaning": "Ad blocking could not be resumed. Try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.restart_failed",
+    "role": "message",
+    "meaning": "Ad blocking could not be restarted. Try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.toggle_failed",
+    "role": "message",
+    "meaning": "Ad blocking setting was not changed. Try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.flag_error",
+    "role": "message",
+    "meaning": "Ad blocking setting was not changed. Reload and try again.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.status_error",
+    "role": "message",
+    "meaning": "Adblock status unavailable. Application cannot be confirmed.",
+    "constraints": []
+  },
+  {
+    "key": "parental.recovery",
+    "role": "message",
+    "meaning": "Parental controls need attention before saved changes can be applied. Check the router, then retry.",
+    "constraints": []
+  },
+  {
+    "key": "parental.all_children",
+    "role": "label",
+    "meaning": "Settings for all children",
+    "constraints": []
+  },
+  {
+    "key": "parental.add_child",
+    "role": "label",
+    "meaning": "Add child",
+    "constraints": []
+  },
+  {
+    "key": "parental.name",
+    "role": "label",
+    "meaning": "Child name",
+    "constraints": []
+  },
+  {
+    "key": "parental.days",
+    "role": "label",
+    "meaning": "Days",
+    "constraints": []
+  },
+  {
+    "key": "parental.allowed",
+    "role": "label",
+    "meaning": "Allowed",
+    "constraints": []
+  },
+  {
+    "key": "parental.start_hour",
+    "role": "label",
+    "meaning": "Start hour",
+    "constraints": []
+  },
+  {
+    "key": "parental.start_minute",
+    "role": "label",
+    "meaning": "Start minute",
+    "constraints": []
+  },
+  {
+    "key": "parental.end_hour",
+    "role": "label",
+    "meaning": "End hour",
+    "constraints": []
+  },
+  {
+    "key": "parental.end_minute",
+    "role": "label",
+    "meaning": "End minute",
+    "constraints": []
+  },
+  {
+    "key": "parental.their_devices",
+    "role": "label",
+    "meaning": "Their devices",
+    "constraints": []
+  },
+  {
+    "key": "parental.no_devices",
+    "role": "label",
+    "meaning": "No devices yet...",
+    "constraints": []
+  },
+  {
+    "key": "parental.other_known_devices",
+    "role": "label",
+    "meaning": "Other known devices",
+    "constraints": []
+  },
+  {
+    "key": "parental.other_devices",
+    "role": "label",
+    "meaning": "Other devices",
+    "constraints": []
+  },
+  {
+    "key": "parental.random_mac_about",
+    "role": "help",
+    "meaning": "About random MAC addresses",
+    "constraints": []
+  },
+  {
+    "key": "parental.random_mac_note",
+    "role": "help",
+    "meaning": "This device uses a random MAC address; parental controls follow its hostname instead.",
+    "constraints": []
+  },
+  {
+    "key": "parental.hour_placeholder",
+    "role": "label",
+    "meaning": "hh",
+    "constraints": []
+  },
+  {
+    "key": "parental.minute_placeholder",
+    "role": "label",
+    "meaning": "mm",
+    "constraints": []
+  },
+  {
+    "key": "parental.now",
+    "role": "label",
+    "meaning": "Now",
+    "constraints": []
+  },
+  {
+    "key": "parental.no_children",
+    "role": "message",
+    "meaning": "No children exist yet.\nCreate a new child to manage their device schedule.",
+    "constraints": []
+  },
+  {
+    "key": "parental.pick_day",
+    "role": "message",
+    "meaning": "Pick at least one day",
+    "constraints": []
+  },
+  {
+    "key": "parental.pick_start_end",
+    "role": "message",
+    "meaning": "Pick a start and an end",
+    "constraints": []
+  },
+  {
+    "key": "parental.max_windows",
+    "role": "message",
+    "meaning": "At most 10 time windows per child",
+    "constraints": []
+  },
+  {
+    "key": "parental.name_required",
+    "role": "message",
+    "meaning": "Type a child name",
+    "constraints": []
+  },
+  {
+    "key": "parental.name_invalid",
+    "role": "message",
+    "meaning": "Child name has invalid characters",
+    "constraints": []
+  },
+  {
+    "key": "parental.name_taken",
+    "role": "message",
+    "meaning": "That child name is already used",
+    "constraints": []
+  },
+  {
+    "key": "parental.updated",
+    "role": "message",
+    "meaning": "Updated",
+    "constraints": []
+  },
+  {
+    "key": "parental.wait_change",
+    "role": "message",
+    "meaning": "Wait for the current change to finish",
+    "constraints": []
+  },
+  {
+    "key": "parental.mode_failed",
+    "role": "message",
+    "meaning": "Could not update mode",
+    "constraints": []
+  },
+  {
+    "key": "parental.save_first",
+    "role": "message",
+    "meaning": "Save or cancel the new child first",
+    "constraints": []
+  },
+  {
+    "key": "parental.this_child",
+    "role": "label",
+    "meaning": "this child",
+    "constraints": []
+  },
+  {
+    "key": "parental.this_device",
+    "role": "label",
+    "meaning": "this device",
+    "constraints": []
+  },
+  {
+    "key": "parental.blocked",
+    "role": "status",
+    "meaning": "Blocked",
+    "constraints": []
+  },
+  {
+    "key": "parental.not_applied",
+    "role": "status",
+    "meaning": "Saved, not applied yet",
+    "constraints": []
+  },
+  {
+    "key": "parental.temp_blocked",
+    "role": "status",
+    "meaning": "Temporarily blocked",
+    "constraints": []
+  },
+  {
+    "key": "parental.temp_allowed",
+    "role": "status",
+    "meaning": "Temporarily allowed",
+    "constraints": []
+  },
+  {
+    "key": "parental.blocked_until",
+    "role": "status",
+    "meaning": "Blocked until {until}",
+    "constraints": [
+      "keep_placeholder:{until}"
+    ]
+  },
+  {
+    "key": "parental.allowed_until",
+    "role": "status",
+    "meaning": "Allowed until {until}",
+    "constraints": [
+      "keep_placeholder:{until}"
+    ]
+  },
+  {
+    "key": "parental.later",
+    "role": "label",
+    "meaning": "later",
+    "constraints": []
+  },
+  {
+    "key": "parental.individually",
+    "role": "status",
+    "meaning": "Children are set individually",
+    "constraints": []
+  },
+  {
+    "key": "parental.all_blocked",
+    "role": "status",
+    "meaning": "All children are blocked",
+    "constraints": []
+  },
+  {
+    "key": "parental.all_allowed",
+    "role": "status",
+    "meaning": "All children are allowed",
+    "constraints": []
+  },
+  {
+    "key": "parental.all_schedule",
+    "role": "status",
+    "meaning": "All children follow their set schedule",
+    "constraints": []
+  },
+  {
+    "key": "parental.save_unknown",
+    "role": "message",
+    "meaning": "Save outcome unknown. This child may have been saved. Reload to inspect before adding it again.",
+    "constraints": []
+  },
+  {
+    "key": "parental.save_unknown_toast",
+    "role": "message",
+    "meaning": "Save outcome unknown. This child may have been saved. Reload to inspect.",
+    "constraints": []
+  },
+  {
+    "key": "parental.reload_inspect",
+    "role": "label",
+    "meaning": "Reload to inspect",
+    "constraints": []
+  },
+  {
+    "key": "parental.save_failed",
+    "role": "message",
+    "meaning": "Could not save this child. Retry Save.",
+    "constraints": []
+  },
+  {
+    "key": "parental.save_connection_failed",
+    "role": "message",
+    "meaning": "Could not save this child. Check the connection and retry Save.",
+    "constraints": []
+  },
+  {
+    "key": "parental.delete_unknown",
+    "role": "message",
+    "meaning": "Could not confirm whether this child was deleted. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "parental.delete_failed",
+    "role": "message",
+    "meaning": "Could not delete child",
+    "constraints": []
+  },
+  {
+    "key": "parental.saved_not_applied",
+    "role": "message",
+    "meaning": "Child saved, but its restrictions could not be applied. Retry Save.",
+    "constraints": []
+  },
+  {
+    "key": "quick.title",
+    "role": "heading",
+    "meaning": "Quick controls",
+    "constraints": []
+  },
+  {
+    "key": "quick.recovery",
+    "role": "message",
+    "meaning": "Parental controls need attention before changes can be applied.",
+    "constraints": []
+  },
+  {
+    "key": "quick.open_parental",
+    "role": "link",
+    "meaning": "Open parental controls",
+    "constraints": []
+  },
+  {
+    "key": "quick.all_children",
+    "role": "heading",
+    "meaning": "All children",
+    "constraints": []
+  },
+  {
+    "key": "quick.open_full",
+    "role": "link",
+    "meaning": "Open the full page",
+    "constraints": []
+  },
+  {
+    "key": "quick.attention_title",
+    "role": "heading",
+    "meaning": "Parental controls need attention",
+    "constraints": []
+  },
+  {
+    "key": "quick.open_quick",
+    "role": "link",
+    "meaning": "Open quick controls",
+    "constraints": []
+  },
+  {
+    "key": "common.saving_changes",
+    "role": "message",
+    "meaning": "Saving changes, please wait",
+    "constraints": []
+  },
+  {
+    "key": "common.save_failed",
+    "role": "message",
+    "meaning": "Could not save changes",
+    "constraints": []
+  },
+  {
+    "key": "common.changes_saved",
+    "role": "message",
+    "meaning": "Changes saved",
+    "constraints": []
+  },
+  {
+    "key": "common.retry_application",
+    "role": "action",
+    "meaning": "Retry application",
+    "constraints": []
+  },
+  {
+    "key": "common.inspect_settings",
+    "role": "message",
+    "meaning": "Inspect current saved settings",
+    "constraints": []
+  },
+  {
+    "key": "common.confirm",
+    "role": "action",
+    "meaning": "Confirm",
+    "constraints": []
+  },
+  {
+    "key": "common.show",
+    "role": "action",
+    "meaning": "Show",
+    "constraints": []
+  },
+  {
+    "key": "day.short.0",
+    "role": "day_label",
+    "meaning": "Mon",
+    "constraints": []
+  },
+  {
+    "key": "day.short.1",
+    "role": "day_label",
+    "meaning": "Tue",
+    "constraints": []
+  },
+  {
+    "key": "day.short.2",
+    "role": "day_label",
+    "meaning": "Wed",
+    "constraints": []
+  },
+  {
+    "key": "day.short.3",
+    "role": "day_label",
+    "meaning": "Thu",
+    "constraints": []
+  },
+  {
+    "key": "day.short.4",
+    "role": "day_label",
+    "meaning": "Fri",
+    "constraints": []
+  },
+  {
+    "key": "day.short.5",
+    "role": "day_label",
+    "meaning": "Sat",
+    "constraints": []
+  },
+  {
+    "key": "day.short.6",
+    "role": "day_label",
+    "meaning": "Sun",
+    "constraints": []
+  },
+  {
+    "key": "day.full.0",
+    "role": "day_label",
+    "meaning": "Monday",
+    "constraints": []
+  },
+  {
+    "key": "day.full.1",
+    "role": "day_label",
+    "meaning": "Tuesday",
+    "constraints": []
+  },
+  {
+    "key": "day.full.2",
+    "role": "day_label",
+    "meaning": "Wednesday",
+    "constraints": []
+  },
+  {
+    "key": "day.full.3",
+    "role": "day_label",
+    "meaning": "Thursday",
+    "constraints": []
+  },
+  {
+    "key": "day.full.4",
+    "role": "day_label",
+    "meaning": "Friday",
+    "constraints": []
+  },
+  {
+    "key": "day.full.5",
+    "role": "day_label",
+    "meaning": "Saturday",
+    "constraints": []
+  },
+  {
+    "key": "day.full.6",
+    "role": "day_label",
+    "meaning": "Sunday",
+    "constraints": []
+  },
+  {
+    "key": "settings.general",
+    "role": "heading",
+    "meaning": "General",
+    "constraints": []
+  },
+  {
+    "key": "settings.hostname",
+    "role": "label",
+    "meaning": "Router name",
+    "constraints": []
+  },
+  {
+    "key": "settings.about_rebind_domains",
+    "role": "help_title",
+    "meaning": "About local DNS domains",
+    "constraints": []
+  },
+  {
+    "key": "settings.rebind_domains_hint_1",
+    "role": "help",
+    "meaning": "Lets sslip.io and nip.io point to devices on your local network.",
+    "constraints": []
+  },
+  {
+    "key": "settings.rebind_domains_hint_2",
+    "role": "help",
+    "meaning": "These domains are usually used for development.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_password_confirm",
+    "role": "confirmation",
+    "meaning": "Click the switch again to turn off SSH password login.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_keys",
+    "role": "heading",
+    "meaning": "SSH Keys",
+    "constraints": []
+  },
+  {
+    "key": "settings.no_keys",
+    "role": "message",
+    "meaning": "No SSH keys yet...",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_no_comment",
+    "role": "ui_string",
+    "meaning": "(no comment)",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_enabled",
+    "role": "label",
+    "meaning": "Enabled",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_toggle_aria",
+    "role": "accessibility",
+    "meaning": "Enable or disable SSH key",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_temporary",
+    "role": "label",
+    "meaning": "Temporary access",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_timer_until",
+    "role": "label",
+    "meaning": "Temporary access ends",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_timer_none",
+    "role": "option",
+    "meaning": "No timer",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_timer_remove",
+    "role": "option",
+    "meaning": "Remove timer",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_warning_help",
+    "role": "accessibility",
+    "meaning": "About this SSH key warning",
+    "constraints": []
+  },
+  {
+    "key": "settings.keys_unmanaged",
+    "role": "message",
+    "meaning": "{count} line(s) in the keys file could not be read and are left unchanged.",
+    "constraints": [
+      "keep_placeholder:count"
+    ]
+  },
+  {
+    "key": "settings.key_timer_warning",
+    "role": "message",
+    "meaning": "This is your only enabled key and it has a timer. When the timer ends, SSH key login stops until you re-enable it here.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_none_enabled_warning",
+    "role": "message",
+    "meaning": "No SSH login key is enabled. Key-based SSH login is off until you enable one.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_last_disable_confirm",
+    "role": "message",
+    "meaning": "That is the last enabled key. Click the switch again to disable it.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_last_delete_confirm",
+    "role": "message",
+    "meaning": "That is the last enabled key. Click Delete again to remove it.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_1h",
+    "role": "option",
+    "meaning": "1 hour",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_4h",
+    "role": "option",
+    "meaning": "4 hours",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_8h",
+    "role": "option",
+    "meaning": "8 hours",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_12h",
+    "role": "option",
+    "meaning": "12 hours",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_1d",
+    "role": "option",
+    "meaning": "1 day",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_2d",
+    "role": "option",
+    "meaning": "2 days",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_3d",
+    "role": "option",
+    "meaning": "3 days",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_4d",
+    "role": "option",
+    "meaning": "4 days",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_5d",
+    "role": "option",
+    "meaning": "5 days",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_6d",
+    "role": "option",
+    "meaning": "6 days",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_expiry_7d",
+    "role": "option",
+    "meaning": "7 days",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_invalid_error",
+    "role": "message",
+    "meaning": "Could not read that SSH public key. Paste a complete public key line.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_private_error",
+    "role": "message",
+    "meaning": "That looks like a private key. Paste only the public key line.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_comment_long_error",
+    "role": "message",
+    "meaning": "Key comments can be at most 200 characters.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_comment_token_error",
+    "role": "message",
+    "meaning": "Key comments cannot contain expiry tokens.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_changed_error",
+    "role": "message",
+    "meaning": "SSH keys changed. Reload and try again.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_confirm_error",
+    "role": "message",
+    "meaning": "Confirm disabling the last enabled SSH key.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_existing_expiry_error",
+    "role": "message",
+    "meaning": "Cancel the existing timer before changing it.",
+    "constraints": []
+  },
+  {
+    "key": "settings.empty",
+    "role": "label",
+    "meaning": "<empty>",
+    "constraints": []
+  },
+  {
+    "key": "settings.password",
+    "role": "heading",
+    "meaning": "Password",
+    "constraints": []
+  },
+  {
+    "key": "settings.current_password",
+    "role": "label",
+    "meaning": "Current password",
+    "constraints": []
+  },
+  {
+    "key": "settings.new_password",
+    "role": "label",
+    "meaning": "New password",
+    "constraints": []
+  },
+  {
+    "key": "settings.repeat_password",
+    "role": "label",
+    "meaning": "Repeat new password",
+    "constraints": []
+  },
+  {
+    "key": "settings.pw_len",
+    "role": "label",
+    "meaning": "At least 8 characters",
+    "constraints": []
+  },
+  {
+    "key": "settings.pw_num",
+    "role": "label",
+    "meaning": "At least 1 number",
+    "constraints": []
+  },
+  {
+    "key": "settings.pw_spec",
+    "role": "label",
+    "meaning": "At least 1 special character",
+    "constraints": []
+  },
+  {
+    "key": "settings.pw_match",
+    "role": "label",
+    "meaning": "Password should match",
+    "constraints": []
+  },
+  {
+    "key": "settings.time_settings",
+    "role": "heading",
+    "meaning": "Time settings",
+    "constraints": []
+  },
+  {
+    "key": "settings.sync",
+    "role": "action",
+    "meaning": "Use browser time",
+    "constraints": []
+  },
+  {
+    "key": "settings.week_starts",
+    "role": "label",
+    "meaning": "Week starts on",
+    "constraints": []
+  },
+  {
+    "key": "settings.date_time",
+    "role": "heading",
+    "meaning": "Date and time",
+    "constraints": []
+  },
+  {
+    "key": "settings.timezone",
+    "role": "heading",
+    "meaning": "Timezone",
+    "constraints": []
+  },
+  {
+    "key": "settings.region",
+    "role": "label",
+    "meaning": "Region",
+    "constraints": []
+  },
+  {
+    "key": "settings.city",
+    "role": "label",
+    "meaning": "City",
+    "constraints": []
+  },
+  {
+    "key": "settings.operations",
+    "role": "heading",
+    "meaning": "Backup and restart",
+    "constraints": []
+  },
+  {
+    "key": "settings.download_backup",
+    "role": "action",
+    "meaning": "Download backup",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_backup",
+    "role": "action",
+    "meaning": "Restore backup",
+    "constraints": []
+  },
+  {
+    "key": "settings.restart",
+    "role": "action",
+    "meaning": "Restart",
+    "constraints": []
+  },
+  {
+    "key": "settings.restart_services",
+    "role": "action",
+    "meaning": "Restart services",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_failed_flash",
+    "role": "message",
+    "meaning": "Your backup was saved, but some settings could not be applied. Retry from the saved settings, or check the router if the problem persists.",
+    "constraints": []
+  },
+  {
+    "key": "settings.retry_apply",
+    "role": "action",
+    "meaning": "Retry applying saved settings",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_pending_flash",
+    "role": "message",
+    "meaning": "Restoring your backup. This can take a moment. If it does not finish, check the current settings before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "settings.saved",
+    "role": "message",
+    "meaning": "Settings saved",
+    "constraints": []
+  },
+  {
+    "key": "settings.password_changed",
+    "role": "message",
+    "meaning": "Password changed",
+    "constraints": []
+  },
+  {
+    "key": "settings.time_saved",
+    "role": "message",
+    "meaning": "Time settings saved",
+    "constraints": []
+  },
+  {
+    "key": "settings.service_restart_accepted",
+    "role": "message",
+    "meaning": "Service restart accepted; waiting for OpenWrt services to recover.",
+    "constraints": []
+  },
+  {
+    "key": "settings.reboot_accepted",
+    "role": "message",
+    "meaning": "Router restart accepted; waiting for the new boot.",
+    "constraints": []
+  },
+  {
+    "key": "settings.invalid_restore",
+    "role": "message",
+    "meaning": "Invalid restore upload",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_saved",
+    "role": "message",
+    "meaning": "Restore saved; application and EZUI restart requested. Reload to inspect current state.",
+    "constraints": []
+  },
+  {
+    "key": "settings.synced_time",
+    "role": "message",
+    "meaning": "Synced time and timezone from this browser. Save to keep the change.",
+    "constraints": []
+  },
+  {
+    "key": "settings.timezone_missing",
+    "role": "message",
+    "meaning": "Browser timezone is not in the router catalog. Week start updated; pick a timezone and Save.",
+    "constraints": []
+  },
+  {
+    "key": "settings.applying",
+    "role": "message",
+    "meaning": "Applying current saved settings, please wait",
+    "constraints": []
+  },
+  {
+    "key": "settings.retry_current",
+    "role": "action",
+    "meaning": "Retry current saved application",
+    "constraints": []
+  },
+  {
+    "key": "settings.reload_inspect",
+    "role": "action",
+    "meaning": "Reload to inspect current settings",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_rejected",
+    "role": "message",
+    "meaning": "Backup was rejected. Correct it before trying again.",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_unknown",
+    "role": "message",
+    "meaning": "Restore outcome unknown. Files may have been restored. Reload to inspect before restoring again.",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_failed_toast",
+    "role": "message",
+    "meaning": "Could not restore this backup",
+    "constraints": []
+  },
+  {
+    "key": "settings.restoring_backup",
+    "role": "label",
+    "meaning": "restoring this backup",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_confirm",
+    "role": "message",
+    "meaning": "Click Restore backup again to overwrite router settings.",
+    "constraints": []
+  },
+  {
+    "key": "settings.restore_requested",
+    "role": "message",
+    "meaning": "Restore and restart requested. Completion is not confirmed; reload to inspect.",
+    "constraints": []
+  },
+  {
+    "key": "reboot.success",
+    "role": "message",
+    "meaning": "Router restarted successfully.",
+    "constraints": []
+  },
+  {
+    "key": "reboot.waiting",
+    "role": "message",
+    "meaning": "Router restart accepted. Waiting for the new boot...",
+    "constraints": []
+  },
+  {
+    "key": "reboot.lost",
+    "role": "message",
+    "meaning": "Restart request response was lost. Observing router recovery.",
+    "constraints": []
+  },
+  {
+    "key": "reboot.readiness",
+    "role": "message",
+    "meaning": "Could not verify router readiness. Check the router and retry.",
+    "constraints": []
+  },
+  {
+    "key": "reboot.timeout",
+    "role": "message",
+    "meaning": "Router restart was not confirmed. Check the router and retry.",
+    "constraints": []
+  },
+  {
+    "key": "reboot.confirm_detail",
+    "role": "message",
+    "meaning": "the router",
+    "constraints": []
+  },
+  {
+    "key": "reboot.confirm_message",
+    "role": "message",
+    "meaning": "Click Restart again to restart the router.",
+    "constraints": []
+  },
+  {
+    "key": "services.success",
+    "role": "message",
+    "meaning": "OpenWrt services restarted successfully.",
+    "constraints": []
+  },
+  {
+    "key": "services.waiting",
+    "role": "message",
+    "meaning": "Service restart accepted. Waiting for services to recover...",
+    "constraints": []
+  },
+  {
+    "key": "services.lost",
+    "role": "message",
+    "meaning": "Service restart response was lost. Observing service recovery.",
+    "constraints": []
+  },
+  {
+    "key": "services.readiness",
+    "role": "message",
+    "meaning": "Could not verify router service readiness. Check the router and retry.",
+    "constraints": []
+  },
+  {
+    "key": "services.timeout",
+    "role": "message",
+    "meaning": "Service restart was not confirmed. Check services and retry.",
+    "constraints": []
+  },
+  {
+    "key": "services.reboot_detected",
+    "role": "message",
+    "meaning": "Machine reboot detected. Service restart did not complete.",
+    "constraints": []
+  },
+  {
+    "key": "services.confirm_detail",
+    "role": "message",
+    "meaning": "router services",
+    "constraints": []
+  },
+  {
+    "key": "services.confirm_message",
+    "role": "message",
+    "meaning": "Click Restart services again to restart the router services.",
+    "constraints": []
+  },
+  {
+    "key": "common.wrong_router",
+    "role": "message",
+    "meaning": "Could not verify the intended router. Check the router and retry.",
+    "constraints": []
+  },
+  {
+    "key": "common.show_password",
+    "role": "accessibility",
+    "meaning": "Show password",
+    "constraints": []
+  },
+  {
+    "key": "auth.sign_in",
+    "role": "action",
+    "meaning": "Sign in",
+    "constraints": []
+  },
+  {
+    "key": "auth.username",
+    "role": "label",
+    "meaning": "Username",
+    "constraints": []
+  },
+  {
+    "key": "auth.password",
+    "role": "label",
+    "meaning": "Password",
+    "constraints": []
+  },
+  {
+    "key": "auth.luci_backup",
+    "role": "label",
+    "meaning": "LuCI (backup UI)",
+    "constraints": []
+  },
+  {
+    "key": "auth.setup_title",
+    "role": "heading",
+    "meaning": "Configure password",
+    "constraints": []
+  },
+  {
+    "key": "auth.setup_hint",
+    "role": "message",
+    "meaning": "This password is how you sign in to change the router.",
+    "constraints": []
+  },
+  {
+    "key": "auth.setup_hint_2",
+    "role": "message",
+    "meaning": "Without it, anyone on your network could change these settings.",
+    "constraints": []
+  },
+  {
+    "key": "auth.save_password",
+    "role": "action",
+    "meaning": "Save password",
+    "constraints": []
+  },
+  {
+    "key": "auth.open_luci",
+    "role": "label",
+    "meaning": "Open LuCI (backup UI)",
+    "constraints": []
+  },
+  {
+    "key": "auth.login_failed",
+    "role": "message",
+    "meaning": "login failed",
+    "constraints": []
+  },
+  {
+    "key": "auth.passwords_mismatch",
+    "role": "message",
+    "meaning": "passwords do not match",
+    "constraints": []
+  },
+  {
+    "key": "auth.password_forbidden",
+    "role": "message",
+    "meaning": "password contains forbidden control characters",
+    "constraints": []
+  },
+  {
+    "key": "auth.password_rules",
+    "role": "message",
+    "meaning": "password does not meet the rules",
+    "constraints": []
+  },
+  {
+    "key": "error.back",
+    "role": "link",
+    "meaning": "Back to EZUI",
+    "constraints": []
+  },
+  {
+    "key": "error.application_failed",
+    "role": "heading",
+    "meaning": "Application failed",
+    "constraints": []
+  },
+  {
+    "key": "restore_requested.title",
+    "role": "heading",
+    "meaning": "Restore requested",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.title",
+    "role": "heading",
+    "meaning": "Reconnecting to your router",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.applying",
+    "role": "message",
+    "meaning": "Applying LAN IP address. Keep this page open while the router reconnects.",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.rollback",
+    "role": "message",
+    "meaning": "Changes return to the previous IP address if this browser cannot confirm the new IP address within 60 seconds.",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.login_again",
+    "role": "message",
+    "meaning": "You may need to log in again after reconnecting.",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.retry",
+    "role": "action",
+    "meaning": "Retry connection",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.open_previous",
+    "role": "label",
+    "meaning": "Open previous router IP address",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.previous_restored",
+    "role": "message",
+    "meaning": "Previous IP address restored. You may need to log in again.",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.new_confirmed",
+    "role": "message",
+    "meaning": "New IP address was confirmed. Open the new IP address and log in again.",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.verify_failed",
+    "role": "message",
+    "meaning": "Could not verify router recovery. Reconnect to your network, then retry the previous IP address.",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.confirmed_relogin",
+    "role": "message",
+    "meaning": "New IP address confirmed. You may need to log in again.",
+    "constraints": []
+  },
+  {
+    "key": "reconnect.open_confirmed",
+    "role": "label",
+    "meaning": "Open confirmed router IP address",
+    "constraints": []
+  },
+  {
+    "key": "recovery.uncertain",
+    "role": "message",
+    "meaning": "Some settings may have been saved, but recovery is incomplete. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "recovery.incomplete_saved",
+    "role": "message",
+    "meaning": "Some settings were saved but could not be fully applied. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "recovery.firewall_rolled_back",
+    "role": "message",
+    "meaning": "Settings were rolled back, but the running firewall could not be restored. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "recovery.incomplete_unsaved",
+    "role": "message",
+    "meaning": "Settings were not saved, and recovery is incomplete. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "common.command_failed",
+    "role": "message",
+    "meaning": "{name} failed. Check router service state and retry.",
+    "constraints": [
+      "keep_placeholder:{name}"
+    ]
+  },
+  {
+    "key": "common.invalid_form",
+    "role": "message",
+    "meaning": "invalid form",
+    "constraints": []
+  },
+  {
+    "key": "common.changes_not_saved",
+    "role": "message",
+    "meaning": "Changes not saved. {detail}. Inspect UCI state over SSH before retrying Save.",
+    "constraints": [
+      "keep_placeholder:{detail}"
+    ]
+  },
+  {
+    "key": "common.application_saved_failed",
+    "role": "message",
+    "meaning": "Configuration saved, but {name} failed. Retry application of current saved settings.",
+    "constraints": [
+      "keep_placeholder:{name}"
+    ]
+  },
+  {
+    "key": "common.action_failed",
+    "role": "message",
+    "meaning": "Action failed: {name}.",
+    "constraints": [
+      "keep_placeholder:{name}"
+    ]
+  },
+  {
+    "key": "settings.wrong_password",
+    "role": "message",
+    "meaning": "current password is wrong",
+    "constraints": []
+  },
+  {
+    "key": "parental.apply_failed",
+    "role": "message",
+    "meaning": "Could not apply this child's policy. Nothing was saved. Retry.",
+    "constraints": []
+  },
+  {
+    "key": "parental.mode_saved_not_applied",
+    "role": "message",
+    "meaning": "Mode saved, but its restrictions could not be applied. Retry Save.",
+    "constraints": []
+  },
+  {
+    "key": "parental.remove_failed",
+    "role": "message",
+    "meaning": "Could not remove this child's policy. Nothing was deleted. Retry.",
+    "constraints": []
+  },
+  {
+    "key": "parental.save_failed_unchanged",
+    "role": "message",
+    "meaning": "Could not save this child. Nothing was changed. Retry.",
+    "constraints": []
+  },
+  {
+    "key": "parental.mode_failed_unchanged",
+    "role": "message",
+    "meaning": "Could not save this child's mode. Nothing was changed. Retry.",
+    "constraints": []
+  },
+  {
+    "key": "parental.delete_failed_restored",
+    "role": "message",
+    "meaning": "Restrictions removed, but this child could not be deleted. Try Delete again.",
+    "constraints": []
+  },
+  {
+    "key": "parental.partial_update",
+    "role": "message",
+    "meaning": "{changed} of {total} children were updated; the remaining update failed. Check the router before retrying.",
+    "constraints": [
+      "keep_placeholder:{changed}",
+      "keep_placeholder:{total}"
+    ]
+  },
+  {
+    "key": "adblock.previous_incomplete",
+    "role": "message",
+    "meaning": "Previous adblock application did not complete. Retry.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.saved_apply_failed",
+    "role": "message",
+    "meaning": "Saved adblock settings could not be applied. Use Restart to retry.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.saved_queue_failed",
+    "role": "message",
+    "meaning": "Adblock settings saved, but application could not be queued. Use Restart to retry.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.previous_unreconciled",
+    "role": "message",
+    "meaning": "Previous adblock application could not be reconciled. Retry.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.status_record_failed",
+    "role": "message",
+    "meaning": "Adblock application status could not be recorded. Inspect and use Restart to retry.",
+    "constraints": []
+  },
+  {
+    "key": "restore.listener_unsupported",
+    "role": "message",
+    "meaning": "Listener changes through restore are not supported yet",
+    "constraints": []
+  },
+  {
+    "key": "restore.network_unsupported",
+    "role": "message",
+    "meaning": "Network/Wi-Fi changes through restore are temporarily unsupported",
+    "constraints": []
+  },
+  {
+    "key": "restore.wan_listener",
+    "role": "message",
+    "meaning": "WAN listener dependencies cannot change through restore",
+    "constraints": []
+  },
+  {
+    "key": "recovery.previous_running_state",
+    "role": "message",
+    "meaning": "Settings were not saved, and the previous running state could not be restored. Check the router before retrying.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.recovery_inspection",
+    "role": "message",
+    "meaning": "Adblock recovery requires inspection.",
+    "constraints": []
+  },
+  {
+    "key": "time.second_short",
+    "role": "unit",
+    "meaning": "s",
+    "constraints": []
+  },
+  {
+    "key": "settings.rebind_domains_hint_3",
+    "role": "help",
+    "meaning": "Attackers can also use them to reach devices on your network, so keep this off unless you need it.",
+    "constraints": []
+  },
+  {
+    "key": "settings.about_ssh",
+    "role": "help_title",
+    "meaning": "About SSH access",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_hint_1",
+    "role": "help",
+    "meaning": "Lets you log in to the router from a command-line terminal on your network.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_hint_2",
+    "role": "help",
+    "meaning": "Keep it off unless you need advanced administration.",
+    "constraints": []
+  },
+  {
+    "key": "settings.about_ssh_password",
+    "role": "help_title",
+    "meaning": "About SSH password login",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_password_hint_1",
+    "role": "help",
+    "meaning": "Lets you log in with the router password instead of an SSH key.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_password_hint_2",
+    "role": "help",
+    "meaning": "SSH keys are safer; keep this off unless you need it.",
+    "constraints": []
+  },
+  {
+    "key": "settings.about_ssh_keys",
+    "role": "help_title",
+    "meaning": "About SSH keys",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_keys_hint_1",
+    "role": "help",
+    "meaning": "SSH keys let you log in from a command-line terminal without a password.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_keys_hint_2",
+    "role": "help",
+    "meaning": "Enable only keys you trust; a key with a timer stops working when the timer ends.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_show_key",
+    "role": "aria",
+    "meaning": "Show key",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_hide_key",
+    "role": "aria",
+    "meaning": "Hide key",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_enable_key",
+    "role": "title",
+    "meaning": "Enable key",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_disable_key",
+    "role": "title",
+    "meaning": "Disable key",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_temp_active",
+    "role": "title",
+    "meaning": "Key enabled temporarily",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_enable_temporarily",
+    "role": "title",
+    "meaning": "Enable key temporarily",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_edit_comment",
+    "role": "title",
+    "meaning": "Click to edit comment",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_comment_aria",
+    "role": "aria",
+    "meaning": "Key comment",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_comment_placeholder",
+    "role": "placeholder",
+    "meaning": "comment",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_add_key",
+    "role": "label",
+    "meaning": "Add key",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_add_placeholder",
+    "role": "placeholder",
+    "meaning": "ssh-ed25519 AAAA... you@laptop",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_add_aria",
+    "role": "aria",
+    "meaning": "Public keys to add, one per line",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_enabled_until",
+    "role": "status",
+    "meaning": "Key enabled until {time}.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_timer_will_clear",
+    "role": "status",
+    "meaning": "The timer will be removed when you save.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_setting_timer_enables",
+    "role": "help",
+    "meaning": "Setting a timer also enables this key.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_only_key_timer_warning",
+    "role": "warning",
+    "meaning": "This is your only enabled key; when the timer fires, SSH key login stops until you re-enable it here.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_timer_delete_armed",
+    "role": "title",
+    "meaning": "Click again to delete timer",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_delete_armed_title",
+    "role": "title",
+    "meaning": "Click again to delete",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_delete_armed_aria",
+    "role": "aria",
+    "meaning": "Confirm delete",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_days",
+    "role": "label",
+    "meaning": "days",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_hours",
+    "role": "label",
+    "meaning": "hours",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_temp_for",
+    "role": "label",
+    "meaning": "Enable key temporarily for",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_start_timer",
+    "role": "aria",
+    "meaning": "Start timer",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_expiring",
+    "role": "status",
+    "meaning": "expiring...",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_enabled_toast",
+    "role": "message",
+    "meaning": "SSH key enabled.",
+    "constraints": []
+  },
+  {
+    "key": "settings.key_disabled_toast",
+    "role": "message",
+    "meaning": "SSH key disabled.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_timer_set_toast",
+    "role": "message",
+    "meaning": "Temporary access timer set.",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_timer_removed_toast",
+    "role": "message",
+    "meaning": "Temporary access timer removed.",
+    "constraints": []
+  },
+  {
+    "key": "network.pin_services",
+    "role": "label",
+    "meaning": "Pin services",
+    "constraints": []
+  },
+  {
+    "key": "network.pin_services_scanning",
+    "role": "status",
+    "meaning": "Scanning services...",
+    "constraints": []
+  },
+  {
+    "key": "network.pin_services_none",
+    "role": "message",
+    "meaning": "No new service devices found.",
+    "constraints": []
+  },
+  {
+    "key": "network.pin_services_added",
+    "role": "message",
+    "meaning": "Added {count} service device(s) to pinned IPs.",
+    "constraints": [
+      "keep_placeholder:count"
+    ]
+  },
+  {
+    "key": "network.internet_access",
+    "role": "label",
+    "meaning": "Allow internet access",
+    "constraints": []
+  },
+  {
+    "key": "network.ipv6_addressing",
+    "role": "label",
+    "meaning": "Assign IPv6 addresses",
+    "constraints": []
+  },
+  {
+    "key": "network.use_vlan",
+    "role": "label",
+    "meaning": "Use VLAN",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.vlan_hint_1",
+    "role": "help",
+    "meaning": "VLANs let several separate networks share one cable.",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.vlan_hint_2",
+    "role": "help",
+    "meaning": "Turn it on only if you have a network switch that supports VLANs and want to keep groups of devices apart.",
+    "constraints": [
+      "keep_vlan"
+    ]
+  },
+  {
+    "key": "network.dhcp_server",
+    "role": "label",
+    "meaning": "Assign IP addresses automatically (DHCP)",
+    "constraints": [
+      "keep_dhcp"
+    ]
+  },
+  {
+    "key": "settings.cast_hint_1",
+    "role": "help",
+    "meaning": "Lets devices on one local network discover cast, streaming, and other devices on your other local networks.",
+    "constraints": []
+  },
+  {
+    "key": "settings.cast_hint_2",
+    "role": "help",
+    "meaning": "Turn it on if you use Chromecast, smart TVs, speakers, or similar devices across networks.",
+    "constraints": []
+  },
+  {
+    "key": "settings.cast_hint_3",
+    "role": "help",
+    "meaning": "Leave it off if all your devices are on the same network.",
+    "constraints": []
+  },
+  {
+    "key": "adblock.toggle_label",
+    "role": "label",
+    "meaning": "Block ads",
+    "constraints": []
+  },
+  {
+    "key": "settings.rebind_domains_label",
+    "role": "label",
+    "meaning": "Allow local DNS domains",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_access",
+    "role": "label",
+    "meaning": "Allow SSH access",
+    "constraints": []
+  },
+  {
+    "key": "settings.ssh_password_login",
+    "role": "label",
+    "meaning": "Allow SSH password login",
+    "constraints": []
+  },
+  {
+    "key": "zone.tailscale",
+    "role": "label",
+    "meaning": "Tailscale (VPN)",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.about",
+    "role": "label",
+    "meaning": "About Tailscale",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.help_1",
+    "role": "label",
+    "meaning": "Tailscale is a private VPN that lets you reach this router and your home network from anywhere without opening ports on the internet.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.help_2",
+    "role": "label",
+    "meaning": "You need a Tailscale account and the Tailscale app on the device you connect from.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.help_3",
+    "role": "label",
+    "meaning": "After signing in, approve your home network and exit node in the Tailscale admin console.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.enable",
+    "role": "label",
+    "meaning": "Enable Tailscale",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.internet_help_title",
+    "role": "label",
+    "meaning": "What internet access does",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.internet_help_1",
+    "role": "label",
+    "meaning": "Lets devices on your Tailscale network use this router as an exit node to reach the internet.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.internet_help_2",
+    "role": "label",
+    "meaning": "Approve this router as an exit node in the Tailscale admin console to use it.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.status",
+    "role": "label",
+    "meaning": "Status",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.this_router",
+    "role": "label",
+    "meaning": "This router",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.state_connected",
+    "role": "label",
+    "meaning": "Connected",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.state_waiting",
+    "role": "label",
+    "meaning": "Waiting for sign-in",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.state_disconnected",
+    "role": "label",
+    "meaning": "Disconnected",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.state_disabled",
+    "role": "label",
+    "meaning": "Disabled",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.state_starting",
+    "role": "label",
+    "meaning": "Starting...",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.waiting_hint",
+    "role": "label",
+    "meaning": "Open the Tailscale sign-in page to connect this router to your Tailscale network.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.sign_in",
+    "role": "label",
+    "meaning": "Open Tailscale sign-in",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.devices",
+    "role": "label",
+    "meaning": "Devices on your Tailscale network",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.no_devices",
+    "role": "label",
+    "meaning": "No other devices on your Tailscale network yet.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.online",
+    "role": "label",
+    "meaning": "Online",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.offline",
+    "role": "label",
+    "meaning": "Offline",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.magicdns",
+    "role": "label",
+    "meaning": "MagicDNS",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.disconnected",
+    "role": "label",
+    "meaning": "Disconnected",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.approval_exit_node",
+    "role": "message",
+    "meaning": "Exit node is waiting for approval in the Tailscale admin console.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.approval_subnet",
+    "role": "message",
+    "meaning": "Subnet route {route} is waiting for approval in the Tailscale admin console.",
+    "constraints": [
+      "keep_placeholder:{route}"
+    ]
+  },
+  {
+    "key": "tailscale.restart_failed",
+    "role": "message",
+    "meaning": "Could not restart Tailscale",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.key_expired",
+    "role": "message",
+    "meaning": "This router's Tailscale key has expired. Sign in again to reconnect.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.key_expiring",
+    "role": "message",
+    "meaning": "This router's Tailscale key expires in {days} days. Renew it or disable key expiry in the Tailscale admin console.",
+    "constraints": [
+      "keep_placeholder:{days}"
+    ]
+  },
+  {
+    "key": "tailscale.machine_approval",
+    "role": "message",
+    "meaning": "This router is waiting for admin approval in the Tailscale admin console.",
+    "constraints": []
+  },
+  {
+    "key": "tailscale.admin_console",
+    "role": "label",
+    "meaning": "Open Tailscale admin console",
+    "constraints": []
+  },
+  {
+    "key": "settings.auto_update_label",
+    "role": "label",
+    "meaning": "Automatically update router software",
+    "constraints": []
+  },
+  {
+    "key": "settings.about_auto_update",
+    "role": "help_title",
+    "meaning": "About automatic updates",
+    "constraints": []
+  },
+  {
+    "key": "settings.auto_update_hint_1",
+    "role": "hint",
+    "meaning": "Keeps your router's software up to date automatically.",
+    "constraints": []
+  },
+  {
+    "key": "settings.auto_update_hint_2",
+    "role": "hint",
+    "meaning": "Updates install at the scheduled time on the router's clock, and the router restarts when an update is ready.",
+    "constraints": []
+  },
+  {
+    "key": "settings.auto_update_hint_3",
+    "role": "hint",
+    "meaning": "Pick a quiet time when a restart won't interrupt you; leave this off to update only when you choose.",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_cadence",
+    "role": "label",
+    "meaning": "Frequency",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_daily",
+    "role": "option",
+    "meaning": "Daily",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_weekly",
+    "role": "option",
+    "meaning": "Weekly",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_weekday",
+    "role": "label",
+    "meaning": "Weekday",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_time",
+    "role": "label",
+    "meaning": "Update time",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_monthly",
+    "role": "option",
+    "meaning": "Monthly",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_custom",
+    "role": "option",
+    "meaning": "Custom",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_month_day",
+    "role": "label",
+    "meaning": "Day of month",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_month_last",
+    "role": "option",
+    "meaning": "Last day",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_interval",
+    "role": "label",
+    "meaning": "Every",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_unit_days",
+    "role": "option",
+    "meaning": "Days",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_unit_weeks",
+    "role": "option",
+    "meaning": "Weeks",
+    "constraints": []
+  },
+  {
+    "key": "settings.update_unit_months",
+    "role": "option",
+    "meaning": "Months",
+    "constraints": []
+  },
+  {
+    "key": "update.settings",
+    "role": "label",
+    "meaning": "Automatic update settings",
+    "constraints": []
+  },
+  {
+    "key": "update.check",
+    "role": "action",
+    "meaning": "Check for updates",
+    "constraints": []
+  },
+  {
+    "key": "update.checking_label",
+    "role": "status",
+    "meaning": "Checking...",
+    "constraints": []
+  },
+  {
+    "key": "update.now",
+    "role": "action",
+    "meaning": "Update now",
+    "constraints": []
+  },
+  {
+    "key": "update.now_hint",
+    "role": "hint",
+    "meaning": "Update now (requires confirmation)",
+    "constraints": []
+  },
+  {
+    "key": "update.confirm_message",
+    "role": "confirmation",
+    "meaning": "Click Update now again to install the update and restart the router.",
+    "constraints": []
+  },
+  {
+    "key": "update.router_os",
+    "role": "status",
+    "meaning": "Router OS: v{version}",
+    "constraints": []
+  },
+  {
+    "key": "update.router_os_transition",
+    "role": "status",
+    "meaning": "Router OS: v{current} → v{target}",
+    "constraints": []
+  },
+  {
+    "key": "update.up_to_date",
+    "role": "status",
+    "meaning": "Up to date",
+    "constraints": []
+  },
+  {
+    "key": "update.up_to_date_message",
+    "role": "message",
+    "meaning": "Router OS is up to date.",
+    "constraints": []
+  },
+  {
+    "key": "update.checking",
+    "role": "status",
+    "meaning": "Checking for updates…",
+    "constraints": []
+  },
+  {
+    "key": "update.update_available",
+    "role": "status",
+    "meaning": "Update available",
+    "constraints": []
+  },
+  {
+    "key": "update.package_updates",
+    "role": "status",
+    "meaning": "{count} package updates available",
+    "constraints": []
+  },
+  {
+    "key": "update.auto_update_at",
+    "role": "message",
+    "meaning": "Will update automatically on {time}",
+    "constraints": []
+  },
+  {
+    "key": "update.next_auto_check",
+    "role": "message",
+    "meaning": "Next automatic check: {time}",
+    "constraints": []
+  },
+  {
+    "key": "update.auto_updates_off",
+    "role": "status",
+    "meaning": "Automatic updates off",
+    "constraints": []
+  },
+  {
+    "key": "update.updating",
+    "role": "status",
+    "meaning": "Updating router OS…",
+    "constraints": []
+  },
+  {
+    "key": "update.update_failed",
+    "role": "message",
+    "meaning": "Update failed",
+    "constraints": []
+  },
+  {
+    "key": "update.server_busy",
+    "role": "message",
+    "meaning": "Update server is busy",
+    "constraints": []
+  },
+  {
+    "key": "update.update_timeout",
+    "role": "message",
+    "meaning": "Update timed out",
+    "constraints": []
+  },
+  {
+    "key": "update.check_failed",
+    "role": "message",
+    "meaning": "Could not check for updates",
+    "constraints": []
+  },
+  {
+    "key": "update.retrying_at",
+    "role": "message",
+    "meaning": "Retrying at {time}",
+    "constraints": []
+  },
+  {
+    "key": "update.update_started",
+    "role": "message",
+    "meaning": "Update started. The router will restart when it is ready.",
+    "constraints": []
+  },
+  {
+    "key": "update.check_failed_message",
+    "role": "message",
+    "meaning": "Could not check for updates. Try again later.",
+    "constraints": []
+  },
+  {
+    "key": "update.update_failed_message",
+    "role": "message",
+    "meaning": "Could not update router OS. Try again later.",
+    "constraints": []
+  },
+  {
+    "key": "update.server_busy_message",
+    "role": "message",
+    "meaning": "Update server is busy. Try again later.",
+    "constraints": []
+  },
+  {
+    "key": "update.update_timeout_message",
+    "role": "message",
+    "meaning": "The update timed out. Try again later.",
+    "constraints": []
+  }
+]

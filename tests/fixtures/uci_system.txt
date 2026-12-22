@@ -1,0 +1,11 @@
+system.cfg01e48a=system
+system.cfg01e48a.hostname='OpenWrt'
+system.cfg01e48a.timezone='GMT0'
+system.cfg01e48a.zonename='UTC'
+system.cfg01e48a.ttylogin='0'
+system.cfg01e48a.log_size='128'
+system.cfg01e48a.urandom_seed='0'
+system.ntp=timeserver
+system.ntp.enabled='1'
+system.ntp.enable_server='0'
+system.ntp.server='0.openwrt.pool.ntp.org' '1.openwrt.pool.ntp.org' '2.openwrt.pool.ntp.org' '3.openwrt.pool.ntp.org'

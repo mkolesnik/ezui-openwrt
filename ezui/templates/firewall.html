@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% import "_icons.html" as i %}
+
+{% macro policy_label(value) -%}
+{% set labels = {"ACCEPT": t('common.allow'), "REJECT": t('common.block'), "DROP": t('policy.ignore')} %}
+{{ labels.get(value, value) }}
+{%- endmacro %}
+
+{% macro policy_options(selected, choices=["ACCEPT", "REJECT", "DROP"]) -%}
+{% for policy in choices %}
+<option value="{{ policy }}" {% if selected == policy %}selected{% endif %}>{{ policy_label(policy) }}</option>
+{% endfor %}
+{%- endmacro %}
+
+{% macro port_help() -%}
+<b>{{ t('common.port') }}</b> {{ t('firewall.port_help_1') }}<br>{{ t('firewall.port_help_2') }}
+{%- endmacro %}
+
+{% macro port_input(attrs="") -%}
+<input data-port placeholder="445, 139, 8000-8010" inputmode="decimal" spellcheck="false" {{ attrs|safe }}>
+{%- endmacro %}
+
+{% macro preset_option(id, label_key, port, proto) -%}
+<option value="{{ id }}" data-name="{{ t(label_key) }}" data-port="{{ port }}" data-proto="{{ proto }}">{{ t(label_key) }}</option>
+{%- endmacro %}
+
+{% block body %}
+<script type="application/json" id="firewall-pinned">{{ fw.pinned_zones | tojson }}</script>
+<h1 class="page-title">{{ t('nav.firewall') }}</h1>
+{% if error %}<span hidden data-toast-on-load="{{ tm(error) }}"></span>{% endif %}
+{% for card in fw.cards %}
+<form class="card" id="{{ card.zone.name }}" method="post" action="/firewall/zones/{{ card.zone.name }}" data-wait-save="{{ t('firewall.saving_settings') }}">
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    <h2>{{ card.title }}</h2>
+    <div class="card-tools">
+      <label class="mode adv-check"><input type="checkbox" data-mode><span class="mode-label"><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
+      <button type="button" class="quiet with-ico" data-go="/network#{{ card.zone.name }}" aria-label="{{ t('network.network') }}">{{ i.network() }}<span class="btn-label">{{ t('network.network') }}</span></button>
+      {{ m.edit_tools('net') }}
+    </div>
+  </div>
+  {% if card.wan %}<p class="hint">{{ t('firewall.wan_intro_1') }}<br>{{ t('firewall.wan_intro_2') }}<br>{{ t('firewall.wan_intro_3') }}</p>{% endif %}
+  <fieldset class="net-fields">
+    {% if not card.wan %}
+    <div class="hidden" data-k="advanced">
+    <label><span class="with-help"><span class="lab">{{ t('firewall.input_label') }}</span>{{ m.help_note(card.zone.name ~ '-in', t('common.what_this_means')) }}</span>
+      <select name="input">
+        {{ policy_options(card.zone.input) }}
+      </select>
+      <b class="readout">{{ policy_label(card.zone.input) }}</b>
+    </label>
+    <p class="hint hidden" id="{{ card.zone.name }}-in">{{ t('firewall.input_help_lan') }}<br>{{ t('firewall.input_help_lan_2') }}<br>{% if card.zone.name == 'lan' %}{{ t('firewall.input_help_leave_allow') }}{% else %}{{ t('firewall.input_help_leave_block') }}{% endif %}</p>
+    <label><span class="with-help"><span class="lab">{{ t('firewall.output_label') }}</span>{{ m.help_note(card.zone.name ~ '-out', t('common.what_this_means')) }}</span>
+      <select name="output">
+        {{ policy_options(card.zone.output) }}
+      </select>
+      <b class="readout">{{ policy_label(card.zone.output) }}</b>
+    </label>
+    <p class="hint hidden" id="{{ card.zone.name }}-out">{{ t('firewall.output_help') }}<br>{{ t('firewall.input_help_leave_allow') }}</p>
+    {% if card.zone.name != 'tailscale' %}
+    <div class="toggle">
+      <div class="toggle-head">
+        <label class="mode"><span class="switch"><input type="checkbox" name="masq" value="1" {% if card.zone.masq == '1' %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('firewall.masq_label') }}</span></label>
+        {{ m.help_note(card.zone.name ~ '-nat', t('firewall.masq_help_title')) }}
+      </div>
+      <p class="hint hidden" id="{{ card.zone.name }}-nat">{{ t('firewall.masq_help_local') }}<br>{{ t('firewall.masq_help_local_2') }}<br>{{ t('firewall.masq_help_off_safe') }}</p>
+    </div>
+    {% endif %}
+    </div>
+    <input type="hidden" name="reach_set" value="1">
+    <div class="reach">
+    <h2><span class="note-line">{{ t('firewall.reach_heading') }} {{ m.help_note(card.zone.name ~ '-reach', t('firewall.reach_help_title')) }}</span></h2>
+    <p class="hint hidden" id="{{ card.zone.name }}-reach">{{ t('firewall.reach_help_1') }}<br>{{ t('firewall.reach_help_2') }}</p>
+    {% for other in card.others %}
+    <label class="mode"><span class="switch"><input type="checkbox" name="reach" value="{{ other.name }}" {% if other.on %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ other.label }}</span></label>
+    {% else %}
+    <span class="hint">{{ t('firewall.no_other_networks') }}</span>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="hidden" data-k="advanced">
+    <label><span class="with-help"><span class="lab">{{ t('firewall.input_label') }}</span>{{ m.help_note(card.zone.name ~ '-in', t('common.what_this_means')) }}</span>
+      <select name="input">
+        {{ policy_options(card.zone.input, ["REJECT", "DROP"]) }}
+      </select>
+      <b class="readout">{{ policy_label(card.zone.input) }}</b>
+    </label>
+    <p class="hint hidden" id="{{ card.zone.name }}-in">{{ t('firewall.input_wan_help') }}<br>{{ t('firewall.input_wan_help_2') }}</p>
+    <label><span class="with-help"><span class="lab">{{ t('firewall.output_wan_label') }}</span>{{ m.help_note(card.zone.name ~ '-out', t('common.what_this_means')) }}</span>
+      <select name="output">
+        {{ policy_options(card.zone.output) }}
+      </select>
+      <b class="readout">{{ policy_label(card.zone.output) }}</b>
+    </label>
+    <p class="hint hidden" id="{{ card.zone.name }}-out">{{ t('firewall.output_wan_help') }}<br>{{ t('firewall.output_wan_help_2') }}<br>{{ t('firewall.input_help_leave_allow') }}</p>
+    <div class="toggle">
+      <div class="toggle-head">
+        <label class="mode"><span class="switch"><input type="checkbox" name="masq" value="1" {% if card.zone.masq == '1' %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('firewall.masq_wan_label') }}</span></label>
+        {{ m.help_note(card.zone.name ~ '-nat', t('firewall.masq_help_title')) }}
+      </div>
+      <p class="hint hidden" id="{{ card.zone.name }}-nat">{{ t('firewall.masq_help_share') }}<br>{{ t('firewall.masq_help_break') }}<br>{{ t('firewall.masq_help_on_safe') }}</p>
+    </div>
+    </div>
+    {% endif %}
+  <h2 class="split-head"><span class="note-line">{{ t('firewall.rules_heading') }} {{ m.help_note(card.zone.name ~ '-rules', t('firewall.rules_help_title')) }}</span></h2>
+  {% if card.wan %}
+  <p class="hint hidden" id="{{ card.zone.name }}-rules">{{ t('firewall.rules_wan_help_1') }}<br>{{ t('firewall.rules_wan_help_2')|safe }}<br>{{ t('firewall.rules_wan_help_3')|safe }}<br>{{ t('firewall.rules_wan_help_4')|safe }}<br>{{ port_help() }}</p>
+  {% else %}
+  <p class="hint hidden" id="{{ card.zone.name }}-rules">{{ t('firewall.rules_net_help_1') }}<br>{{ t('firewall.rules_net_help_2')|safe }}<br>{{ t('firewall.rules_net_help_3')|safe }}<br>{{ port_help() }}</p>
+  {% endif %}
+  <table class="fixed" data-add data-rules="net" data-empty="{{ t('firewall.empty_rules') }}" {% if card.wan %}data-optional="1,2"{% else %}data-port-col="1" data-optional="1,2,3"{% endif %}>
+    <tr><th>{{ t('common.name') }}</th>{% if not card.wan %}<th>{{ t('common.from') }}</th>{% endif %}<th>{{ t('common.to') }}</th><th>{{ t('common.port') }}</th><th>{{ t('common.action') }}</th><th></th></tr>
+    {% for rule in card.rules %}
+    <tr data-set data-section="{{ rule.section }}"
+        data-rule-name="{{ rule.name or rule.section }}"
+        data-src-ip="{{ rule.src_ip or '' }}"
+        data-dest-ip="{{ rule.dest_ip or '' }}"
+        data-rule-dest="{{ rule.dest or '' }}"
+        data-dest-port="{{ rule.dest_port or '' }}"
+        data-target="{{ rule.target }}">
+      <td data-h="{{ t('common.name') }}">{{ rule.name or rule.section }}</td>
+      {% if not card.wan %}<td data-h="{{ t('common.from') }}">{% if rule.src_ip %}{{ rule.src_ip }}{% else %}{{ t('common.any_device') }}{% endif %}</td>{% endif %}
+      <td data-h="{{ t('common.to') }}">{% if rule.dest_ip %}{{ rule.dest_ip }}{% elif rule.dest == '*' %}{{ t('common.any_device') }}{% else %}{{ t('common.this_router') }}{% endif %}</td>
+      <td data-h="{{ t('common.port') }}">{{ rule.dest_port or '' }}</td>
+      <td data-h="{{ t('common.action') }}">{{ policy_label(rule.target) }}</td>
+      <td class="act">
+        <button type="button" class="icon" data-row-edit aria-label="{{ t('common.edit') }}">{{ i.edit() }}</button>
+        <button type="button" class="icon icon-trash" data-row-del aria-label="{{ t('common.delete') }}">{{ i.trash() }}</button>
+      </td>
+    </tr>
+    {% endfor %}
+    <tr data-draft>
+      <td><input data-f="name" placeholder="{{ t('common.name_placeholder') }}" autocapitalize="off" spellcheck="false"></td>
+      {% if card.wan %}
+      <td><select data-ip data-all="1"></select></td>
+      <td>{{ port_input() }}</td>
+      {% else %}
+      <td><select data-ip data-net="{{ card.zone.name }}"></select></td>
+      <td><select data-ip data-role="to" data-net="{{ card.zone.name }}"></select></td>
+      <td>{{ port_input() }}</td>
+      {% endif %}
+      <td><select data-f="target">{{ policy_options("REJECT") }}</select></td>
+      <td><button type="button" class="icon icon-ok" data-rule-submit aria-label="{{ t('common.add') }}">{{ i.save() }}</button></td>
+    </tr>
+  </table>
+  {% if card.wan %}
+  <h2 class="split-head"><span class="note-line">{{ t('firewall.port_forwarding') }} {{ m.help_note('ports-note', t('firewall.port_forward_help_title')) }}</span></h2>
+  <p class="hint hidden" id="ports-note">{{ t('firewall.port_forward_help_1') }}<br>{{ t('firewall.port_forward_help_2')|safe }}<br>{{ t('firewall.port_forward_help_3')|safe }}<br>{{ t('firewall.port_forward_help_4')|safe }}<br>{{ port_help() }}<br>{{ t('firewall.port_forward_help_5')|safe }}</p>
+  <table class="fixed" id="ports" data-add data-empty="{{ t('firewall.empty_forwards') }}">
+    <tr><th>{{ t('common.name') }}</th><th>{{ t('common.device') }}</th><th>{{ t('common.router_port') }}</th><th>{{ t('common.device_port') }}</th><th>{{ t('common.protocol') }}</th><th></th></tr>
+    {% for row in fw.redirects %}
+    <tr data-set data-section="{{ row.section }}" data-device="{{ row.dest_ip or '' }}"
+        data-dest-ip="{{ row.dest_ip or '' }}"
+        data-dest="{{ row.dest or '' }}"
+        data-src-dport="{{ row.src_dport or '' }}"
+        data-dest-port="{{ row.dest_port or '' }}"
+        data-name="{{ row.name or '' }}"
+        data-proto="{{ row.proto or '' }}">
+      <td data-h="{{ t('common.name') }}">{{ row.name or "" }}</td>
+      <td data-h="{{ t('common.device') }}">{{ row.dest_ip or "" }}</td>
+      <td data-h="{{ t('common.router_port') }}">{{ row.src_dport or '' }}</td>
+      <td data-h="{{ t('common.device_port') }}">{{ row.dest_port or '' }}</td>
+      <td data-h="{{ t('common.protocol') }}"><span class="proto"><label class="mode"><span class="switch"><input type="checkbox" data-tcp {% if "tcp" in (row.proto or "").split() %}checked{% endif %}><i></i></span><span class="toggle-label">TCP</span></label><label class="mode"><span class="switch"><input type="checkbox" data-udp {% if "udp" in (row.proto or "").split() %}checked{% endif %}><i></i></span><span class="toggle-label">UDP</span></label></span></td>
+      <td class="act">
+        <button type="button" class="icon" data-row-edit aria-label="{{ t('common.edit') }}">{{ i.edit() }}</button>
+        <button type="button" class="icon icon-trash" data-row-del aria-label="{{ t('common.delete') }}">{{ i.trash() }}</button>
+      </td>
+    </tr>
+    {% endfor %}
+    <tr data-more>
+      <td>
+        <select data-redir-preset aria-label="{{ t('firewall.preset_label') }}">
+          <option value="">{{ t('firewall.preset_placeholder') }}</option>
+          {{ preset_option('emby', 'firewall.preset_emby', 8096, 'tcp') }}
+          {{ preset_option('factorio', 'firewall.preset_factorio', 34197, 'udp') }}
+          {{ preset_option('home_assistant', 'firewall.preset_home_assistant', 8123, 'tcp') }}
+          {{ preset_option('immich', 'firewall.preset_immich', 2283, 'tcp') }}
+          {{ preset_option('jellyfin', 'firewall.preset_jellyfin', 8096, 'tcp') }}
+          {{ preset_option('minecraft', 'firewall.preset_minecraft', 25565, 'tcp') }}
+          {{ preset_option('minecraft_bedrock', 'firewall.preset_minecraft_bedrock', 19132, 'udp') }}
+          {{ preset_option('navidrome', 'firewall.preset_navidrome', 4533, 'tcp') }}
+          {{ preset_option('node_red', 'firewall.preset_node_red', 1880, 'tcp') }}
+          {{ preset_option('octoprint', 'firewall.preset_octoprint', 5000, 'tcp') }}
+          {{ preset_option('openvpn', 'firewall.preset_openvpn', 1194, 'udp') }}
+          {{ preset_option('palworld', 'firewall.preset_palworld', 8211, 'udp') }}
+          {{ preset_option('plex', 'firewall.preset_plex', 32400, 'tcp') }}
+          {{ preset_option('qbittorrent', 'firewall.preset_qbittorrent', 6881, 'tcp udp') }}
+          {{ preset_option('secure_web', 'firewall.preset_secure_web', 443, 'tcp') }}
+          {{ preset_option('storj', 'firewall.preset_storj', 28967, 'tcp udp') }}
+          {{ preset_option('terraria', 'firewall.preset_terraria', 7777, 'tcp') }}
+          {{ preset_option('transmission', 'firewall.preset_transmission', 51413, 'tcp udp') }}
+          {{ preset_option('valheim', 'firewall.preset_valheim', '2456-2458', 'udp') }}
+          {{ preset_option('web_server', 'firewall.preset_web_server', 80, 'tcp') }}
+          {{ preset_option('wireguard', 'firewall.preset_wireguard', 51820, 'udp') }}
+          <option value="custom">{{ t('firewall.preset_custom') }}</option>
+        </select>
+        <input class="hidden" data-redir-name placeholder="{{ t('common.name_placeholder') }}" autocapitalize="off" spellcheck="false">
+      </td>
+      <td>
+        <select data-f="device">
+          <option value="">{{ t('common.select_device') }}</option>
+          {% for host in fw.pinned %}<option value="{{ host.ip }}" data-zone="{{ host.zone }}">{{ host.label }}</option>{% endfor %}
+        </select>
+      </td>
+      <td>{{ port_input('data-out') }}</td>
+      <td>{{ port_input('data-in') }}</td>
+      <td><span class="proto"><label class="mode"><span class="switch"><input type="checkbox" data-tcp checked><i></i></span><span class="toggle-label">TCP</span></label><label class="mode"><span class="switch"><input type="checkbox" data-udp><i></i></span><span class="toggle-label">UDP</span></label></span></td>
+      <td><button type="button" class="icon icon-ok" data-redirect-submit aria-label="{{ t('common.add') }}">{{ i.save() }}</button></td>
+    </tr>
+  </table>
+  <input type="hidden" name="redir_src_zone" value="{{ fw.wan_zone }}">
+  {% endif %}
+  </fieldset>
+</form>
+{% endfor %}
+<form class="card plain set" method="post" action="/firewall/rules" id="global-rules" data-wait-save="{{ t('firewall.saving_rules') }}">
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    <h2><span class="note-line">{{ t('firewall.global_rules') }} {{ m.help_note('rules-note', t('firewall.global_rules_help_title')) }}</span></h2>
+    <div class="card-tools">
+      {{ m.edit_tools('net') }}
+    </div>
+  </div>
+  <fieldset class="net-fields">
+  <p class="hint hidden" id="rules-note">{{ t('firewall.global_rules_help_1') }}<br>{{ t('firewall.global_rules_help_2')|safe }}<br>{{ port_help() }}<br>{{ t('firewall.global_rules_help_3')|safe }}</p>
+  <table class="fixed" data-add data-optional="1,2,3" data-empty="{{ t('firewall.empty_global') }}">
+    <tr><th>{{ t('common.name') }}</th><th>{{ t('common.from') }}</th><th>{{ t('common.to') }}</th><th>{{ t('common.port') }}</th><th>{{ t('common.action') }}</th><th></th></tr>
+    {% for rule in fw.global %}
+    <tr data-set data-section="{{ rule.section }}"
+        data-rule-name="{{ rule.name or rule.section }}"
+        data-rule-src="{{ rule.src or '*' }}"
+        data-rule-dest="{{ rule.dest or '*' }}"
+        data-dest-port="{{ rule.dest_port or '' }}"
+        data-target="{{ rule.target }}">
+      <td data-h="{{ t('common.name') }}">{{ rule.name or rule.section }}</td>
+      <td data-h="{{ t('common.from') }}">{% if rule.src and rule.src != '*' %}{{ zone_display_name(rule.src) }}{% else %}{{ t('common.any_network') }}{% endif %}</td>
+      <td data-h="{{ t('common.to') }}">{% if rule.dest and rule.dest != '*' %}{{ zone_display_name(rule.dest) }}{% else %}{{ t('common.any_network') }}{% endif %}</td>
+      <td data-h="{{ t('common.port') }}">{{ rule.dest_port or '' }}</td>
+      <td data-h="{{ t('common.action') }}">{{ policy_label(rule.target) }}</td>
+      <td class="act">
+        <button type="button" class="icon" data-row-edit aria-label="{{ t('common.edit') }}">{{ i.edit() }}</button>
+        <button type="button" class="icon icon-trash" data-row-del aria-label="{{ t('common.delete') }}">{{ i.trash() }}</button>
+      </td>
+    </tr>
+    {% endfor %}
+    <tr data-draft>
+      <td><input data-f="name" placeholder="{{ t('common.name_placeholder') }}" autocapitalize="off" spellcheck="false"></td>
+      <td><select data-f="src"><option value="*">{{ t('common.any_network') }}</option>{% for card in fw.cards %}<option value="{{ card.zone.name }}">{{ card.title }}</option>{% endfor %}</select></td>
+      <td><select data-f="dest"><option value="*">{{ t('common.any_network') }}</option>{% for card in fw.cards %}<option value="{{ card.zone.name }}">{{ card.title }}</option>{% endfor %}</select></td>
+      <td>{{ port_input() }}</td>
+      <td><select data-f="target">{{ policy_options("REJECT") }}</select></td>
+      <td><button type="button" class="icon icon-ok" data-form-submit aria-label="{{ t('common.add') }}">{{ i.save() }}</button></td>
+    </tr>
+  </table>
+  </fieldset>
+</form>
+<form class="card plain set" method="post" action="/firewall/rules" id="device-rules" data-wait-save="{{ t('firewall.saving_rules') }}">
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    <h2><span class="note-line">{{ t('firewall.device_rules') }} {{ m.help_note('device-rules-note', t('firewall.device_rules_help_title')) }}</span></h2>
+    <div class="card-tools">
+      {{ m.edit_tools('set') }}
+    </div>
+  </div>
+  <fieldset class="net-fields">
+  <p class="hint hidden" id="device-rules-note">{{ t('firewall.device_rules_help_1') }}<br>{{ t('firewall.device_rules_help_2') }}<br>{{ t('firewall.device_rules_help_3') }}<br>{{ port_help() }}<br>{{ t('firewall.global_rules_help_3')|safe }}</p>
+  <table class="fixed" data-add data-optional="1,2,3" data-empty="{{ t('firewall.empty_device') }}">
+    <tr><th>{{ t('common.name') }}</th><th>{{ t('common.from') }}</th><th>{{ t('common.to') }}</th><th>{{ t('common.port') }}</th><th>{{ t('common.action') }}</th><th></th></tr>
+    {% for rule in fw.device %}
+    <tr data-set data-section="{{ rule.section }}"
+        data-rule-name="{{ rule.name or rule.section }}"
+        data-src-ip="{{ rule.src_ip or '' }}"
+        data-src-mac="{{ rule.src_mac or '' }}"
+        data-rule-src="{{ rule.src or '' }}"
+        data-dest-ip="{{ rule.dest_ip or '' }}"
+        data-rule-dest="{{ rule.dest or '' }}"
+        data-dest-port="{{ rule.dest_port or '' }}"
+        data-target="{{ rule.target }}">
+      <td data-h="{{ t('common.name') }}">{{ rule.name or rule.section }}</td>
+      <td data-h="{{ t('common.from') }}">{% if rule.src_ip %}{{ rule.src_ip }}{% elif rule.src_mac %}{{ rule.src_mac }}{% else %}{{ t('common.any_device') }}{% endif %}</td>
+      <td data-h="{{ t('common.to') }}">{% if rule.dest_ip %}{{ rule.dest_ip }}{% else %}{{ t('common.any_device') }}{% endif %}</td>
+      <td data-h="{{ t('common.port') }}">{{ rule.dest_port or '' }}</td>
+      <td data-h="{{ t('common.action') }}">{{ policy_label(rule.target) }}</td>
+      <td class="act">
+        <button type="button" class="icon" data-row-edit aria-label="{{ t('common.edit') }}">{{ i.edit() }}</button>
+        <button type="button" class="icon icon-trash" data-row-del aria-label="{{ t('common.delete') }}">{{ i.trash() }}</button>
+      </td>
+    </tr>
+    {% endfor %}
+    <tr data-draft>
+      <td><input data-f="name" placeholder="{{ t('common.name_placeholder') }}" autocapitalize="off" spellcheck="false"></td>
+      <td><select data-ip data-side="from"></select></td>
+      <td><select data-ip data-side="to"></select></td>
+      <td>{{ port_input() }}</td>
+      <td><select data-f="target">{{ policy_options("REJECT") }}</select></td>
+      <td><button type="button" class="icon icon-ok" data-form-submit aria-label="{{ t('common.add') }}">{{ i.save() }}</button></td>
+    </tr>
+  </table>
+  </fieldset>
+</form>
+{% endblock %}
+{% block extra_scripts %}<script src="/static/firewall-pack.js?v={{ asset_v() }}"></script><script src="/static/firewall-ui.js?v={{ asset_v() }}"></script>{% endblock %}

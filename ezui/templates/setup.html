@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="{{ current_lang(request) }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t('auth.setup_title') }} - EZUI</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v() }}">
+</head>
+<body class="narrow setup">
+  <main>
+    <h1>{{ t('auth.setup_title') }}</h1>
+    <p class="hint">{{ t('auth.setup_hint') }}<br>{{ t('auth.setup_hint_2') }}</p>
+    {% if errors.get("form") or errors.get("confirm") or errors.get("password") %}
+      <p class="err">{{ tm(errors.get("form") or errors.get("confirm") or errors.get("password")) }}</p>
+    {% endif %}
+    <form method="post" action="/setup" class="card" id="setup-password">
+      {% import "_macros.html" as m %}
+      {% import "_icons.html" as i %}
+      {{ m.csrf(csrf) }}
+      <label>
+        <span>{{ t('auth.password') }}</span>
+        <span class="pw-field">
+          <input type="password" id="setup-pass" name="password" autocomplete="new-password" minlength="8" maxlength="128">
+          <button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button>
+        </span>
+      </label>
+      <ul class="pw-rules" data-pw-rules="setup-pass">
+        <li data-need="len">{{ t('settings.pw_len') }}</li>
+        <li data-need="num">{{ t('settings.pw_num') }}</li>
+        <li data-need="spec">{{ t('settings.pw_spec') }}</li>
+      </ul>
+      <label>
+        <span>{{ t('settings.repeat_password') }}</span>
+        <span class="pw-field">
+          <input type="password" id="setup-pass-2" name="confirm" autocomplete="new-password" maxlength="128">
+          <button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button>
+        </span>
+      </label>
+      <ul class="pw-rules" data-pw-rules="setup-pass-2" data-pw-match="setup-pass">
+        <li data-need="match">{{ t('settings.pw_match') }}</li>
+      </ul>
+      <button type="submit">{{ t('auth.save_password') }}</button>
+    </form>
+    <p><a href="{{ luci_url(request) }}">{{ t('auth.open_luci') }}</a></p>
+  </main>
+  <script src="/static/i18n.js?v={{ asset_v() }}"></script>
+  <script src="/static/row-icons.js?v={{ asset_v() }}"></script>
+  <script src="/static/ui.js?v={{ asset_v() }}"></script>
+</body>
+</html>

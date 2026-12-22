@@ -1,0 +1,67 @@
+{% import "_icons.html" as i %}
+{%- set lang = current_lang(request) -%}
+{%- set path = request.url.path -%}
+{%- set pages = [("/", t("nav.dashboard")), ("/network", t("nav.networks")), ("/firewall", t("nav.firewall")), ("/adblock", t("nav.adblock")), ("/parental", t("nav.parental")), ("/settings", t("nav.settings"))] -%}
+{%- set nav = namespace(brand=t("nav.dashboard")) -%}
+{%- for href, label in pages -%}
+  {%- if path == href or (href != "/" and path.startswith(href)) -%}{% set nav.brand = label %}{%- endif -%}
+{%- endfor -%}
+<!DOCTYPE html>
+<html lang="{{ lang }}" data-server-now="{{ server_now() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="ezui-asset" content="{{ asset_v() }}">
+  <meta name="ezui-csrf" content="{{ page_csrf(request) }}">
+  <title>{{ nav.brand }} - EZUI</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v() }}">
+</head>
+<body{% block body_attrs %}{% endblock %}>
+  <header class="top">
+    <button type="button" class="hamburger" aria-label="{{ t('nav.menu') }}">{{ i.menu() }}</button>
+    <strong>EZUI</strong><span class="brand-page">{{ nav.brand }}</span>
+    <nav class="nav-desktop">
+      {% for href, label in pages %}
+        <a class="{% if nav.brand == label %}here{% endif %}" href="{{ href }}">{{ label }}</a>
+      {% endfor %}
+      <div class="lang-picker" data-lang-picker>
+        <button type="button" class="lang-toggle" data-lang-toggle aria-haspopup="listbox" aria-expanded="false" aria-controls="lang-panel" aria-label="{{ t('language.label') }}" title="{{ t('language.label') }}">
+          <img class="lang-flag" src="/static/flags/{{ lang }}.svg" alt="" width="20" height="20">
+          <span class="lang-name">{{ t('language.' ~ lang) }}</span>
+        </button>
+        <div class="lang-panel" id="lang-panel" data-lang-panel hidden role="listbox" aria-label="{{ t('language.label') }}">
+          {% for code in ('en', 'ru') %}
+          <button type="button" class="lang-option{% if code == lang %} active{% endif %}" role="option" aria-selected="{{ 'true' if code == lang else 'false' }}" data-lang-option="{{ code }}">
+            <img class="lang-flag" src="/static/flags/{{ code }}.svg" alt="" width="20" height="20">
+            <span class="lang-name">{{ t('language.' ~ code) }}</span>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+      <a href="{{ luci_url(request) }}" target="_blank" rel="noopener">{{ t('nav.expert') }}</a>
+      <button type="button" class="nav-logout" data-nav-logout>{{ t('nav.logout') }}</button>
+    </nav>
+    <nav class="nav-overlay" hidden>
+      {% for href, label in pages %}
+        <a class="{% if nav.brand == label %}here{% endif %}" href="{{ href }}">{{ label }}</a>
+      {% endfor %}
+      <a href="{{ luci_url(request) }}" target="_blank" rel="noopener">{{ t('nav.expert') }}</a>
+      <button type="button" class="nav-logout" data-nav-logout>{{ t('nav.logout') }}</button>
+    </nav>
+  </header>
+  {% set note = page_flash(request) %}
+  {% if note %}<span hidden data-toast-on-load="{{ tm(note) }}"></span>{% endif %}
+  <main>
+    {% block body %}{% endblock %}
+  </main>
+  <script src="/static/i18n.js?v={{ asset_v() }}"></script>
+  <script src="/static/row-icons.js?v={{ asset_v() }}"></script>
+  <script src="/static/ui.js?v={{ asset_v() }}"></script>
+  <script src="/static/recovery.js?v={{ asset_v() }}"></script>
+  <script src="/static/devices-ui.js?v={{ asset_v() }}"></script>
+  <script src="/static/table-add.js?v={{ asset_v() }}"></script>
+  <script src="/static/card-submit.js?v={{ asset_v() }}"></script>
+  <script src="/static/card-state.js?v={{ asset_v() }}"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

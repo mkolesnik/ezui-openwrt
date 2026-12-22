@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% import "_icons.html" as i %}
+{% block body %}
+<script type="application/json" id="dashboard-observation">{{ initial_json | safe }}</script>
+<h1 class="page-title">{{ t('dashboard.title') }}</h1>
+<section class="panel box" data-box="overview">
+  <header class="box-head">
+    <h2>{{ t('dashboard.overview') }}</h2>
+    {{ m.box_tools() }}
+  </header>
+  <div class="box-body" data-live data-dashboard-live>
+    <div data-overview></div>
+    <div class="row update-line" data-software-update data-current-version="{{ software_version }}">
+      <div class="grow"><span data-software-status>{{ t('update.router_os', version=software_version) }} · {{ t('update.checking') }}</span></div>
+      <span class="actions">
+        <button type="button" class="quiet gear with-ico" data-go="/settings#general-form" aria-label="{{ t('update.settings') }}">{{ i.gear() }}</button>
+        <button type="button" class="quiet with-ico" data-update-check aria-label="{{ t('update.check') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('update.check') }}</span></button>
+        <button type="button" class="quiet with-ico hidden" data-update-now aria-label="{{ t('update.now') }}" title="{{ t('update.now_hint') }}">{{ i.backup_down() }}<span class="btn-label">{{ t('update.now') }}</span></button>
+      </span>
+    </div>
+  </div>
+</section>
+<section class="panel box" data-box="networks">
+  <header class="box-head">
+    <h2>{{ t('nav.networks') }}</h2>
+    {{ m.box_tools('/network') }}
+  </header>
+  <div class="box-body">
+    <div class="ifaces">
+      {% for card in cards %}
+      <article class="iface">
+        <header>
+          <h3>{{ zone_display_name(card.name) }}{% if card.vid %} <span class="badge">VLAN {{ card.vid }}</span>{% endif %}</h3>
+          <div class="iface-tools">
+            {% if card.kind == 'tailscale' %}<button type="button" class="quiet with-ico" data-tailscale-restart data-toast="{{ t('dashboard.restarting', name=zone_display_name(card.name)) }}" aria-label="{{ t('dashboard.restart') }}">{{ i.iface_restart() }}</button>{% else %}<button type="button" class="quiet with-ico" data-iface-bounce="{{ card.name }}" data-toast="{{ t('dashboard.restarting', name=zone_display_name(card.name)) }}" aria-label="{{ t('dashboard.restart') }}">{{ i.iface_restart() }}</button>{% endif %}
+            <button type="button" class="quiet gear with-ico" data-go="/network#{{ card.name }}" aria-label="{{ t('common.settings') }}">{{ i.gear() }}</button>
+            <button type="button" class="quiet with-ico" data-go="/firewall#{{ card.zone }}" aria-label="{{ t('nav.firewall') }}">{{ i.firewall() }}</button>
+          </div>
+        </header>
+        <div class="box-rule"></div>
+        <div class="iface-speed" data-iface="{{ card.device }}" data-speed-down="{{ card.down_bps }}" data-speed-up="{{ card.up_bps }}"></div>
+        <dl>
+          <dt>{{ t('dashboard.ports') }}</dt><dd>{% if card.kind == 'tailscale' %}{% set ts_connected = card.tailscale.state == 'connected' %}<span class="port-chips"><span class="port-chip">{{ card.device }}<span class="port-link {{ 'on' if ts_connected else 'off' }}" role="img" aria-label="{{ t('dashboard.connected') if ts_connected else t('tailscale.disconnected') }}" title="{{ t('dashboard.connected') if ts_connected else t('tailscale.disconnected') }}">{{ i.plug(ts_connected) }}</span></span></span>{% elif card.ports %}<span class="port-chips">{% for port, connected in card.ports.items() %}{{ m.port_chip(port, connected, card.zone or card.name) }}{% endfor %}</span>{% else %}{{ t('dashboard.no_ports') }}{% endif %}</dd>
+          <dt>{{ t('dashboard.up_for') }}</dt><dd data-iface-up="{{ card.name }}"></dd>
+          <dt>{{ t('dashboard.address') }}</dt><dd>{{ t('dashboard.automatic') if card.kind == 'tailscale' or card.proto == "dhcp" else t('dashboard.fixed') }}</dd>
+          <dt>{{ t('dashboard.ip') }}</dt><dd>{{ card.ipaddr or t('dashboard.none') }}</dd>
+          <dt>{{ t('dashboard.mac') }}</dt><dd>{{ card.mac }}</dd>
+          <dt>{{ t('dashboard.received') }}</dt><dd data-counter data-bytes="{{ card.rx_bytes if card.rx_bytes is not none else '' }}" data-packets="{{ card.rx_packets if card.rx_packets is not none else '' }}"></dd>
+          <dt>{{ t('dashboard.sent') }}</dt><dd data-counter data-bytes="{{ card.tx_bytes if card.tx_bytes is not none else '' }}" data-packets="{{ card.tx_packets if card.tx_packets is not none else '' }}"></dd>
+        </dl>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+<section class="panel box" data-box="status">
+  <header class="box-head">
+    <h2>{{ t('dashboard.system_status') }}</h2>
+    {{ m.box_tools() }}
+  </header>
+  <div class="box-body"><div class="gauges" data-gauges></div></div>
+</section>
+{% with enabled=adblock.enabled, runtime=adblock.runtime, domains=adblock.domains, paused=adblock.paused, restarting=adblock.restarting, card_tools=true %}
+{% include "adblock_card.html" %}
+{% endwith %}
+<section class="panel box" data-box="devices">
+  <header class="box-head">
+    <h2><span class="title-long">{{ t('dashboard.known_devices') }}</span><span class="title-short">{{ t('dashboard.devices') }}</span></h2>
+    {{ m.box_tools() }}
+  </header>
+  <div class="box-body seen-block" id="dash-devices">
+    {{ m.seen_filters() }}
+    <table class="fixed" id="clients" data-dash>
+      <tr><th aria-sort="none"><button type="button" class="sort-btn" data-sort="name">{{ t('dashboard.device') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th aria-sort="none"><button type="button" class="sort-btn" data-sort="ip">{{ t('dashboard.address') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th aria-sort="none"><button type="button" class="sort-btn" data-sort="down">{{ t('dashboard.down') }}<span class="sort-arrow" aria-hidden="true"></span></button> / <button type="button" class="sort-btn" data-sort="up">{{ t('dashboard.up') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th></th></tr>
+      {% for row in seen %}
+      <tr data-ago="{{ row.ago }}" data-last-seen="{{ row.last_seen }}" data-name="{{ row.hostname }}" data-mac="{{ row.mac }}" data-ip="{{ row.ip }}"{% if row.iot %} data-iot="1"{% endif %}{% if not row.in_range %} data-outside="1"{% endif %}>
+        <td class="who">{{ m.device_name(row) }}{{ m.kind_tag(row.category) }}{% if row.kid_id %}{{ m.kid_tag(row.kid, row.kid_id) }}{% endif %}</td>
+        <td>{{ row.ip }}</td>
+        <td data-device-speed data-down-bps="{{ row.down_bps }}" data-up-bps="{{ row.up_bps }}"></td>
+        <td class="act">{% if row.pinnable %}<span class="act-pin"><button type="button" class="quiet with-ico pin{% if row.pinned %} on{% endif %}" data-pin="{{ row.ip }}" data-pinned="{{ '1' if row.pinned else '0' }}" aria-label="{{ t('dashboard.unpin_ip') if row.pinned else t('dashboard.pin_ip') }}">{{ i.pin() }}<span class="btn-label">{{ t('dashboard.unpin_ip') if row.pinned else t('dashboard.pin_ip') }}</span></button></span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block extra_scripts %}
+<script src="/static/dashboard-boxes.js?v={{ asset_v() }}"></script>
+<script src="/static/dashboard-update.js?v={{ asset_v() }}"></script>
+{% endblock %}

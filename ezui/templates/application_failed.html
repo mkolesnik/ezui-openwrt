@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block body %}
+<h1 class="page-title">{{ t('error.application_failed') }}</h1>
+<p class="flash">{{ tm(error) }}</p>
+{% if saved and retry %}
+<form method="post" action="{{ retry }}">
+  {{ m.csrf(csrf) }}
+  <button type="submit">{{ t('common.retry_application') }}</button>
+</form>
+{% endif %}
+<p><a href="{{ inspect }}">{{ t('common.inspect_settings') }}</a></p>
+{% endblock %}

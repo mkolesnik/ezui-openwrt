@@ -1,0 +1,64 @@
+{
+  "product": {
+    "en": "EZUI",
+    "ru": "EZUI"
+  },
+  "terms": {
+    "dashboard": {
+      "en": "dashboard",
+      "ru": "обзор"
+    },
+    "network": {
+      "en": "network",
+      "ru": "сеть"
+    },
+    "firewall": {
+      "en": "firewall",
+      "ru": "межсетевой экран"
+    },
+    "adblock": {
+      "en": "ad blocking",
+      "ru": "блокировка рекламы"
+    },
+    "parental": {
+      "en": "parental controls",
+      "ru": "родительский контроль"
+    },
+    "settings": {
+      "en": "settings",
+      "ru": "настройки"
+    },
+    "expert": {
+      "en": "expert mode",
+      "ru": "режим эксперта"
+    },
+    "allow": {
+      "en": "allow",
+      "ru": "разрешить"
+    },
+    "block": {
+      "en": "block",
+      "ru": "блокировать"
+    },
+    "schedule": {
+      "en": "schedule",
+      "ru": "расписание"
+    }
+  },
+  "rules": {
+    "all": [
+      "No em-dashes (U+2014) or en-dashes (U+2013). Use commas, periods, colons, or hyphens.",
+      "Preserve placeholders exactly: {name} {value} {count} {err}.",
+      "Preserve intentional newlines and HTML structure.",
+      "Short, friendly UI voice for non-technical home users. Not documentation tone.",
+      "Do not mirror English word order or use calques."
+    ],
+    "ru": [
+      "Use neutral polite Russian. Buttons use imperative forms (Сохранить, Отмена, Удалить).",
+      "Use «сеть» for network, «устройство» for device, «ребёнок» for child, «порт» for port.",
+      "Use «блокировка рекламы» for ad blocking and «межсетевой экран» for firewall.",
+      "Keep EZUI, UCI, VLAN, DHCP, DNS, MAC, IP, WAN, LAN, SSH, nftables, and port numbers unchanged.",
+      "Prefer short everyday phrases over technical calques."
+    ]
+  }
+}

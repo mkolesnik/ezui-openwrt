@@ -1,0 +1,69 @@
+{% import "_macros.html" as m %}
+{% import "_icons.html" as i %}
+{% set entity_id = card.child.id if card is defined and card.child else "blank" %}
+<article class="card{% if blank %} editing{% endif %}"{% if blank %} data-kid-new{% elif not card.applied %} id="{{ card.child.id }}" data-policy-applied="0"{% else %} id="{{ card.child.id }}"{% endif %}>
+  <div class="card-head">
+    <h2 data-kid-name>{% if not blank %}{{ card.child.name }}{% endif %}</h2>
+    <input class="kid-name-input" data-kid-name-input value="{% if not blank %}{{ card.child.name }}{% endif %}"{% if blank %} placeholder="{{ t('parental.name') }}"{% endif %} aria-label="{{ t('parental.name') }}" spellcheck="false">
+    <div class="card-tools">
+      {{ m.tri_control('schedule' if blank else card.mode, None if blank else '/parental/mode') }}
+      {{ m.edit_tools('kid') }}
+      <button type="button" class="quiet with-ico trash-text" data-kid-delete{% if not blank %} data-kid-delete-action="/parental/{{ card.child.id }}/delete"{% endif %} aria-label="{{ t('common.delete') }}">{{ i.trash() }}<span class="btn-label">{{ t('common.delete') }}</span></button>
+    </div>
+  </div>
+  <p class="kid-now" data-kid-status{% if not blank %} data-status-reason="{{ card.reason }}" data-status-blocked="{{ '1' if card.blocked else '0' }}" data-status-until="{{ card.until or '' }}"{% endif %}></p>
+  <div class="week-bars" data-kid-bars></div>
+  <div class="kid-edit{% if not blank %} hidden{% endif %}">
+    <table class="fixed time-table">
+      <tr><th>{{ t('parental.days') }}</th><th>{{ t('parental.allowed') }}</th><th></th></tr>
+      {% if not blank %}
+      {% for row in card.time_rows %}
+      <tr data-set data-days="{{ row.days | join(' ') }}" data-start="{{ row.start }}" data-end="{{ row.end }}">
+        <td>{% for day in day_order if day in row.days %}{{ t('day.short.' ~ day) }}{% if not loop.last %} {% endif %}{% endfor %}</td>
+        <td>{{ row.start }} - {{ row.end }}</td>
+        <td><button type="button" class="icon icon-trash" data-row-del aria-label="{{ t('common.delete') }}">{{ i.trash() }}</button></td>
+      </tr>
+      {% endfor %}
+      {% endif %}
+      <tr data-draft>
+        <td class="days">
+          {% for day in day_order %}
+          <button type="button" data-day="{{ day }}">{{ t('day.short.' ~ day) }}</button>
+          {% endfor %}
+        </td>
+        <td><span class="when"><span class="clock"><select data-t="sh" aria-label="{{ t('parental.start_hour') }}"></select><span>:</span><select data-t="sm" aria-label="{{ t('parental.start_minute') }}"></select></span><span>-</span><span class="clock"><select data-t="eh" aria-label="{{ t('parental.end_hour') }}"></select><span>:</span><select data-t="em" aria-label="{{ t('parental.end_minute') }}"></select></span></span></td>
+        <td><button type="button" class="icon icon-ok" data-row-add aria-label="{{ t('common.add') }}">{{ i.save() }}</button></td>
+      </tr>
+    </table>
+  </div>
+  <div data-kid-gear>
+    <h2 class="kid-title">{{ t('parental.their_devices') }}</h2>
+    <table class="fixed" data-kid-devices data-empty="{{ t('parental.no_devices') }}">
+      <tr><th>{{ t('common.name') }}</th><th>{{ t('dashboard.mac') }}</th><th></th></tr>
+      {% if not blank %}
+      {% for device in card.child.devices %}
+      <tr data-set data-name="{{ device.label }}" data-mac="{{ device.mac or '' }}" data-hostname="{{ device.hostname or '' }}" data-match="{{ device.match }}" data-randomized="{{ '1' if device.match == 'hostname' else '0' }}">
+        <td class="who">{{ device.label }}</td>
+        <td>{{ device.mac or device.hostname }}{% if device.match == 'hostname' %} {{ m.warning_note('random-mac-' ~ entity_id ~ '-' ~ loop.index, t('parental.random_mac_about')) }}<p class="hint warning-text hidden" id="random-mac-{{ entity_id }}-{{ loop.index }}">{{ t('parental.random_mac_note') }}</p>{% endif %}</td>
+        <td class="act"><span class="act-v"><button type="button" class="icon icon-trash" data-device-del aria-label="{{ t('common.delete') }}">{{ i.trash() }}</button></span><span class="act-pin"></span></td>
+      </tr>
+      {% endfor %}
+      {% endif %}
+    </table>
+    <div class="kid-edit{% if not blank %} hidden{% endif %}">
+      <div class="kid-title-row">
+        <h2><span class="title-long">{{ t('parental.other_known_devices') }}</span><span class="title-short">{{ t('parental.other_devices') }}</span></h2>
+      </div>
+      <table class="fixed" data-pool="other" data-known>
+        <tr><th>{{ t('common.name') }}</th><th>{{ t('dashboard.mac') }}</th><th></th></tr>
+        {% for row in pool %}
+        <tr data-ago="{{ row.ago }}" data-last-seen="{{ row.last_seen | default(0) }}" data-name="{{ row.hostname }}" data-mac="{{ row.mac }}" data-ip="{{ row.ip }}"{% if row.iot %} data-iot="1"{% endif %}{% if row.randomized %} data-randomized="1"{% endif %}>
+          <td class="who">{{ m.device_name(row) }}{{ m.kind_tag(row.category) }}</td>
+          <td>{{ row.mac }}{% if row.randomized %} {{ m.warning_note('known-random-' ~ entity_id ~ '-' ~ loop.index, t('parental.random_mac_about')) }}<p class="hint warning-text hidden" id="known-random-{{ entity_id }}-{{ loop.index }}">{{ t('parental.random_mac_note') }}</p>{% endif %}</td>
+          <td class="act"><span class="act-v"><button type="button" class="icon icon-ok" data-device-add aria-label="{{ t('common.add') }}">{{ i.save() }}</button></span><span class="act-pin"></span></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</article>

@@ -1,0 +1,674 @@
+{
+  "scope": "Reviewed stock OpenWrt 25.12.5 lab sources; not arbitrary-code or general-router proof",
+  "files": {
+    "/etc/hotplug.d/iface/00-netstate": {
+      "sha256": "5bfefe4e0f70a0c57d715995c96c68505c41ea27dcf32f70b209b7fb548f67fb",
+      "mode": 420,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/etc/hotplug.d/iface/20-firewall": {
+      "sha256": "93a3841f0954f444fd7607ba487f83f1ee9d98d2736e42afad32187639982f02",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/etc/hotplug.d/leds/00-init": {
+      "sha256": "53fd3f6334288df2d97a69f517d55141bd2e52a6f535725a3c3307a4204d3a0d",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/hotplug.d/net/00-sysctl": {
+      "sha256": "d294992711d4fbb48d621b291ef440d50250de7d86969cb8d8f95cda52efaaab",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/hotplug.d/ntp/25-dnsmasqsec": {
+      "sha256": "ad2b44ee9161d2f2e16c0500cc66e5722d460be524f03c3454781532a779007b",
+      "mode": 420,
+      "package": "dnsmasq-2.93-r1"
+    },
+    "/etc/init.d/adblock": {
+      "sha256": "6f9a0757a10e072a7046aa325de3464c61894e311c9e4ff8bde5bcd36f168edc",
+      "mode": 493,
+      "package": "adblock-4.5.8-r3"
+    },
+    "/etc/init.d/boot": {
+      "sha256": "d46ef875240d6ed2d82b6c4c0d7852ba6b8677c9aa07bab0b202101b1f1c8e58",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/init.d/cron": {
+      "sha256": "70f43b1ea4305e7e31be9180adbe3386e56defd10ceb9d1f85af06b515db8a06",
+      "mode": 493,
+      "package": "busybox-1.37.0-r6"
+    },
+    "/etc/init.d/dnsmasq": {
+      "sha256": "610f043921f86083ef8e28f34acc2f853145469c6ae4f2994670916bb4062a7f",
+      "mode": 493,
+      "package": "dnsmasq-2.93-r1"
+    },
+    "/etc/init.d/done": {
+      "sha256": "5e1a170f7855f5294fb2c026301d7165695a081dca095780a0b898319c6b6252",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/init.d/dropbear": {
+      "sha256": "2bed21dcd3c6324c1ebfb75cf3c76952c0d258f33feacc675aec200e64a63ab1",
+      "mode": 493,
+      "package": "dropbear-2025.89-r3"
+    },
+    "/etc/init.d/firewall": {
+      "sha256": "72977b5e4aab0e2eacaebeb47978c7da27ea08742919773c13a81bf8bb170621",
+      "mode": 493,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/etc/init.d/gpio_switch": {
+      "sha256": "02f382d7cc0b538a38d314be346c5d752bcdc9434c4c8481026ce3a991dd7ea4",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/init.d/led": {
+      "sha256": "fad92d8c5cee73748034969acfb67ed9822683b840829cc6071185bd26863e3b",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/init.d/lm-sensors": {
+      "sha256": "cb0534671d5e3d7bb3a0c992e084b455d7424340bc385232f28379355856f424",
+      "mode": 493,
+      "package": "lm-sensors-3.6.2-r6"
+    },
+    "/etc/init.d/log": {
+      "sha256": "1b55669f104750bc34ca66c0efa42b7b327e5c1f404018d4f58d4d2f8e0c33b5",
+      "mode": 493,
+      "package": "logd-2025.10.30~6f78fa49-r1"
+    },
+    "/etc/init.d/network": {
+      "sha256": "1c27ae29b6702f51e96d1aacd5181f0041e3672635ed9026fae179afa4e94b6e",
+      "mode": 493,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/etc/init.d/odhcpd": {
+      "sha256": "4d59c3687e7cacee9e7b82ba9433fa815aafeb8f94af4c6926993653009e0fa4",
+      "mode": 493,
+      "package": "odhcpd-ipv6only-2026.06.29~5d7be43f-r1"
+    },
+    "/etc/init.d/packet_steering": {
+      "sha256": "a684596526de45c920382086413542ede5447bc153a99dccca7873c56e62a43e",
+      "mode": 493,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/etc/init.d/rpcd": {
+      "sha256": "2a71c360ab2c42cb8e0dd99dd779b72c171a708d943da529f2d1d2a411d093e3",
+      "mode": 493,
+      "package": "rpcd-2026.06.04~28faf640-r1"
+    },
+    "/etc/init.d/sysctl": {
+      "sha256": "4cf88ade47f2fb71c8ad5db9f605e20a8d1cf64d28e1934da75c8b19a17d7584",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/init.d/sysfixtime": {
+      "sha256": "7c3b11838615f0b91d4972250a06615c63fa8f59c8d59a8bf84e07f1562795b3",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/init.d/sysfsutils": {
+      "sha256": "603bce4d26bcbb572ce48c34d85095203f55980f8dcc1b5cfd6e977e41ef7c14",
+      "mode": 493,
+      "package": "sysfsutils-2.1.0-r4"
+    },
+    "/etc/init.d/sysntpd": {
+      "sha256": "f4ae98536711bbaf5cd1e8de5154d1e654ebf88af6cc07d003119b0571745c0d",
+      "mode": 493,
+      "package": "busybox-1.37.0-r6"
+    },
+    "/etc/init.d/system": {
+      "sha256": "794d5e58fead1111cdc9d9a48854a92427a81c7baf514900c5be99c2d522e445",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/init.d/ucitrack": {
+      "sha256": "3f655d29cfc14f3d2db03c3e97f3a61f8825e49541405d0ea05387d980272a27",
+      "mode": 493,
+      "package": "luci-base-26.180.75667~128a781"
+    },
+    "/etc/init.d/uhttpd": {
+      "sha256": "f87e3c58bf1eb78a6eb52643ef974ba6f2eddbfa103b5acb333bb77d53c534b9",
+      "mode": 493,
+      "package": "uhttpd-2026.06.16~7b1bec45-r1"
+    },
+    "/etc/init.d/umount": {
+      "sha256": "b7e3dbb6d8d8c2f2fad0468bc1d4c0ad833adec164d701a7e59e2b579db9c2ce",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/init.d/urandom_seed": {
+      "sha256": "9954389574f10d45d2f8f8d4f736cce55eae506c6ef2803c249bd864b734af05",
+      "mode": 493,
+      "package": "urandom-seed-3"
+    },
+    "/etc/init.d/urngd": {
+      "sha256": "acf65a0a31973b594dd4b717a10e0ea06e220af71ec3250f14468919dc6792e3",
+      "mode": 493,
+      "package": "urngd-2025.10.03~f17e33d9-r1"
+    },
+    "/etc/rc.common": {
+      "sha256": "dd8ae95c78d10cccf78cb487874f163ace4c1ee14dace05fe28393b19ba639e4",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/etc/rc.local": {
+      "sha256": "515018aa94eb4937dade12dc0d69890b352af35a5ab5fb8203f9ed10990ac06f",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions.sh": {
+      "sha256": "9517db82e694624559c41f3773f3f18bf5d3cd1b0ffc41bfb514fa2c08d08062",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/caldata.sh": {
+      "sha256": "96050cceadfd30750b0147744364cab23f77d5a292322248b42e384f2124be8a",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/ipv4.sh": {
+      "sha256": "980ca5bc8ec862e510155d8f3a379f2916eb463110c468218085c4cbef3bbe03",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/leds.sh": {
+      "sha256": "8afea8b5126e7dfdb00f6b56052061502973ba4bcb05e6dcc36b73948fcf3a7f",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/migrations.sh": {
+      "sha256": "b6f53a8b934ef1a559eeac599ed9de29a019897a5bce206f7183f752966bf478",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/network.sh": {
+      "sha256": "951c88e158740a885b47ddcf24be9533674cf0f90146afd803d5e7ab186ae7a4",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/preinit.sh": {
+      "sha256": "1ccf53d231d142072efdb38935874b0785b2114cbf000c7b57e48a620857a225",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/procd.sh": {
+      "sha256": "496d6c5246390db3c514ca1dc9c34305f5806fb59cc627127072617ffd0719e1",
+      "mode": 420,
+      "package": "procd-2026.03.13~58eb263d-r1"
+    },
+    "/lib/functions/service.sh": {
+      "sha256": "afb750abd9c4b4eeb1e8dc5eb9f66c7d47774782494f2c168183390803db3b91",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/system.sh": {
+      "sha256": "0ce625f050e6101696d0c75a33d32ba9f41375b6d88e53113b5e675ccee19859",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/lib/functions/uci-defaults.sh": {
+      "sha256": "83b61f6e3c70c6e463640126f342ed4841c460a6a92b64d5b1163b41200c94d3",
+      "mode": 420,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/sbin/fw4": {
+      "sha256": "c240b413a4cf80617ac1a71f601d2e0edae46b0493e3c00fbe883b2446e4a1a6",
+      "mode": 493,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/sbin/hotplug-call": {
+      "sha256": "6b4fb51c5f8c555a0448c85fe41077d781eca3c635cb9ffec36169c135e27860",
+      "mode": 493,
+      "package": "base-files-1711~f5dae5ece4"
+    },
+    "/usr/bin/adblock.sh": {
+      "sha256": "f465c5ddbf53b1eb9427981c76997dffe952b98ac573cc0fa39498100b62534e",
+      "mode": 493,
+      "package": "adblock-4.5.8-r3"
+    },
+    "/usr/share/firewall4/main.uc": {
+      "sha256": "b1c8d293b16e6103ee279026fd06fcc5876b4629741080912420fb073b4f9848",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/ucitrack/luci-app-firewall.json": {
+      "sha256": "8e28fdba88654a75c180774b616d79efa04d98f4697a9e07935f681d519c2e93",
+      "mode": 420,
+      "package": "luci-app-firewall-26.180.75667~128a781"
+    },
+    "/usr/share/ucitrack/luci-mod-network-dnsmasq.json": {
+      "sha256": "1348c28806be47f96caf5818930af9d8ffe38ffab830a9b81254df807c2a95e0",
+      "mode": 420,
+      "package": "luci-mod-network-26.180.75667~128a781"
+    },
+    "/usr/share/ucitrack/luci-mod-network-interfaces.json": {
+      "sha256": "9ba829cc03f0b4165fef4cea2b46eddd3c0a6f8d1b249676184a5896c2a465bb",
+      "mode": 420,
+      "package": "luci-mod-network-26.180.75667~128a781"
+    },
+    "/usr/share/ucitrack/luci-mod-network-odhcpd.json": {
+      "sha256": "7a4a38ddce5f308760b284aac772f73b1dcac3d71835c3608a1b5473d59145ef",
+      "mode": 420,
+      "package": "luci-mod-network-26.180.75667~128a781"
+    },
+    "/usr/share/ucitrack/luci-mod-network-wireless.json": {
+      "sha256": "69404e8c9df9baa5966b25b72edaf30d193b52c2863f56d0d8ff974c6a223e19",
+      "mode": 420,
+      "package": "luci-mod-network-26.180.75667~128a781"
+    },
+    "/usr/share/ucitrack/luci-mod-system-dropbear.json": {
+      "sha256": "fcdf5a51db4af515d38c82bab206ab3395df6a88b03d7fa6fb3bf16ee9a904c6",
+      "mode": 420,
+      "package": "luci-mod-system-26.180.75667~128a781"
+    },
+    "/usr/share/ucitrack/luci-mod-system-mounts.json": {
+      "sha256": "bc4423a77d3636e63df5992b552fbac295e03daae989d1ba5d6739e124d9efc4",
+      "mode": 420,
+      "package": "luci-mod-system-26.180.75667~128a781"
+    },
+    "/usr/share/ucitrack/luci-mod-system-system.json": {
+      "sha256": "63293bf10db6594e365a605ef9991f6efcca87be403701cc30f9a35afa17c878",
+      "mode": 420,
+      "package": "luci-mod-system-26.180.75667~128a781"
+    },
+    "/usr/share/libubox/jshn.sh": {
+      "sha256": "89fb5871dc9f02e952168da2dd311286d5a2fdd4dd39558557611063129c4fec",
+      "mode": 420,
+      "package": "jshn-2026.06.19~7dd12784-r1"
+    },
+    "/usr/share/ucode/fw4.uc": {
+      "sha256": "148ded17db6a8984e97875c8e60ed7e4ab4c475fbd84a31bba6b543190b4e524",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/etc/nftables.d/10-custom-filter-chains.nft": {
+      "sha256": "af5cbfeb3e3b61d32ce134ae33d15330ee27da838e6f4fb9c717f034923b8b16",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/etc/nftables.d/README": {
+      "sha256": "0656d83221c1d000f6b9655757c412f328e332b5bdf25efbfa88611d8104490d",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/lib/config/uci.sh": {
+      "sha256": "08b91a09a010137cf2a5fea5b75cf6898bdc7358405769b6c7432a98aeb2c7a4",
+      "mode": 420,
+      "package": "uci-2025.12.02~66127cd7-r1"
+    },
+    "/lib/netifd/dhcp.script": {
+      "sha256": "8e15600155a4562f538ec197b3852c04e7401e91eeb93cc9daedfce85b78ead1",
+      "mode": 493,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/lib/netifd/dhcpv6.script": {
+      "sha256": "7b5208d7bad126359061bc1c2e6e1e75bab40ac9779070b3064ae4bada9d4de9",
+      "mode": 493,
+      "package": "odhcp6c-2026.06.20~07d324ee-r1"
+    },
+    "/lib/netifd/main.uc": {
+      "sha256": "f1a16867ac640108182e6fe2b5a02b18e66d302c55e2b9cd21ffefff3ee0cbf2",
+      "mode": 420,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/lib/netifd/netifd-proto.sh": {
+      "sha256": "40f9c8f282e51697dffbd460d0ad903eb3461a3653c369e2363be6c0a0de8e00",
+      "mode": 420,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/lib/netifd/ppp-down": {
+      "sha256": "a61161d651c2a6602aa29a21680c25c1aa542db2719022922300db06f6241cc5",
+      "mode": 493,
+      "package": "ppp-2.5.2-r3"
+    },
+    "/lib/netifd/ppp-up": {
+      "sha256": "db55b4544043a84312c8b23c4ccb279601dca626422e6cd0eb92839cfb7222d1",
+      "mode": 493,
+      "package": "ppp-2.5.2-r3"
+    },
+    "/lib/netifd/ppp6-up": {
+      "sha256": "6b09ba62b15a59bd27cc021bcdd229459f78440fd59a5ff82c5ef71e98fd9a19",
+      "mode": 493,
+      "package": "ppp-2.5.2-r3"
+    },
+    "/lib/netifd/proto/dhcp.sh": {
+      "sha256": "884cbd845f7f21e416fdef9e37e7228dd31fa0f98db7bfc142def7852932465a",
+      "mode": 493,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/lib/netifd/proto/dhcpv6.sh": {
+      "sha256": "647ff815d709d34d43b74dc33f799b11458b47d96634c07aa0a43e06f0ae2d45",
+      "mode": 493,
+      "package": "odhcp6c-2026.06.20~07d324ee-r1"
+    },
+    "/lib/netifd/proto/ppp.sh": {
+      "sha256": "8b4c7af0dd5727755a153ae7e4ea2fba849e320c2c4ac725b2854a33d3142b76",
+      "mode": 493,
+      "package": "ppp-2.5.2-r3"
+    },
+    "/lib/netifd/utils.sh": {
+      "sha256": "994b0dcc610bb42f7b232f0001b4e28bb0598ce45beb3b0dc78f9335b7ca5cc5",
+      "mode": 420,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/lib/netifd/utils.uc": {
+      "sha256": "9601c500d498103eb3b22010fd6fba0885840f10f32d8c8db7f05911e4aedeb9",
+      "mode": 420,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/lib/network/config.sh": {
+      "sha256": "934f8b77f34b43ab43a890dee59e25a4465bd7ac89a07719652ec1f402667285",
+      "mode": 493,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/usr/lib/dnsmasq/dhcp-script.sh": {
+      "sha256": "62c292e28a1d595b5eff38fcc26170ac9c7036b9631362accaa5983a4e37cf26",
+      "mode": 493,
+      "package": "dnsmasq-2.93-r1"
+    },
+    "/usr/sbin/ntpd-hotplug": {
+      "sha256": "28cec01c991c59a158aa5e4c75b05b987a2842e3bbf431317a4f890349ae6887",
+      "mode": 493,
+      "package": "busybox-1.37.0-r6"
+    },
+    "/usr/share/firewall4/templates/mangle-rule.uc": {
+      "sha256": "1f5711f31399c1dee8d84c3faaa2a107ab4c3da50110af26db9cec381a9f9a6a",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/redirect.uc": {
+      "sha256": "a4a27d3549f8969ef0e12c03556ba88e7ed7180b8642697d3a7224d665b599c7",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/rule.uc": {
+      "sha256": "9c5bbd3970135fe150730bbbf37db6584a554f755c9b520e118e9cbf347a3402",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/ruleset.uc": {
+      "sha256": "3c67659a861500b4bcc3fbc058790c7b40adf5ff861ff9c87584813fb325805b",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/zone-drop-invalid.uc": {
+      "sha256": "3aa2d0a2b89cd2b2d32f2fd6753d045bf9eba89adeb3c44330326f8e75f23523",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/zone-jump.uc": {
+      "sha256": "77e8b804213ded857d1628896b5de05c1267cb2f4d4aa252ba24d9668d1f8777",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/zone-masq.uc": {
+      "sha256": "0260f037b1c2ec33389a3764ac63bcb63ddc32751bd3cb65f6a43546d1a9cb8d",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/zone-match.uc": {
+      "sha256": "8bd891b14a94b6b32c5373d9caa467e54880d722683bdf7d84fb173c1fb0bacb",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/zone-mssfix.uc": {
+      "sha256": "3d40bfbc00735a037602e80f2536fa2ece1b70f49cc8a61bc4d84391f4293359",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/zone-notrack.uc": {
+      "sha256": "7678213f9be65832e405de34ae116e6898df74d653c976a03e81ecc8b5751e54",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/firewall4/templates/zone-verdict.uc": {
+      "sha256": "ada10cefe077ad3a060f008d245515573ff26bfd93ccc6287cfe695b4fb2b0e7",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/usr/share/nftables.d/README": {
+      "sha256": "8e1a0f17950d8ac4f3bdcc33e71a30990aa4c74a3428c18efd07dfbc7c5becf8",
+      "mode": 420,
+      "package": "firewall4-2025.03.17~b6e51575-r2"
+    },
+    "/www/cgi-bin/adblock": {
+      "sha256": "a1dd4163d25af53d1ae8a639c55d66543c79cf95fab2ff99da54cd470ddaf7a5",
+      "mode": 493,
+      "package": "adblock-4.5.8-r3"
+    },
+    "/www/cgi-bin/cgi-backup": {
+      "sha256": "340904b9fcfc476b95b01b52a200d23c324fa99eb148e3c2b5646279f4707f5e",
+      "mode": 493,
+      "package": "cgi-io-2026.06.28~7314451c-r1",
+      "symlink": "../../usr/libexec/cgi-io"
+    },
+    "/www/cgi-bin/cgi-download": {
+      "sha256": "340904b9fcfc476b95b01b52a200d23c324fa99eb148e3c2b5646279f4707f5e",
+      "mode": 493,
+      "package": "cgi-io-2026.06.28~7314451c-r1",
+      "symlink": "../../usr/libexec/cgi-io"
+    },
+    "/www/cgi-bin/cgi-exec": {
+      "sha256": "340904b9fcfc476b95b01b52a200d23c324fa99eb148e3c2b5646279f4707f5e",
+      "mode": 493,
+      "package": "cgi-io-2026.06.28~7314451c-r1",
+      "symlink": "../../usr/libexec/cgi-io"
+    },
+    "/www/cgi-bin/cgi-upload": {
+      "sha256": "340904b9fcfc476b95b01b52a200d23c324fa99eb148e3c2b5646279f4707f5e",
+      "mode": 493,
+      "package": "cgi-io-2026.06.28~7314451c-r1",
+      "symlink": "../../usr/libexec/cgi-io"
+    },
+    "/www/cgi-bin/luci": {
+      "sha256": "aced6c9b2e621bb6e1dd1bb7d675925e9325ed901f49b1aabb0696a06942dacb",
+      "mode": 493,
+      "package": "luci-base-26.180.75667~128a781"
+    },
+    "/usr/libexec/cgi-io": {
+      "sha256": "340904b9fcfc476b95b01b52a200d23c324fa99eb148e3c2b5646279f4707f5e",
+      "mode": 493,
+      "package": "cgi-io-2026.06.28~7314451c-r1"
+    },
+    "/usr/bin/ucode": {
+      "sha256": "3342c26d12d19f80de99c475a6a4f9eb268ff185f6b6de9a285b731ebb506fbd",
+      "mode": 493,
+      "package": "ucode-2026.01.16~85922056-r1"
+    },
+    "/usr/share/udhcpc/default.script": {
+      "sha256": "ef25c434f69211932e9bd2e4f5eed92ba2461a4b4d08e343f390ef08e274bba9",
+      "mode": 493,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/etc/udhcpc.user": {
+      "sha256": "4dabffbc2110a29e01babc63d9b8db94da49efd3ed784d35b49a559ac8ce7035",
+      "mode": 420,
+      "package": "netifd-2026.02.26~cbb83a18-r1"
+    },
+    "/etc/odhcp6c.user": {
+      "sha256": "6d2b77cbb3ff311ea6e7237fe150bf272bf0b3a6c0b4e9e00c6423fd6b637557",
+      "mode": 384,
+      "package": "odhcp6c-2026.06.20~07d324ee-r1"
+    }
+  },
+  "directories": {
+    "/etc/hotplug.d": [
+      "/etc/hotplug.d/iface/00-netstate",
+      "/etc/hotplug.d/iface/20-firewall",
+      "/etc/hotplug.d/leds/00-init",
+      "/etc/hotplug.d/net/00-sysctl",
+      "/etc/hotplug.d/ntp/25-dnsmasqsec"
+    ],
+    "/usr/share/ucitrack": [
+      "/usr/share/ucitrack/luci-app-firewall.json",
+      "/usr/share/ucitrack/luci-mod-network-dnsmasq.json",
+      "/usr/share/ucitrack/luci-mod-network-interfaces.json",
+      "/usr/share/ucitrack/luci-mod-network-odhcpd.json",
+      "/usr/share/ucitrack/luci-mod-network-wireless.json",
+      "/usr/share/ucitrack/luci-mod-system-dropbear.json",
+      "/usr/share/ucitrack/luci-mod-system-mounts.json",
+      "/usr/share/ucitrack/luci-mod-system-system.json"
+    ],
+    "/lib/functions": [
+      "/lib/functions/caldata.sh",
+      "/lib/functions/ipv4.sh",
+      "/lib/functions/leds.sh",
+      "/lib/functions/migrations.sh",
+      "/lib/functions/network.sh",
+      "/lib/functions/preinit.sh",
+      "/lib/functions/procd.sh",
+      "/lib/functions/service.sh",
+      "/lib/functions/system.sh",
+      "/lib/functions/uci-defaults.sh"
+    ],
+    "/etc/nftables.d": [
+      "/etc/nftables.d/10-custom-filter-chains.nft",
+      "/etc/nftables.d/README"
+    ],
+    "/lib/netifd": [
+      "/lib/netifd/dhcp.script",
+      "/lib/netifd/dhcpv6.script",
+      "/lib/netifd/main.uc",
+      "/lib/netifd/netifd-proto.sh",
+      "/lib/netifd/ppp-down",
+      "/lib/netifd/ppp-up",
+      "/lib/netifd/ppp6-up",
+      "/lib/netifd/proto/dhcp.sh",
+      "/lib/netifd/proto/dhcpv6.sh",
+      "/lib/netifd/proto/ppp.sh",
+      "/lib/netifd/utils.sh",
+      "/lib/netifd/utils.uc"
+    ],
+    "/lib/network": [
+      "/lib/network/config.sh"
+    ],
+    "/usr/share/firewall4/templates": [
+      "/usr/share/firewall4/templates/mangle-rule.uc",
+      "/usr/share/firewall4/templates/redirect.uc",
+      "/usr/share/firewall4/templates/rule.uc",
+      "/usr/share/firewall4/templates/ruleset.uc",
+      "/usr/share/firewall4/templates/zone-drop-invalid.uc",
+      "/usr/share/firewall4/templates/zone-jump.uc",
+      "/usr/share/firewall4/templates/zone-masq.uc",
+      "/usr/share/firewall4/templates/zone-match.uc",
+      "/usr/share/firewall4/templates/zone-mssfix.uc",
+      "/usr/share/firewall4/templates/zone-notrack.uc",
+      "/usr/share/firewall4/templates/zone-verdict.uc"
+    ],
+    "/usr/share/nftables.d": [
+      "/usr/share/nftables.d/README"
+    ],
+    "/www/cgi-bin": [
+      "/www/cgi-bin/adblock",
+      "/www/cgi-bin/cgi-backup",
+      "/www/cgi-bin/cgi-download",
+      "/www/cgi-bin/cgi-exec",
+      "/www/cgi-bin/cgi-upload",
+      "/www/cgi-bin/luci"
+    ],
+    "/etc/udhcpc.user.d": [],
+    "/etc/odhcp6c.user.d": []
+  },
+  "active_init_links": {
+    "K10gpio_switch": "../init.d/gpio_switch",
+    "K50dropbear": "../init.d/dropbear",
+    "K85odhcpd": "../init.d/odhcpd",
+    "K89log": "../init.d/log",
+    "K90boot": "../init.d/boot",
+    "K90network": "../init.d/network",
+    "K90sysfixtime": "../init.d/sysfixtime",
+    "K90umount": "../init.d/umount",
+    "S00sysfixtime": "../init.d/sysfixtime",
+    "S00urngd": "../init.d/urngd",
+    "S10boot": "../init.d/boot",
+    "S10system": "../init.d/system",
+    "S11sysctl": "../init.d/sysctl",
+    "S12log": "../init.d/log",
+    "S12rpcd": "../init.d/rpcd",
+    "S19dnsmasq": "../init.d/dnsmasq",
+    "S19dropbear": "../init.d/dropbear",
+    "S19firewall": "../init.d/firewall",
+    "S20network": "../init.d/network",
+    "S25packet_steering": "../init.d/packet_steering",
+    "S35odhcpd": "../init.d/odhcpd",
+    "S50cron": "../init.d/cron",
+    "S50uhttpd": "../init.d/uhttpd",
+    "S80ucitrack": "../init.d/ucitrack",
+    "S94gpio_switch": "../init.d/gpio_switch",
+    "S95done": "../init.d/done",
+    "S96led": "../init.d/led",
+    "S98sysntpd": "../init.d/sysntpd",
+    "S99urandom_seed": "../init.d/urandom_seed",
+    "S99ezui": "../init.d/ezui",
+    "S30adblock": "../init.d/adblock",
+    "S11sysfsutils": "../init.d/sysfsutils",
+    "S28lm-sensors": "../init.d/lm-sensors"
+  },
+  "repo_sources": {
+    "/etc/init.d/ezui": "packaging/ezui.init"
+  },
+  "release": "25.12.5",
+  "cron_files": [],
+  "repo_generated_sources": {
+    "/tmp/ezui-mock-ping": "tests/lab/lab-clients.sh ping_script heredoc"
+  },
+  "absent_sources": [
+    "/etc/httpd.conf",
+    "/lib/netifd/proto/static.sh",
+    "/usr/lib/lua/luci/sgi/uhttpd.lua",
+    "/usr/lib/uhttpd_lua.so",
+    "/usr/lib/uhttpd_ucode.so"
+  ],
+  "configured_extensions": {
+    "network": {
+      "loopback": {
+        "proto": "static"
+      },
+      "lan": {
+        "proto": "static"
+      },
+      "wan": {
+        "proto": "dhcp"
+      },
+      "wan6": {
+        "proto": "dhcpv6"
+      }
+    },
+    "uhttpd": {
+      "main": {
+        "home": "/www",
+        "cgi_prefix": "/cgi-bin",
+        "lua_prefix": "/cgi-bin/luci=/usr/lib/lua/luci/sgi/uhttpd.lua"
+      }
+    },
+    "dhcp": {
+      "cfg01411c": {
+        "dhcpscript": "/usr/lib/ezui/ezui/dhcp_hook.sh"
+      }
+    },
+    "firewall": {}
+  },
+  "dnsmasq_passive_inputs": {
+    "/etc/dnsmasq.conf": {
+      "allowed_kinds": [],
+      "optional": false
+    },
+    "/tmp/dnsmasq.cfg01411c.d/adb_list.overall": {
+      "allowed_kinds": [
+        "local",
+        "address"
+      ],
+      "optional": true
+    }
+  },
+  "dnsmasq_exec_directives": {},
+  "directive_scan": {
+    "total_bytes": 67108864,
+    "line_bytes": 1048576
+  }
+}

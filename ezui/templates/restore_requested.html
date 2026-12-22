@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block body %}
+<h1 class="page-title">{{ t('restore_requested.title') }}</h1>
+<p>{{ tm(message) }}</p>
+<p><a href="/settings">{{ t('settings.reload_inspect') }}</a></p>
+{% endblock %}

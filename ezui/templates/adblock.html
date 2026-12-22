@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% import "_icons.html" as i %}
+{% block body %}
+<h1 class="page-title">{{ t('nav.adblock') }}</h1>
+{% if error %}<span hidden data-toast-on-load="{{ tm(error) }}"></span>{% endif %}
+{% if settings.enabled and feed_init and not feed_init.done %}
+<section class="panel feed-init is-shut" data-feed-init>
+  <p data-feed-init-text>{{ tm(feed_init.error) if feed_init.error else t('adblock.initializing') }}</p>
+  <div class="feed-init-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ feed_init.pct }}">
+    <span class="feed-init-fill" style="width: {{ feed_init.pct }}%"></span>
+    <span class="feed-init-pct">{{ feed_init.pct }}%</span>
+  </div>
+</section>
+{% endif %}
+{% with enabled=switch_on, card_tools=false %}
+{% include "adblock_card.html" %}
+{% endwith %}
+<form class="card plain" id="global-settings" method="post" action="/adblock/global" data-edit-card="{{ t('adblock.will_restart') }}">
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    <h2>{{ t('adblock.global_settings') }}</h2>
+    <div class="card-tools">
+      <label class="mode adv-check"><input type="checkbox" data-mode><span class="mode-label"><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
+      {{ m.edit_tools('set') }}
+    </div>
+  </div>
+  <div class="toggle">
+    <div class="toggle-head">
+      <label class="mode"><span class="switch"><input type="checkbox" name="nftforce" value="1" {% if settings.nftforce %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('adblock.force_dns') }}</span></label>
+      {{ m.help_note('force-dns-note', t('adblock.about_force_dns')) }}
+    </div>
+    <p class="hint hidden" id="force-dns-note">{{ t('adblock.force_dns_hint_1') }}<br>{{ t('adblock.force_dns_hint_2') }}<br>{{ t('adblock.force_dns_hint_3') }}<br>{{ t('adblock.force_dns_hint_4') }}</p>
+  </div>
+  <div class="toggle">
+    <div class="toggle-head">
+      <label class="mode"><span class="switch"><input type="checkbox" name="safesearch" value="1" {% if settings.safesearch %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('adblock.force_safesearch') }}</span></label>
+      {{ m.help_note('safe-search-note', t('adblock.about_force_safesearch')) }}
+    </div>
+    <p class="hint hidden" id="safe-search-note">{{ t('adblock.safesearch_hint_1') }}<br>{{ t('adblock.safesearch_hint_2') }}<br>{{ t('adblock.safesearch_hint_3') }}</p>
+  </div>
+  <div data-k="advanced" class="hidden">
+    <input type="hidden" name="ai_descriptions" value="0">
+    <div class="toggle">
+      <div class="toggle-head">
+        <label class="mode"><span class="switch"><input type="checkbox" id="ai-descriptions" name="ai_descriptions" value="1" {% if settings.ai_descriptions %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('adblock.ai_descriptions') }}</span></label>
+        {{ m.help_note('ai-descriptions-note', t('adblock.about_ai_descriptions')) }}
+      </div>
+      <p class="hint hidden" id="ai-descriptions-note">{{ t('adblock.ai_descriptions_hint_1') }}<br>{{ t('adblock.ai_descriptions_hint_2') }}<br>{{ t('adblock.ai_descriptions_hint_3') }}</p>
+    </div>
+    <label class="ai-key"><span class="with-help"><span class="lab">{{ t('adblock.api_key') }}</span>{{ m.help_note('ai-key-note', t('adblock.about_api_key')) }}</span>
+      <span class="pw-field">
+        <input type="text" id="pollinations-key" name="pollinations_key" value="" maxlength="1023" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="{{ t('adblock.key_placeholder_keep') if settings.key_set else t('adblock.key_placeholder_new') }}">
+        <b class="readout">{{ settings.key_preview if settings.key_set else t('adblock.key_not_set') }}</b>
+      </span>
+    </label>
+    <p class="hint hidden" id="ai-key-note">{{ t('adblock.api_key_hint_1')|safe }}<br>{{ t('adblock.api_key_hint_2') }}</p>
+  </div>
+</form>
+<form class="card plain" id="feed-root" method="post" action="/adblock/feeds" data-edit-card="{{ t('adblock.will_restart') }}">
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    <h2>{{ t('adblock.block_lists') }} {{ m.help_note('block-lists-note', t('adblock.about_block_lists')) }}</h2>
+    <div class="card-tools">
+      <label class="mode adv-check"><input type="checkbox" id="show-advanced" data-mode><span><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
+      <button type="button" class="quiet with-ico hidden" data-feed-refresh aria-label="{{ t('adblock.refresh_descriptions') }}"{% if not feed_init.done and not feed_init.error %} disabled{% endif %}>{{ i.iface_restart() }}<span class="btn-label">{{ t('adblock.refresh_descriptions') }}</span></button>
+      {{ m.edit_tools('set') }}
+    </div>
+  </div>
+  <p class="hint hidden" id="block-lists-note">{{ t('adblock.block_lists_hint_1') }}<br>{{ t('adblock.block_lists_hint_2') }}<br>{{ t('adblock.block_lists_hint_3') }}<br>{{ t('adblock.block_lists_hint_4') }}</p>
+  {% include "adblock_feeds_block.html" %}
+</form>
+{% for kind, names in (("allow", settings.allow), ("block", settings.block)) %}
+{% set title = t('adblock.always_allow') if kind == 'allow' else t('adblock.always_block') %}
+<form class="card plain" method="post" action="/adblock/names/{{ kind }}" data-edit-card="{{ t('adblock.will_restart') }}">
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    <h2>{{ title }}{% if kind == 'allow' %} {{ m.help_note('allow-note', t('adblock.about_always_allow')) }}{% else %} {{ m.help_note('block-note', t('adblock.about_always_block')) }}{% endif %}</h2>
+    <div class="card-tools">
+      {{ m.edit_tools('set') }}
+    </div>
+  </div>
+  {% if kind == 'allow' %}<p class="hint hidden" id="allow-note">{{ t('adblock.allow_hint_1') }}<br>{{ t('adblock.allow_hint_2') }}<br>{{ t('adblock.allow_hint_3') }}</p>{% else %}<p class="hint hidden" id="block-note">{{ t('adblock.block_hint_1') }}<br>{{ t('adblock.block_hint_2') }}<br>{{ t('adblock.block_hint_3') }}</p>{% endif %}
+  <table class="fixed" data-add data-kind="domain" data-dup="all" data-dupmsg="{{ t('table.domain_duplicate') }}" data-empty="{{ t('adblock.empty_allow') if kind == 'allow' else t('adblock.empty_block') }}">
+    <tr><th>{{ t('table.domain') }}</th><th></th></tr>
+    {% for name in names %}
+    <tr data-set>
+      <td data-h="{{ t('table.domain') }}">{{ name }}</td>
+      <td></td>
+    </tr>
+    {% endfor %}
+    <tr data-draft>
+      <td><input placeholder="{{ 'example.com' if kind == 'allow' else 'ads.example' }}" maxlength="253" autocapitalize="off" spellcheck="false"></td>
+      <td><button type="button" class="icon icon-ok" data-row-add aria-label="{{ t('common.add') }}">{{ i.save() }}</button></td>
+    </tr>
+  </table>
+</form>
+{% endfor %}
+{% endblock %}
+{% block extra_scripts %}<script src="/static/feeds-ui.js?v={{ asset_v() }}"></script><script src="/static/adblock-state.js?v={{ asset_v() }}"></script>{% endblock %}

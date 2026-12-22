@@ -1,0 +1,46 @@
+{# Included from adblock.html — block lists card body #}
+  <div class="feed-bundles">
+    {% for tag, label, extra in feed_bundles %}
+    <div class="row adblock-line">
+      <label class="mode"><span class="switch"><input type="checkbox" data-bundle="{{ tag }}"><i></i></span> <span class="toggle-label" data-bundle-label="{{ tag }}">{{ tm(label ~ extra) }} {{ m.feed_bundle_icon(tag) }}</span></label>
+    </div>
+    {% endfor %}
+  </div>
+  <div data-feed-catalog class="hidden">
+  <h2><span class="note-line">{{ t('adblock.builtin_lists') }} {{ m.help_note('builtin-feeds-note', t('adblock.about_builtin')) }}</span></h2>
+  <p class="hint hidden" id="builtin-feeds-note">{{ t('adblock.builtin_hint_1') }}<br>{{ t('adblock.builtin_hint_2') }}<br>{{ t('adblock.builtin_hint_3') }}</p>
+  <div class="feed-grid feed-built-in">
+    {% for feed in settings.external_feeds %}
+    <div class="feed-cell" data-tags="{{ feed.tags_str }}">
+      <div class="feed-main">
+        <label class="mode feed-toggle">
+          <span class="switch"><input type="checkbox" name="feed" value="{{ feed.id }}" data-list {% if feed.id in settings.active %}checked{% endif %}><i></i></span>
+          <span class="toggle-label feed-title"><span class="feed-name"><span class="marquee"><span class="marquee-inner" data-feed-label="{{ feed.id }}">{{ feed.label }}</span></span></span>{{ m.feed_row_tag_icons(feed.tags, feed.star) }}</span>
+        </label>
+        {{ m.help_note('feed-' ~ feed.id, t('adblock.about_feed')) }}
+      </div>
+      <p class="hint hidden feed-help" id="feed-{{ feed.id }}">{{ tm(feed.help) }}</p>
+    </div>
+    {% endfor %}
+  </div>
+  {% for group in settings.groups %}
+  <div class="feed-cat" data-source="{{ group.id }}">
+    <h2><span class="note-line">{{ group.name }} {{ m.help_note('feed-src-' ~ group.id, t('adblock.about_feed')) }}</span></h2>
+    {% if group.about %}<p class="hint hidden feed-about" id="feed-src-{{ group.id }}">{{ tm(group.about) }}</p>{% endif %}
+    <div class="feed-grid">
+        {% for feed in group.feeds %}
+        <div class="feed-cell" data-tags="{{ feed.tags_str }}">
+          <div class="feed-main">
+            <label class="mode feed-toggle">
+              <span class="switch"><input type="checkbox" name="feed" value="{{ feed.id }}" data-list {% if feed.id in settings.active %}checked{% endif %}><i></i></span>
+              <span class="toggle-label feed-title"><span class="feed-name"><span class="marquee"><span class="marquee-inner" data-feed-label="{{ feed.id }}">{{ feed.label }}</span></span></span>{{ m.feed_row_tag_icons(feed.tags, feed.star) }}</span>
+            </label>
+            {{ m.help_note('feed-' ~ feed.id, t('adblock.about_feed')) }}
+          </div>
+          <p class="hint hidden feed-help" id="feed-{{ feed.id }}">{{ tm(feed.help) }}</p>
+        </div>
+        {% endfor %}
+      </div>
+  </div>
+  {% endfor %}
+  </div>

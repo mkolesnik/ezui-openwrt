@@ -1,0 +1,62 @@
+{% import "_macros.html" as m %}
+{% import "_icons.html" as i %}
+{% set ts = page.tailscale %}
+{% set ts_connected = ts.state == 'connected' %}
+<form class="card" method="post" action="/network/tailscale" id="tailscale" data-wait-save="{{ t('network.saving_settings') }}">
+  {{ m.csrf(csrf) }}
+  <div class="card-head">
+    <h2><span class="note-line">{{ zone_display_name('tailscale') }} {{ m.help_note('tailscale-help', t('tailscale.about')) }}</span></h2>
+    <div class="card-tools">
+      {% if page.tailscale_zone_exists %}<button type="button" class="quiet with-ico" data-go="/firewall#tailscale" aria-label="{{ t('nav.firewall') }}">{{ i.firewall() }}<span class="btn-label">{{ t('nav.firewall') }}</span></button>{% endif %}
+      {% if ts.enabled %}<button type="button" class="quiet with-ico" data-tailscale-restart data-toast="{{ t('dashboard.restarting', name=zone_display_name('tailscale')) }}" aria-label="{{ t('dashboard.restart') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('dashboard.restart') }}</span></button>{% endif %}
+      {{ m.edit_tools('net') }}
+    </div>
+  </div>
+  <p class="hint hidden" id="tailscale-help">{{ t('tailscale.help_1') }}<br>{{ t('tailscale.help_2') }}<br>{{ t('tailscale.help_3') }}</p>
+  <fieldset class="net-fields">
+    <div class="toggle">
+      <div class="toggle-head">
+        <label class="mode"><span class="switch"><input type="checkbox" name="enabled" value="1" {% if ts.enabled %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('tailscale.enable') }}</span></label>
+      </div>
+    </div>
+    <div class="toggle{% if not ts.enabled %} hidden{% endif %}" data-ts-control>
+      <div class="toggle-head">
+        <label class="mode"><span class="switch"><input type="checkbox" name="internet" value="1" {% if ts.internet %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('network.internet_access') }}</span></label>
+        {{ m.help_note('tailscale-internet-note', t('tailscale.internet_help_title')) }}
+      </div>
+      <p class="hint hidden" id="tailscale-internet-note">{{ t('tailscale.internet_help_1') }}<br>{{ t('tailscale.internet_help_2') }}</p>
+    </div>
+    <div class="ts-status{% if not ts.enabled %} hidden{% endif %}" data-ts-status-section>
+      <h2 class="split-head">{{ t('tailscale.status') }}</h2>
+      <div class="ts-status-row">
+        <span class="ts-state"><span class="ts-plug" data-ts-plug><span class="ts-plug-on{% if not ts_connected %} hidden{% endif %}">{{ i.plug(true) }}</span><span class="ts-plug-off{% if ts_connected %} hidden{% endif %}">{{ i.plug(false) }}</span></span><span data-ts-status>{{ t('tailscale.state_' ~ ts.state) }}</span></span>
+        <span class="ts-meta{% if not ts_connected %} hidden{% endif %}" data-ts-meta>{% if ts_connected %}{{ t('tailscale.this_router') }}: {{ ts.name }}{% if ts.dns_name %} · {{ ts.dns_name }}{% endif %}{% if ts.ip %} · {{ ts.ip }}{% endif %}{% endif %}</span>
+      </div>
+      <div class="ts-approvals{% if not ts.warnings %} hidden{% endif %}" data-ts-warnings>
+        {% for item in ts.warnings %}
+        <p class="hint warning-text ts-approval" data-ts-warning role="status">{{ i.warning() }}<span>{% if item.kind == 'exit_node' %}{{ t('tailscale.approval_exit_node') }}{% elif item.kind == 'subnet' %}{{ t('tailscale.approval_subnet', route=item.route) }}{% elif item.kind == 'key_expired' %}{{ t('tailscale.key_expired') }}{% elif item.kind == 'key_expiring' %}{{ t('tailscale.key_expiring', days=item.days) }}{% elif item.kind == 'machine_approval' %}{{ t('tailscale.machine_approval') }}{% endif %}</span></p>
+        {% endfor %}
+      </div>
+      <p class="ts-admin{% if not ts.warnings %} hidden{% endif %}" data-ts-admin-link><a class="quiet" href="{{ ts.admin_url }}" target="_blank" rel="noopener">{{ t('tailscale.admin_console') }}</a></p>
+      <div class="ts-waiting{% if ts.state != 'waiting' or not ts.auth_url %} hidden{% endif %}" data-ts-waiting>
+        <p class="hint ts-waiting-hint{% if not ts.auth_url %} hidden{% endif %}" data-ts-waiting-hint>{{ t('tailscale.waiting_hint') }}</p>
+        <p class="ts-signin"><a class="quiet{% if not ts.auth_url %} hidden{% endif %}" data-ts-signin href="{{ ts.auth_url }}" target="_blank" rel="noopener">{{ t('tailscale.sign_in') }}</a></p>
+      </div>
+      <div class="ts-devices{% if ts.state != 'connected' %} hidden{% endif %}" data-ts-devices-block>
+        <h2 class="split-head">{{ t('tailscale.devices') }}</h2>
+        <table class="fixed{% if not ts.devices %} hidden{% endif %}" data-ts-devices-table>
+          <tr><th>{{ t('dashboard.device') }}</th><th>{{ t('tailscale.magicdns') }}</th><th>{{ t('dashboard.address') }}</th><th>{{ t('tailscale.status') }}</th></tr>
+          {% for row in ts.devices %}
+          <tr{% if not row.online %} class="ts-offline"{% endif %}>
+            <td data-h="{{ t('dashboard.device') }}">{{ row.name }}</td>
+            <td data-h="{{ t('tailscale.magicdns') }}" class="ts-dns">{{ row.dns_name }}</td>
+            <td data-h="{{ t('dashboard.address') }}" class="ts-addr">{{ row.ip }}</td>
+            <td data-h="{{ t('tailscale.status') }}"><span class="ts-state"><span class="ts-dot {{ 'on' if row.online else 'off' }}"></span>{{ t('tailscale.online') if row.online else t('tailscale.offline') }}</span></td>
+          </tr>
+          {% endfor %}
+        </table>
+        <p class="hint{% if ts.devices %} hidden{% endif %}" data-ts-devices-empty>{{ t('tailscale.no_devices') }}</p>
+      </div>
+    </div>
+  </fieldset>
+</form>

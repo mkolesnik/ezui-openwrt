@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="{{ current_lang(request) }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ status }} - EZUI</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v() }}">
+</head>
+<body class="narrow">
+  <main>
+    <h1>{{ status }}</h1>
+    <p>{{ tm(message) }}</p>
+    <p><a href="/">{{ t('error.back') }}</a></p>
+    <p><a href="{{ luci }}">{{ t('auth.open_luci') }}</a></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,42 @@
+#
+# EZUI install-on-disk: every physical wired NIC on LAN, unbound WAN cards retained.
+#
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+json_is_a network object && exit 0
+
+physical_port() {
+	pp_path=$1
+	pp_device=$(readlink -f "$pp_path/device" 2>/dev/null) || return 1
+	[ -e "$pp_path/device/subsystem" ] || return 1
+	case "$pp_device/" in
+		/sys/devices/virtual/*) return 1 ;;
+	esac
+	if grep -Eq '^DEVTYPE=(vlan|bridge|veth|bond|tun|tap|macvlan|macvtap|ipvlan)$' "$pp_path/uevent" 2>/dev/null; then
+		return 1
+	fi
+	if [ -e "$pp_path/phy80211" ] || [ -L "$pp_path/phy80211" ]; then
+		return 1
+	fi
+	case "$pp_device/" in
+		*/ieee80211/*) return 1 ;;
+	esac
+	return 0
+}
+
+ports=
+for path in /sys/class/net/*; do
+	[ -d "$path" ] || continue
+	physical_port "$path" || continue
+	ports="$ports ${path##*/}"
+done
+ports=$(echo $ports)
+[ -n "$ports" ] || ports=eth0
+ucidef_set_interface_lan "$ports"
+
+board_config_flush
+
+exit 0

@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate tag
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          from ezui import __version__
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          match = re.fullmatch(r"v(\d+\.\d+\.\d+)", tag)
+          if not match or match.group(1) != __version__:
+              raise SystemExit(f"tag {tag} does not match ezui.__version__ {__version__}")
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          if project["version"] != __version__:
+              raise SystemExit("pyproject.toml version does not match ezui.__version__")
+          PY
+      - name: Verify
+        run: make verify
+      - name: Test
+        run: make test
+      - name: Build bundle
+        run: make dist
+      - name: Build release assets
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p release
+          cp build/ezui.tar.gz "release/ezui-${version}.tar.gz"
+          (cd release && sha256sum "ezui-${version}.tar.gz" > SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          version = os.environ["GITHUB_REF_NAME"][1:]
+          asset = f"ezui-{version}.tar.gz"
+          digest = hashlib.sha256((Path("release") / asset).read_bytes()).hexdigest()
+          info = json.loads(Path("build/stage/build_info.json").read_text(encoding="utf-8"))
+          if info.get("version") != version or info.get("dirty") is not False:
+              raise SystemExit(f"unexpected build metadata: {info!r}")
+          commit = os.environ["GITHUB_SHA"]
+          if info.get("commit") != commit:
+              raise SystemExit(
+                  f"build commit {info.get('commit')!r} does not match {commit!r}"
+              )
+          manifest = {
+              "schema": 1,
+              "version": version,
+              "tag": os.environ["GITHUB_REF_NAME"],
+              "asset": asset,
+              "sha256": digest,
+              "python": info["python"],
+              "commit": commit,
+          }
+          Path("release/ezui-release.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "EZUI $GITHUB_REF_NAME" --generate-notes release/*

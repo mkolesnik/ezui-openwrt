@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="{{ current_lang(request) }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="ezui-asset" content="{{ asset_v() }}">
+  <title>{{ t('quick.title') }} - EZUI</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v() }}">
+</head>
+<body class="narrow quick">
+  <main>
+    <h1>{{ t('quick.title') }}</h1>
+    {% if recovery_required %}
+    <p class="flash">{{ t('quick.recovery') }} <a href="/parental">{{ t('quick.open_parental') }}</a></p>
+    {% endif %}
+    {% import "_macros.html" as m %}
+    <section class="card">
+      <div class="card-head">
+        <h2>{{ t('quick.all_children') }}</h2>
+        <div class="card-tools">
+          {{ m.tri_control(all_mode, '/quick-toggle/mode', 'all', disabled=not rows) }}
+        </div>
+      </div>
+      <p class="kid-now" id="block-all-state"></p>
+    </section>
+    {% for row in rows %}
+    <article class="card" id="{{ row.id }}"{% if not row.applied %} data-policy-applied="0"{% endif %}>
+      <div class="card-head">
+        <h2>{{ row.name }}</h2>
+        <div class="card-tools">
+          {{ m.tri_control(row.mode, '/quick-toggle/mode') }}
+        </div>
+      </div>
+      <p class="kid-now" data-kid-status data-status-reason="{{ row.reason }}" data-status-blocked="{{ '1' if row.blocked else '0' }}" data-status-until="{{ row.until or '' }}"></p>
+    </article>
+    {% endfor %}
+    <p><a href="/parental">{{ t('quick.open_full') }}</a></p>
+  </main>
+  <script src="/static/i18n.js?v={{ asset_v() }}"></script>
+  <script src="/static/row-icons.js?v={{ asset_v() }}"></script>
+  <script src="/static/parental-ui.js?v={{ asset_v() }}"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card">
+  <h2>{{ t('reconnect.title') }}</h2>
+  <p data-reconnect-message>{{ t('reconnect.applying') }}</p>
+  <p>{{ t('reconnect.rollback') }}</p>
+  <p>{{ t('reconnect.login_again') }}</p>
+  <button type="button" data-reconnect-retry hidden>{{ t('reconnect.retry') }}</button>
+  <a data-reconnect-original href="/network" hidden>{{ t('reconnect.open_previous') }}</a>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+</section>
+<script type="application/json" id="reconnect-data">{{ transition|tojson }}</script>
+{% endblock %}
+{% block extra_scripts %}<script src="/static/reconnect.js"></script>{% endblock %}
