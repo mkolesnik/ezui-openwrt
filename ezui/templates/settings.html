@@ -19,7 +19,7 @@
     </div>
     <button type="button" class="icon icon-trash ssh-delete" data-row-del aria-label="{{ t('common.delete') }}" title="{{ t('common.delete') }}">{{ i.trash() }}</button>
   </div>
-  <div class="ssh-expiry-panel hidden" data-key-expiry-panel>
+  <div class="toggle-card ssh-expiry-panel hidden" data-key-expiry-panel>
     <p class="hint ssh-expiry-summary hidden" data-key-expiry-summary></p>
     <div class="ssh-expiry-actions hidden" data-key-expiry-cancel-wrap>
       <button type="button" class="icon icon-trash" data-key-cancel-timer aria-label="{{ t('settings.key_timer_remove') }}" title="{{ t('settings.key_timer_remove') }}">{{ i.trash() }}</button>
@@ -28,22 +28,22 @@
     <div class="ssh-expiry-form" data-key-expiry-form>
       <p class="hint" data-key-expiry-enable-note>{{ t('settings.ssh_setting_timer_enables') }}</p>
       <p class="hint warning-text" data-key-expiry-last-note>{{ t('settings.ssh_only_key_timer_warning') }}</p>
-      <span class="ssh-preset-unit">{{ t('settings.ssh_temp_for') }}</span>
-      <div class="ssh-preset" role="group" aria-label="{{ t('settings.ssh_days') }}">
+      <span class="ssh-preset-unit ssh-temp-label">{{ t('settings.ssh_temp_for') }}</span>
+      <div class="ssh-preset ssh-preset-days" role="group" aria-label="{{ t('settings.ssh_days') }}">
         {% for days in data.key_expiry_days %}<label class="ssh-radio"><input type="radio" data-key-days value="{{ days }}"><span>{{ days }}</span></label>{% endfor %}
       </div>
-      <span class="ssh-preset-unit">{{ t('settings.ssh_days') }}</span>
-      <div class="ssh-preset" role="group" aria-label="{{ t('settings.ssh_hours') }}">
+      <span class="ssh-preset-unit ssh-days-label">{{ t('settings.ssh_days') }}</span>
+      <div class="ssh-preset ssh-preset-hours" role="group" aria-label="{{ t('settings.ssh_hours') }}">
         {% for hours in data.key_expiry_hours %}<label class="ssh-radio"><input type="radio" data-key-hours value="{{ hours }}"><span>{{ hours }}</span></label>{% endfor %}
       </div>
-      <span class="ssh-preset-unit">{{ t('settings.ssh_hours') }}</span>
+      <span class="ssh-preset-unit ssh-hours-label">{{ t('settings.ssh_hours') }}</span>
       <span class="ssh-expiry-actions">
         <button type="button" class="icon icon-ok" data-key-expiry-start aria-label="{{ t('settings.ssh_start_timer') }}" title="{{ t('settings.ssh_start_timer') }}">{{ i.save() }}</button>
         <button type="button" class="icon icon-x" data-key-expiry-close aria-label="{{ t('common.cancel') }}" title="{{ t('common.cancel') }}">{{ i.cancel() }}</button>
       </span>
     </div>
   </div>
-  <div class="ssh-key-text hidden" data-key-text><code data-key-blob>{{ key.blob if key else '' }}</code></div>
+  <div class="toggle-card ssh-key-text hidden" data-key-text><code data-key-blob>{{ key.blob if key else '' }}</code></div>
 </li>
 {%- endmacro %}
 <h1 class="page-title">{{ t('nav.settings') }}</h1>
@@ -61,7 +61,6 @@
   <div class="card-head">
     <h2>{{ t('settings.general') }}</h2>
     <div class="card-tools">
-      <label class="mode adv-check"><input type="checkbox" data-mode><span class="mode-label"><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
       {{ m.edit_tools('set') }}
     </div>
   </div>
@@ -80,7 +79,7 @@
     </div>
     <p class="hint hidden" id="auto-update-note">{{ t('settings.auto_update_hint_1') }}<br>{{ t('settings.auto_update_hint_2') }}<br>{{ t('settings.auto_update_hint_3') }}<br>{{ t('settings.auto_update_hint_4') }}</p>
   </div>
-  <div data-auto-update-schedule class="{% if not data.auto_update %}hidden{% endif %}">
+  <div data-auto-update-schedule class="toggle-card{% if not data.auto_update %} hidden{% endif %}">
     <label><span>{{ t('settings.update_cadence') }}</span>
       <select id="auto-update-cadence" name="auto_update_cadence">
         <option value="daily" {% if data.auto_update_cadence == 'daily' %}selected{% endif %}>{{ t('settings.update_daily') }}</option>
@@ -132,21 +131,21 @@
       <b class="readout" data-auto-update-time-view>{{ data.auto_update_time }}</b>
     </label>
   </div>
-  <div data-k="advanced" class="hidden">
-    <div class="toggle">
-      <div class="toggle-head">
-        <label class="mode"><span class="switch"><input type="checkbox" id="trusted-rebind-domains" name="trusted_rebind_domains" value="1" {% if data.trusted_rebind_domains %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.rebind_domains_label') }}</span></label>
-        {{ m.help_note('rebind-domains-note', t('settings.about_rebind_domains')) }}
-      </div>
-      <p class="hint hidden" id="rebind-domains-note">{{ t('settings.rebind_domains_hint_1') }}<br>{{ t('settings.rebind_domains_hint_2') }}<br>{{ t('settings.rebind_domains_hint_3') }}</p>
+  <div class="toggle">
+    <div class="toggle-head">
+      <label class="mode"><span class="switch"><input type="checkbox" id="trusted-rebind-domains" name="trusted_rebind_domains" value="1" {% if data.trusted_rebind_domains %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.rebind_domains_label') }}</span></label>
+      {{ m.help_note('rebind-domains-note', t('settings.about_rebind_domains')) }}
     </div>
-    <div class="toggle">
-      <div class="toggle-head">
-        <label class="mode"><span class="switch"><input type="checkbox" id="ssh-on" name="ssh" value="1" {% if data.ssh %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.ssh_access') }}</span></label>
-        {{ m.help_note('ssh-access-note', t('settings.about_ssh')) }}
-      </div>
-      <p class="hint hidden" id="ssh-access-note">{{ t('settings.ssh_hint_1') }}<br>{{ t('settings.ssh_hint_2') }}</p>
+    <p class="hint hidden" id="rebind-domains-note">{{ t('settings.rebind_domains_hint_1') }}<br>{{ t('settings.rebind_domains_hint_2') }}<br>{{ t('settings.rebind_domains_hint_3') }}</p>
+  </div>
+  <div class="toggle">
+    <div class="toggle-head">
+      <label class="mode"><span class="switch"><input type="checkbox" id="ssh-on" name="ssh" value="1" {% if data.ssh %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.ssh_access') }}</span></label>
+      {{ m.help_note('ssh-access-note', t('settings.about_ssh')) }}
     </div>
+    <p class="hint hidden" id="ssh-access-note">{{ t('settings.ssh_hint_1') }}<br>{{ t('settings.ssh_hint_2') }}</p>
+  </div>
+  <div class="toggle-card{% if not data.ssh %} hidden{% endif %}" data-ssh-dependent>
     <div class="toggle">
       <div class="toggle-head">
         <label class="mode"><span class="switch"><input type="checkbox" id="ssh-password" name="ssh_password" value="1" {% if data.ssh_password %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.ssh_password_login') }}</span></label>
@@ -154,7 +153,7 @@
       </div>
       <p class="hint hidden" id="ssh-password-note">{{ t('settings.ssh_password_hint_1') }}<br>{{ t('settings.ssh_password_hint_2') }}</p>
     </div>
-    <div id="ssh-keys" class="{{ '' if data.ssh else 'hidden' }}">
+    <div id="ssh-keys">
       <h2 class="split-head"><span class="note-line">{{ t('settings.ssh_keys') }} {{ m.help_note('ssh-keys-note', t('settings.about_ssh_keys')) }}<span data-key-warning-wrap class="hidden"><button type="button" class="help warning" data-note="ssh-key-warning-note" aria-label="{{ t('settings.key_warning_help') }}">{{ i.warning() }}</button></span></span></h2>
       <p class="hint hidden" id="ssh-keys-note">{{ t('settings.ssh_keys_hint_1') }}<br>{{ t('settings.ssh_keys_hint_2') }}</p>
       <p class="hint warning-text hidden" id="ssh-key-warning-note" data-key-warning-note></p>
@@ -167,8 +166,8 @@
       </ul>
       <p class="hint list-empty hidden" data-ssh-empty>{{ t('settings.no_keys') }}</p>
       <div class="ssh-add-area">
-        <button type="button" class="quiet with-ico" data-ssh-add-open>{{ i.plus() }}<span class="btn-label">{{ t('settings.ssh_add_key') }}</span></button>
-        <div class="ssh-add-form hidden" data-ssh-add-form>
+        <button type="button" class="quiet with-ico" data-ssh-add-open aria-label="{{ t('settings.ssh_add_key') }}">{{ i.plus() }}<span class="btn-label">{{ t('settings.ssh_add_key') }}</span></button>
+        <div class="toggle-card ssh-add-form hidden" data-ssh-add-form>
           <textarea rows="2" data-ssh-add-input placeholder="{{ t('settings.ssh_add_placeholder') }}" aria-label="{{ t('settings.ssh_add_aria') }}" spellcheck="false" autocomplete="off"></textarea>
           <button type="button" class="icon icon-ok" data-ssh-add-save aria-label="{{ t('common.add') }}" title="{{ t('common.add') }}">{{ i.save() }}</button>
           <button type="button" class="icon icon-x" data-ssh-add-cancel aria-label="{{ t('common.cancel') }}" title="{{ t('common.cancel') }}">{{ i.cancel() }}</button>
@@ -234,20 +233,13 @@
 <section class="card" id="operations-advanced">
   <div class="card-head">
     <h2>{{ t('settings.operations') }}</h2>
-    <div class="card-tools">
-      <label class="mode adv-check"><input type="checkbox" data-mode><span class="mode-label"><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
-    </div>
   </div>
   <div class="ops">
     <a class="quiet with-ico" href="/settings/backup" aria-label="{{ t('settings.download_backup') }}">{{ i.backup_down() }}<span class="btn-label">{{ t('settings.download_backup') }}</span></a>
     <button type="button" class="quiet with-ico" id="backup-restore" aria-label="{{ t('settings.restore_backup') }}">{{ i.backup_up() }}<span class="btn-label">{{ t('settings.restore_backup') }}</span></button>
     <input type="file" id="backup-file" hidden accept=".gz,application/gzip">
     <button type="button" class="quiet with-ico" id="reboot" aria-label="{{ t('settings.restart') }}">{{ i.restart() }}<span class="btn-label">{{ t('settings.restart') }}</span></button>
-  </div>
-  <div data-k="advanced" class="hidden">
-    <div class="ops">
-      <button type="button" class="quiet with-ico" id="restart-services" aria-label="{{ t('settings.restart_services') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('settings.restart_services') }}</span></button>
-    </div>
+    <button type="button" class="quiet with-ico" id="restart-services" aria-label="{{ t('settings.restart_services') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('settings.restart_services') }}</span></button>
   </div>
 </section>
 {% endblock %}

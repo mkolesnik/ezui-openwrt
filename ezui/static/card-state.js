@@ -10,15 +10,15 @@ function bindEditableCard(form, spec) {
   function render(state, editing) {
     form.classList.toggle("editing", editing);
     if (typeof spec.render === "function") spec.render(form, state, { editing });
-    if (typeof window.lockCard === "function") window.lockCard(form);
+    lockCard(form);
   }
 
   function enter() {
     if (form.classList.contains("editing")) return;
     confirmed = spec.capture(form);
     render(confirmed, true);
-    if (typeof window.relockAllCards === "function") window.relockAllCards();
-    if (typeof window.syncEmptyLists === "function") window.syncEmptyLists();
+    relockAllCards();
+    syncEmptyLists();
   }
 
   function leave() {
@@ -27,12 +27,12 @@ function bindEditableCard(form, spec) {
       window.location.reload();
       return;
     }
-    if (typeof window.lockActionButtons === "function") window.lockActionButtons(form);
+    lockActionButtons(form);
     render(confirmed, false);
-    if (typeof window.relockAllCards === "function") window.relockAllCards();
-    if (typeof window.clearPinLinks === "function") window.clearPinLinks(form);
-    if (typeof window.clearFieldErrors === "function") window.clearFieldErrors(form);
-    if (typeof window.syncEmptyLists === "function") window.syncEmptyLists();
+    relockAllCards();
+    clearPinLinks(form);
+    clearFieldErrors(form);
+    syncEmptyLists();
     if (typeof spec.afterCancel === "function") spec.afterCancel(form);
     confirmed = null;
     if (form.dataset.applicationPending) {
@@ -48,8 +48,8 @@ function bindEditableCard(form, spec) {
         .forEach((button) => {
           button.disabled = false;
         });
-    } else if (typeof window.unlockActionButtons === "function") {
-      window.unlockActionButtons(form);
+    } else {
+      unlockActionButtons(form);
     }
   }
 
@@ -62,13 +62,11 @@ function bindEditableCard(form, spec) {
       return;
     }
     if (typeof spec.prepare === "function" && spec.prepare(form) === false) return;
-    if (window.adblockSaveBlocked?.(form)) return;
-    if (typeof window.discardOpenRows === "function" && !window.discardOpenRows(form)) return;
-    if (typeof window.holdOpenRows === "function") window.holdOpenRows(form);
-    const done = () => {
-      if (typeof window.releaseOpenRows === "function") window.releaseOpenRows(form);
-    };
-    const pending = window.submitCardForm(form, {
+    if (adblockSaveBlocked(form)) return;
+    if (!discardOpenRows(form)) return;
+    holdOpenRows(form);
+    const done = () => releaseOpenRows(form);
+    const pending = submitCardForm(form, {
       pack: spec.pack,
       waitMessage: form.dataset.editCard || form.dataset.waitSave,
     });
@@ -100,7 +98,7 @@ function bindEditableCard(form, spec) {
     event.preventDefault();
     saveCard();
   });
-  if (typeof window.lockCard === "function") window.lockCard(form);
+  lockCard(form);
 }
 
 function cardFields(form) {

@@ -1200,7 +1200,7 @@ def test_network_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
             "start": "100",
             "limit": "150",
             "leasetime": "12h",
-            "dhcp": "1",
+            "ignore": "0",
             "ipv6": "1",
             "internet": "0",
             "bridge": "1",
@@ -1235,6 +1235,42 @@ def test_network_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
     assert pool["ra"] == "disabled" and pool["dhcpv6"] == "disabled"
     assert "ra_slaac" not in pool and "ra_flags" not in pool
     assert state["service_calls"] == ["network", "dnsmasq", "odhcpd"]
+
+
+def test_lan_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
+    client, saved, _runtime, state, _directory = saved_runtime
+    payload = {
+        "csrf": "dev",
+        "ipaddr": "10.0.0.1",
+        "prefix": "24",
+        "start": "100",
+        "limit": "150",
+        "leasetime": "12h",
+        "ignore": "0",
+        "ipv6": "1",
+    }
+    enabled = client.post("/network/lan", data=payload, headers={"X-EZUI-Submit": "1"})
+    assert enabled.status_code == 200 and enabled.json()["ok"] is True
+    assert saved["network"]["lan"]["ip6assign"] == "60"
+    pool = saved["dhcp"]["lan"]
+    assert pool["ra"] == "server" and pool["dhcpv6"] == "server"
+    assert pool["ra_slaac"] == "1"
+    assert pool["ra_flags"] == ["managed-config", "other-config"]
+    assert "network" in state["service_calls"]
+    assert "odhcpd" in state["service_calls"]
+
+    state["service_calls"].clear()
+    disabled = client.post(
+        "/network/lan",
+        data={**payload, "ipv6": "0"},
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert disabled.status_code == 200 and disabled.json()["ok"] is True
+    assert "ip6assign" not in saved["network"]["lan"]
+    assert pool["ra"] == "disabled" and pool["dhcpv6"] == "disabled"
+    assert "ra_slaac" not in pool and "ra_flags" not in pool
+    assert "network" in state["service_calls"]
+    assert "odhcpd" in state["service_calls"]
 
 
 def test_general_trusted_rebind_domains_toggle_preserves_expert_entries(saved_runtime):

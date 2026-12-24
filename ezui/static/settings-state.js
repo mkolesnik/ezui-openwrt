@@ -17,9 +17,7 @@ const SSH_PRESET_SECONDS = (() => {
 let keyRowSeq = 0;
 
 function keyNow() {
-  return typeof window.routerNowSeconds === "function"
-    ? window.routerNowSeconds()
-    : Date.now() / 1000;
+  return window.routerNowSeconds();
 }
 
 function keyFormatRemaining(total) {
@@ -310,7 +308,7 @@ function applyKeyState(row, key) {
   if (blob) blob.textContent = row.dataset.keyBlob || "";
   const disc = row.querySelector("[data-key-disclosure]");
   const text = row.querySelector("[data-key-text]");
-  if (text) text.classList.add("hidden");
+  if (text) window.setShown(text, false, false);
   if (disc) {
     disc.textContent = ">";
     disc.setAttribute("aria-expanded", "false");
@@ -318,7 +316,7 @@ function applyKeyState(row, key) {
   }
   const clock = row.querySelector("[data-key-clock]");
   const panel = row.querySelector("[data-key-expiry-panel]");
-  if (panel) panel.classList.add("hidden");
+  if (panel) window.setShown(panel, false, false);
   if (clock) clock.setAttribute("aria-expanded", "false");
   const expiredTitle = row.querySelector("[data-key-title]");
   if (expiredTitle) {
@@ -420,7 +418,7 @@ function keyPanel(row) {
 
 function closeKeyPanel(row) {
   const panel = keyPanel(row);
-  if (panel) panel.classList.add("hidden");
+  if (panel) window.setShown(panel, false, true);
   row.querySelector("[data-key-clock]")?.setAttribute("aria-expanded", "false");
   const cancel = row.querySelector("[data-key-cancel-timer]");
   if (cancel?.dataset.armed) {
@@ -431,10 +429,10 @@ function closeKeyPanel(row) {
   }
 }
 
-function setDisclosure(row, open) {
+function setDisclosure(row, open, animate = false) {
   const text = row.querySelector("[data-key-text]");
   const disc = row.querySelector("[data-key-disclosure]");
-  if (text) text.classList.toggle("hidden", !open);
+  if (text) window.setShown(text, open, animate);
   if (disc) {
     disc.textContent = open ? "∨" : ">";
     disc.setAttribute("aria-expanded", String(open));
@@ -662,12 +660,12 @@ function commitOpenKeyTitleEdits(form) {
   });
 }
 
-function resetAddForm(form, clearDraft = true) {
+function resetAddForm(form, clearDraft = true, animate = false) {
   const open = form.querySelector("[data-ssh-add-open]");
   const addForm = form.querySelector("[data-ssh-add-form]");
   const input = form.querySelector("[data-ssh-add-input]");
   if (!open || !addForm || !input) return;
-  addForm.classList.add("hidden");
+  window.setShown(addForm, false, animate);
   open.classList.remove("hidden");
   input.classList.remove("bad");
   if (clearDraft) {
@@ -701,7 +699,7 @@ function showAddForm(form) {
   const input = form.querySelector("[data-ssh-add-input]");
   if (!open || !addForm || !input) return;
   open.classList.add("hidden");
-  addForm.classList.remove("hidden");
+  window.setShown(addForm, true, true);
   if (!input.value) {
     try {
       const draft = sessionStorage.getItem(SSH_ADD_DRAFT_KEY) || "";
@@ -735,7 +733,7 @@ function addDraftKeys(form) {
     list.append(row);
   });
   markKeysDirty(form);
-  resetAddForm(form);
+  resetAddForm(form, true, true);
   syncKeyWarnings(form);
   syncKeyEmpty(form);
   list.lastElementChild?.scrollIntoView({ block: "nearest" });
@@ -891,7 +889,7 @@ function bindKeyList(form) {
     if (disc) {
       const row = disc.closest("li[data-set]");
       if (!row) return;
-      setDisclosure(row, row.querySelector("[data-key-text]")?.classList.contains("hidden"));
+      setDisclosure(row, disc.getAttribute("aria-expanded") !== "true", true);
       return;
     }
     const clock = target.closest("[data-key-clock]");
@@ -900,9 +898,9 @@ function bindKeyList(form) {
       if (row?.dataset.keyBusy === "1") return;
       const panel = row && keyPanel(row);
       if (!row || !panel) return;
-      if (panel.classList.contains("hidden")) {
+      if (clock.getAttribute("aria-expanded") !== "true") {
         syncKeyRow(row);
-        panel.classList.remove("hidden");
+        window.setShown(panel, true, true);
         clock.setAttribute("aria-expanded", "true");
       } else {
         closeKeyPanel(row);
@@ -938,7 +936,7 @@ function bindKeyList(form) {
     const addCancel = target.closest("[data-ssh-add-cancel]");
     if (addCancel) {
       if (!keyRowIsEditing()) return;
-      resetAddForm(form);
+      resetAddForm(form, true, true);
       form.querySelector("[data-ssh-add-open]")?.focus();
       return;
     }
@@ -1003,7 +1001,7 @@ function bindKeyList(form) {
     if (target.matches("[data-ssh-add-input]") && event.key === "Escape") {
       event.preventDefault();
       if (!keyRowIsEditing()) return;
-      resetAddForm(form);
+      resetAddForm(form, true, true);
       form.querySelector("[data-ssh-add-open]")?.focus();
     }
   });
@@ -1146,7 +1144,6 @@ function packSshKeys(form) {
     form.append(confirmed);
   }
 }
-window.packSshKeys = packSshKeys;
 
 const generalForm = document.querySelector("#general-form");
 if (generalForm) {
@@ -1196,8 +1193,7 @@ function renderPassword(form) {
 function validatePassword(form) {
   const next = form.querySelector("#new-pass");
   const again = form.querySelector("#new-pass-2");
-  const ok =
-    typeof window.passwordOk === "function" ? window.passwordOk(next?.value || "") : false;
+  const ok = window.passwordOk(next?.value || "");
   next?.classList.toggle("bad", !ok);
   if (!ok) return false;
   const match = (next?.value || "") === (again?.value || "");
@@ -1225,7 +1221,7 @@ function captureTime(form) {
 function renderTime(form, state) {
   const timezone = form.querySelector("#timezone");
   if (timezone) timezone.value = state.timezone;
-  if (typeof window.setTimezone === "function") window.setTimezone(state.timezone);
+  window.setTimezone(state.timezone);
   const week = form.querySelector("#week-start");
   if (week) {
     week.value = state.week;

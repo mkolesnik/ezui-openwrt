@@ -16,13 +16,6 @@
 <span class="port-chip">{{ name }}{% if zone %} · {{ zone_display_name(zone).split('(')[0].strip() }}{% endif %}{{ port_plug(link) }}</span>
 {%- endmacro %}
 
-{% macro port_chips(ports, names, zone="") -%}
-{% set chosen = names or [] %}
-{% set ns = namespace(any=false) %}
-{% for port in ports %}{% if port.name in chosen %}{% set ns.any = true %}{% endif %}{% endfor %}
-{% if ns.any %}<span class="port-chips">{% for port in ports %}{% if port.name in chosen %}{{ port_chip(port.name, port.link, zone) }}{% endif %}{% endfor %}</span>{% endif %}
-{%- endmacro %}
-
 {% macro edit_tools(kind) -%}
 {{ tool(t('common.edit'), i.edit(), 'data-' ~ kind ~ '-edit') }}
 <span class="{{ kind }}-actions">
@@ -67,9 +60,9 @@
 {% macro tri_control(mode, action=None, scope="kid", disabled=False) -%}
 {# data-*-mode falls back to schedule; button highlight follows mode as given (empty = none on). #}
 <div class="tri" {% if scope == "all" %}data-all-mode{% else %}data-kid-mode{% endif %}="{{ mode or 'schedule' }}"{% if action %} data-tri-action="{{ action }}"{% endif %} role="group" aria-label="{{ t('common.tri_label') }}">
-  <button type="button" data-mode="block" class="{{ 'on' if mode == 'deny' else '' }}" aria-pressed="{{ 'true' if mode == 'deny' else 'false' }}"{% if disabled %} disabled{% endif %}>{{ i.block() }}<span class="tri-label">{{ t('common.block') }}</span></button>
-  <button type="button" data-mode="schedule" class="{{ 'on' if mode == 'schedule' else '' }}" aria-pressed="{{ 'true' if mode == 'schedule' else 'false' }}"{% if disabled %} disabled{% endif %}>{{ i.calendar() }}<span class="tri-label">{{ t('common.schedule') }}</span></button>
-  <button type="button" data-mode="allow" class="{{ 'on' if mode == 'allow' else '' }}" aria-pressed="{{ 'true' if mode == 'allow' else 'false' }}"{% if disabled %} disabled{% endif %}>{{ i.save() }}<span class="tri-label">{{ t('common.allow') }}</span></button>
+  <button type="button" data-mode="block" class="{{ 'on' if mode == 'deny' else '' }}" aria-pressed="{{ 'true' if mode == 'deny' else 'false' }}" aria-label="{{ t('common.block') }}"{% if disabled %} disabled{% endif %}>{{ i.block() }}<span class="tri-label">{{ t('common.block') }}</span></button>
+  <button type="button" data-mode="schedule" class="{{ 'on' if mode == 'schedule' else '' }}" aria-pressed="{{ 'true' if mode == 'schedule' else 'false' }}" aria-label="{{ t('common.schedule') }}"{% if disabled %} disabled{% endif %}>{{ i.calendar() }}<span class="tri-label">{{ t('common.schedule') }}</span></button>
+  <button type="button" data-mode="allow" class="{{ 'on' if mode == 'allow' else '' }}" aria-pressed="{{ 'true' if mode == 'allow' else 'false' }}" aria-label="{{ t('common.allow') }}"{% if disabled %} disabled{% endif %}>{{ i.save() }}<span class="tri-label">{{ t('common.allow') }}</span></button>
 </div>
 {%- endmacro %}
 

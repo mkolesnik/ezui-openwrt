@@ -88,6 +88,25 @@ def list() -> list[dict]:
     return pools
 
 
+def ipv6_changes(body: dict, enabled: bool) -> dict[str, str | list[str] | None]:
+    changes: dict[str, str | list[str] | None] = {}
+    if enabled:
+        for option, value in (("ra", "server"), ("dhcpv6", "server"), ("ra_slaac", "1")):
+            if str(body.get(option) or "") != value:
+                changes[option] = value
+        flags = ["managed-config", "other-config"]
+        if uci.as_list(body.get("ra_flags")) != flags:
+            changes["ra_flags"] = flags
+    else:
+        for option in ("ra", "dhcpv6"):
+            if str(body.get(option) or "") != "disabled":
+                changes[option] = "disabled"
+        for option in ("ra_slaac", "ra_flags"):
+            if option in body:
+                changes[option] = None
+    return changes
+
+
 def write(
     network: str,
     *,
@@ -150,28 +169,12 @@ def write(
         uci.delete("dhcp", section, "ignore")
         changed = True
     if ipv6 is not None:
-        if ipv6:
-            for option, value in (
-                ("ra", "server"),
-                ("dhcpv6", "server"),
-                ("ra_slaac", "1"),
-            ):
-                if str(current.get(option) or "") != value:
-                    uci.set_option("dhcp", section, option, value)
-                    changed = True
-            flags = ["managed-config", "other-config"]
-            if uci.as_list(current.get("ra_flags")) != flags:
-                uci.set_option("dhcp", section, "ra_flags", flags)
-                changed = True
-        else:
-            for option in ("ra", "dhcpv6"):
-                if str(current.get(option) or "") != "disabled":
-                    uci.set_option("dhcp", section, option, "disabled")
-                    changed = True
-            for option in ("ra_slaac", "ra_flags"):
-                if option in current:
-                    uci.delete("dhcp", section, option)
-                    changed = True
+        for option, value in ipv6_changes(current, ipv6).items():
+            if value is None:
+                uci.delete("dhcp", section, option)
+            else:
+                uci.set_option("dhcp", section, option, value)
+            changed = True
     return changed
 
 

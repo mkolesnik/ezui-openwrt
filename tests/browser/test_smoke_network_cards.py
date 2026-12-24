@@ -93,6 +93,48 @@ def test_new_network_default_follows_lan(ezui, sweep_lab_resources) -> None:
     form = network_env.blank_form(ezui.page)
     expect(form.locator('input[name="ipaddr"]')).to_have_value(expected)
     assert form.locator("select[data-k='end']").input_value() == str(subnet.prefixlen)
+    network_env.open_advanced(form)
+    assert form.locator("[data-dhcp-toggle]").is_checked()
+    expect(form.locator("[data-dhcp-fields]")).to_be_visible()
+    ipv6 = form.locator('[data-dhcp-fields] input[name="ipv6"]')
+    assert ipv6.count() == 1 and not ipv6.is_checked()
+    assert network_env.ipv6_is_last(form)
+    vlan = form.locator("[data-vlan]")
+    assert not vlan.is_checked()
+    expect(form.locator("[data-vlan-on]")).to_be_hidden()
+    vlan.check()
+    vlan_card = form.locator("[data-vlan-on]")
+    expect(vlan_card).to_be_visible()
+    assert vlan_card.evaluate("el => getComputedStyle(el).borderTopStyle") == "solid"
+    assert "fold" in vlan_card.evaluate("el => el.parentElement?.className || ''")
+    assert "max-height" in vlan_card.evaluate(
+        "el => getComputedStyle(el.parentElement).transitionProperty"
+    )
+    vid = form.locator("[data-vlan-id]")
+    assert not vid.is_disabled()
+    measure = vid.evaluate(
+        """el => {
+          const cs = getComputedStyle(el);
+          const ctx = document.createElement("canvas").getContext("2d");
+          ctx.font = cs.font || `${cs.fontSize} ${cs.fontFamily}`;
+          const box = el.getBoundingClientRect();
+          const content = box.width - parseFloat(cs.paddingLeft)
+            - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth)
+            - parseFloat(cs.borderRightWidth);
+          return {content, placeholder: ctx.measureText(el.placeholder).width};
+        }"""
+    )
+    assert measure["content"] >= measure["placeholder"]
+    dhcp = form.locator("[data-dhcp-toggle]")
+    dhcp.uncheck()
+    expect(form.locator("[data-dhcp-fields]")).to_be_hidden()
+    expect(ipv6).to_be_hidden()
+    assert not form.locator("[data-k='lease']").is_disabled()
+    assert not form.locator("[data-k='ds3']").is_disabled()
+    assert not ipv6.is_disabled()
+    dhcp.check()
+    expect(form.locator("[data-dhcp-fields]")).to_be_visible()
+    expect(ipv6).to_be_visible()
     form.locator("[data-net-cancel]").click()
     expect(form).to_have_count(0)
 

@@ -39,7 +39,7 @@
     </div>
     <p class="hint hidden" id="safe-search-note">{{ t('adblock.safesearch_hint_1') }}<br>{{ t('adblock.safesearch_hint_2') }}<br>{{ t('adblock.safesearch_hint_3') }}</p>
   </div>
-  <div data-k="advanced" class="hidden">
+  <div class="hidden" data-k="advanced">
     <input type="hidden" name="ai_descriptions" value="0">
     <div class="toggle">
       <div class="toggle-head">
@@ -48,13 +48,15 @@
       </div>
       <p class="hint hidden" id="ai-descriptions-note">{{ t('adblock.ai_descriptions_hint_1') }}<br>{{ t('adblock.ai_descriptions_hint_2') }}<br>{{ t('adblock.ai_descriptions_hint_3') }}</p>
     </div>
-    <label class="ai-key"><span class="with-help"><span class="lab">{{ t('adblock.api_key') }}</span>{{ m.help_note('ai-key-note', t('adblock.about_api_key')) }}</span>
-      <span class="pw-field">
-        <input type="text" id="pollinations-key" name="pollinations_key" value="" maxlength="1023" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="{{ t('adblock.key_placeholder_keep') if settings.key_set else t('adblock.key_placeholder_new') }}">
-        <b class="readout">{{ settings.key_preview if settings.key_set else t('adblock.key_not_set') }}</b>
-      </span>
-    </label>
-    <p class="hint hidden" id="ai-key-note">{{ t('adblock.api_key_hint_1')|safe }}<br>{{ t('adblock.api_key_hint_2') }}</p>
+    <div class="toggle-card{% if not settings.ai_descriptions %} hidden{% endif %}" data-ai-key-card>
+      <label class="ai-key"><span class="with-help"><span class="lab">{{ t('adblock.api_key') }}</span>{{ m.help_note('ai-key-note', t('adblock.about_api_key')) }}</span>
+        <span class="pw-field">
+          <input type="text" id="pollinations-key" name="pollinations_key" value="" maxlength="1023" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="{{ t('adblock.key_placeholder_keep') if settings.key_set else t('adblock.key_placeholder_new') }}">
+          <b class="readout">{{ settings.key_preview if settings.key_set else t('adblock.key_not_set') }}</b>
+        </span>
+      </label>
+      <p class="hint hidden" id="ai-key-note">{{ t('adblock.api_key_hint_1')|safe }}<br>{{ t('adblock.api_key_hint_2') }}</p>
+    </div>
   </div>
 </form>
 <form class="card plain" id="feed-root" method="post" action="/adblock/feeds" data-edit-card="{{ t('adblock.will_restart') }}">
@@ -62,8 +64,8 @@
   <div class="card-head">
     <h2>{{ t('adblock.block_lists') }} {{ m.help_note('block-lists-note', t('adblock.about_block_lists')) }}</h2>
     <div class="card-tools">
-      <label class="mode adv-check"><input type="checkbox" id="show-advanced" data-mode><span><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
       <button type="button" class="quiet with-ico hidden" data-feed-refresh aria-label="{{ t('adblock.refresh_descriptions') }}"{% if not feed_init.done and not feed_init.error %} disabled{% endif %}>{{ i.iface_restart() }}<span class="btn-label">{{ t('adblock.refresh_descriptions') }}</span></button>
+      <label class="mode adv-check"><input type="checkbox" id="show-advanced" data-mode><span><span class="adv-long">{{ t('network.advanced') }}</span><span class="adv-short">{{ t('network.adv_short') }}</span></span></label>
       {{ m.edit_tools('set') }}
     </div>
   </div>

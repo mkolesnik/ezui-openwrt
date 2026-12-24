@@ -13,6 +13,14 @@ def _address_body(ipaddr: str | None, netmask: str | None) -> dict[str, str]:
     }
 
 
+def ipv6_changes(body: dict, enabled: bool) -> dict[str, str | None]:
+    assigned = str(body.get("ip6assign") or "").strip()
+    active = assigned.isdigit() and int(assigned) > 0
+    if enabled:
+        return {} if active else {"ip6assign": "60"}
+    return {"ip6assign": None} if "ip6assign" in body else {}
+
+
 def write(
     name: str,
     *,
@@ -55,13 +63,11 @@ def write(
         uci.delete("network", name, "ezui_vid")
         changed = True
     if ipv6 is not None:
-        assigned = str(body.get("ip6assign") or "").strip()
-        if ipv6:
-            if not (assigned.isdigit() and int(assigned) > 0):
-                uci.set_option("network", name, "ip6assign", "60")
-                changed = True
-        elif "ip6assign" in body:
-            uci.delete("network", name, "ip6assign")
+        for option, value in ipv6_changes(body, ipv6).items():
+            if value is None:
+                uci.delete("network", name, option)
+            else:
+                uci.set_option("network", name, option, value)
             changed = True
     return changed
 

@@ -30,6 +30,7 @@ try:
         create_client_commands,
         delete_client_commands,
         dhcp_client_commands,
+        lan_ipv6_enabled,
     )
 except ImportError:
     from tests.lab_env import (
@@ -40,6 +41,7 @@ except ImportError:
         create_client_commands,
         delete_client_commands,
         dhcp_client_commands,
+        lan_ipv6_enabled,
     )
 
 KID_MAC = "52:54:00:11:22:33"
@@ -424,6 +426,8 @@ def lan_post_fields() -> dict:
     }
     if str(dhcp.get("dhcpv4") or "") == "disabled" or str(dhcp.get("ignore") or "") == "1":
         fields["ignore"] = "1"
+    if lan_ipv6_enabled(lan, dhcp):
+        fields["ipv6"] = "1"
     return fields
 
 
@@ -772,47 +776,39 @@ def weak_password_rejected(http: Client) -> None:
     check("password" in text.lower() or "meet" in text.lower(), "setup surfaces a password error")
 
 
-def wan_input_accept_refused(http: Client) -> None:
-    """WAN zone card must refuse input=ACCEPT without writing firewall UCI."""
+def wan_input_accept_allowed(http: Client) -> None:
+    """WAN zone card can allow router access through the policy toggle."""
     before = sh(["uci", "-X", "show", "firewall"])
     fw = http.get("/firewall")
-    check('id="wan"' in fw, "lab firewall page has no wan zone card")
+    check(
+        "data-policy-toggle" in fw and 'name="input"' in fw,
+        "firewall policy controls are toggles with hidden state",
+    )
     card = form_by_id(fw, "wan")
+    check('id="wan"' in fw, "lab firewall page has no wan zone card")
 
     action = card.split('action="', 1)[1].split('"', 1)[0]
     zone_id = urllib.parse.unquote(action.rsplit("/", 1)[-1])
-    section, zone = firewall_zone(zone_id)
-    network = zone.get("network") or "wan"
-    if isinstance(network, list):
-        network = " ".join(network)
-    status, _loc, text = http.open(
-        action,
-        {
+    _section, zone = firewall_zone(zone_id)
+    original = str(zone.get("input") or "REJECT")
+
+    def payload(value: str) -> dict[str, str]:
+        return {
             "csrf": "dev",
-            "input": "ACCEPT",
+            "input": value,
             "output": str(zone.get("output") or "ACCEPT"),
-            "forward": str(zone.get("forward") or "REJECT"),
-            "network": network,
             "masq": "1" if str(zone.get("masq") or "") == "1" else "0",
-            "internet_set": "1",
-            "internet": "0",
-            "rules_save": "1",
-            "redir_save": "1",
-            "redir_src_zone": str(zone.get("name") or "wan"),
-            "redir_dest_zone": "lan",
-        },
-        follow=False,
-    )
-    check(status == 400, f"wan input ACCEPT is refused ({status})")
-    lowered = text.lower()
-    check(
-        "reject or drop" in lowered or "wan input" in lowered,
-        "wan refuse surfaces the WAN input rule error",
-    )
-    check(
-        sh(["uci", "-X", "show", "firewall"]) == before,
-        "refused wan save leaves firewall uci unchanged",
-    )
+        }
+
+    status, _loc, _text = http.open(action, payload("ACCEPT"), follow=False)
+    check(status in {200, 303}, f"wan input ACCEPT is saved ({status})")
+    _section, saved = firewall_zone(zone_id)
+    check(saved.get("input") == "ACCEPT", "wan input ACCEPT is stored")
+    status, _loc, _text = http.open(action, payload(original), follow=False)
+    check(status in {200, 303}, f"wan input is restored ({status})")
+    _section, restored = firewall_zone(zone_id)
+    check(restored.get("input") == original, "wan input original value is restored")
+    check(sh(["uci", "-X", "show", "firewall"]) == before, "wan input test leaves uci unchanged")
 
 
 def firewall_policy_topology(http: Client) -> None:
@@ -881,7 +877,7 @@ def vlans(http: Client, clean: Cleanup) -> None:
             "vid": str(VLAN_VID),
             "ipaddr": VLAN_IP,
             "prefix": "24",
-            "dhcp": "1",
+            "ignore": "0",
         },
     )
     network = uci_show("network")
@@ -1075,7 +1071,7 @@ def vlan_identity_pair(http: Client, clean: Cleanup) -> None:
                 "vid": str(vid),
                 "ipaddr": ip,
                 "prefix": "24",
-                "dhcp": "1",
+                "ignore": "0",
             },
         )
         network = uci_show("network")
@@ -1591,7 +1587,7 @@ def main() -> None:
         shell(http)
         bad_lan_save(http)
         weak_password_rejected(http)
-        wan_input_accept_refused(http)
+        wan_input_accept_allowed(http)
         firewall_policy_topology(http)
         forwarding(http, clean)
         fixed_host(http, clean)

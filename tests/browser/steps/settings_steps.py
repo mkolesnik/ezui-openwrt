@@ -11,7 +11,7 @@ from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
 from tests.browser.support.waits import wait_for_post_save
-from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_SERVICE_TIMEOUT_S
+from tests.timeouts import E2E_SERVICE_TIMEOUT_S
 
 _GENERAL = "#general-form"
 _PASSWORD = "#password-form"
@@ -130,19 +130,17 @@ def hostname_limit(ezui: EzuiBrowser) -> None:
     assert host.get_attribute("maxlength") == "63"
 
 
-@then("the General card should hide SSH controls until Advanced")
-def general_advanced_hidden(ezui: EzuiBrowser) -> None:
+@then("the General card should show its controls without an Advanced control")
+def general_controls_visible(ezui: EzuiBrowser) -> None:
     form = _general_form(ezui)
     assert form.locator("#hostname").is_visible()
-    assert not form.locator("#trusted-rebind-domains").is_visible()
-    assert not form.locator("#ssh-on").is_visible()
-    assert not form.locator("#ssh-password").is_visible()
-    assert not form.locator("[data-k='advanced']").is_visible()
-
-
-@when("I open the General Advanced section")
-def open_general_advanced(ezui: EzuiBrowser) -> None:
-    _open_general_advanced(ezui)
+    assert form.locator("#trusted-rebind-domains").is_visible()
+    assert form.locator("#ssh-on").is_visible()
+    assert form.locator("input[data-mode]").count() == 0
+    assert form.locator("[data-k='advanced']").count() == 0
+    ops = ezui.page.locator("#operations-advanced")
+    assert ops.locator("input[data-mode]").count() == 0
+    expect(ops.locator("#restart-services")).to_be_visible()
 
 
 def _toggle_label(ezui: EzuiBrowser, selector: str) -> str:
@@ -151,7 +149,6 @@ def _toggle_label(ezui: EzuiBrowser, selector: str) -> str:
 
 @then("SSH should use the common dimmed-or-editable switch")
 def ssh_switch(ezui: EzuiBrowser) -> None:
-    _open_general_advanced(ezui)
     box = ezui.page.locator("#ssh-on")
     assert box.is_visible()
     assert _toggle_label(ezui, "#ssh-on") == "Allow SSH access"
@@ -162,27 +159,45 @@ def ssh_switch(ezui: EzuiBrowser) -> None:
 
 @then("SSH Keys should appear only when SSH is on")
 def ssh_keys_toggle(ezui: EzuiBrowser) -> None:
-    _open_general_advanced(ezui)
+    form = _general_form(ezui)
+    dependent = form.locator("[data-ssh-dependent]")
+    password = ezui.page.locator("#ssh-password")
     keys = ezui.page.locator("#ssh-keys")
     box = ezui.page.locator("#ssh-on")
+    assert dependent.evaluate("el => getComputedStyle(el).borderTopStyle") == "solid"
     if box.is_checked():
-        assert not keys.evaluate("el => el.classList.contains('hidden')")
+        expect(dependent).to_be_visible()
+        expect(password).to_be_visible()
+        expect(keys).to_be_visible()
+        box.click()
+        expect(dependent).to_be_hidden()
+        assert not password.is_disabled()
+        box.click()
+        expect(dependent).to_be_visible()
     else:
-        assert keys.evaluate("el => el.classList.contains('hidden')")
+        expect(dependent).to_be_hidden()
         box.click()
-        assert not keys.evaluate("el => el.classList.contains('hidden')")
+        expect(dependent).to_be_visible()
+        expect(password).to_be_visible()
         box.click()
-        assert keys.evaluate("el => el.classList.contains('hidden')")
+        expect(dependent).to_be_hidden()
+    assert "fold" in dependent.evaluate("el => el.parentElement?.className || ''")
+    assert "max-height" in dependent.evaluate(
+        "el => getComputedStyle(el.parentElement).transitionProperty"
+    )
 
 
 @then("SSH options should have help controls")
 def ssh_help_controls(ezui: EzuiBrowser) -> None:
-    _open_general_advanced(ezui)
+    dependent = _general_form(ezui).locator("[data-ssh-dependent]")
     for note_id in ("ssh-access-note", "ssh-password-note", "ssh-keys-note"):
         button = ezui.page.locator(f'[data-note="{note_id}"]')
         note = ezui.page.locator(f"#{note_id}")
         expect(button).to_be_visible()
         expect(note).to_be_hidden()
+        if note_id != "ssh-access-note":
+            assert note.evaluate("el => !!el.closest('[data-ssh-dependent]')")
+            expect(dependent).to_be_visible()
         button.click()
         expect(note).to_be_visible()
         assert note.inner_text().strip()
@@ -196,6 +211,27 @@ def password_eye_controls(ezui: EzuiBrowser) -> None:
     eyes = form.locator("button.icon.eye")
     want = 3 if form.locator("input[name='current']").count() else 2
     assert eyes.count() >= want
+    boxes = eyes.evaluate_all(
+        """els => els.map(el => {
+          const input = el.parentElement?.querySelector("input");
+          if (!input) return null;
+          const e = el.getBoundingClientRect();
+          const i = input.getBoundingClientRect();
+          if (!e.width || !i.width) return null;
+          return {
+            inside: e.left >= i.left && e.right <= i.right + 1 &&
+              e.top >= i.top && e.bottom <= i.bottom + 1,
+            rightGap: i.right - e.right,
+            eyeWidth: e.width,
+            inputWidth: i.width,
+          };
+        }).filter(Boolean)"""
+    )
+    assert len(boxes) >= want
+    for box in boxes:
+        assert box["inside"]
+        assert 0 <= box["rightGap"] <= 8
+        assert box["eyeWidth"] < box["inputWidth"] / 2
 
 
 @then("the same live rules as first run should apply")
@@ -225,23 +261,65 @@ def password_cancel_reset(ezui: EzuiBrowser) -> None:
 @then("Backup and restart actions should show icons and visible labels")
 def operations_actions(ezui: EzuiBrowser) -> None:
     ops = ezui.page.locator("section.card > .ops")
-    assert ops.locator("a.with-ico svg, button.with-ico svg").count() >= 3
+    assert ops.locator("a.with-ico svg, button.with-ico svg").count() >= 4
     for label in ("Download backup", "Restore backup", "Restart"):
         assert ops.locator(".btn-label", has_text=label).first.is_visible()
-    assert ezui.page.locator("#operations-advanced label.adv-check").is_visible()
-    assert not ezui.page.locator("#restart-services").is_visible()
-    _open_operations_advanced(ezui)
+
+    def visible_boxes() -> list[dict[str, float]]:
+        boxes = [
+            box
+            for item in ops.locator("a.with-ico, button.with-ico").all()
+            if (box := item.bounding_box()) is not None
+        ]
+        assert boxes
+        assert max(box["y"] for box in boxes) - min(box["y"] for box in boxes) <= 2
+        assert max(box["height"] for box in boxes) - min(box["height"] for box in boxes) <= 1
+        return boxes
+
+    boxes = visible_boxes()
+    assert len(boxes) == 4
+    assert ezui.page.locator("#operations-advanced input[data-mode]").count() == 0
+    expect(ops.locator("#restart-services .btn-label")).to_have_text("Restart services")
     restart = ezui.page.locator("#reboot").bounding_box()
     restart_services = ezui.page.locator("#restart-services").bounding_box()
     assert restart and restart_services
-    assert restart_services["y"] >= restart["y"] + restart["height"] + 6
+    assert restart_services["x"] > restart["x"]
+    inner_left, inner_right = ezui.page.locator("#operations-advanced").evaluate(
+        """el => {
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return [
+            r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft),
+            r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight),
+          ];
+        }"""
+    )
+    left_gap = min(box["x"] for box in boxes) - inner_left
+    right_gap = inner_right - max(box["x"] + box["width"] for box in boxes)
+    assert abs(left_gap - right_gap) <= 1.5
 
 
-@then("the Restart label should become Confirm")
+@then("Restart should arm with its label unchanged")
 def restart_confirm_label(ezui: EzuiBrowser) -> None:
     btn = ezui.page.locator("#reboot")
     text = btn.locator(".btn-label").inner_text().strip()
-    assert text == "Confirm"
+    assert text == "Restart"
+    assert "armed" in (btn.get_attribute("class") or "")
+    animation = btn.evaluate(
+        """el => {
+          const cs = getComputedStyle(el);
+          const effect = el.getAnimations()[0]?.effect;
+          return {
+            name: cs.animationName,
+            iterations: cs.animationIterationCount,
+            opacity: effect ? effect.getKeyframes().map(k => k.opacity) : [],
+          };
+        }"""
+    )
+    assert animation["name"] == "armed-flash"
+    assert animation["iterations"] == "infinite"
+    assert "1" in animation["opacity"]
+    assert "0.5" in animation["opacity"]
 
 
 @then("Restart should restore after confirm expiry")
@@ -250,6 +328,14 @@ def restart_confirm_expires(ezui: EzuiBrowser) -> None:
     label = btn.locator(".btn-label")
     ezui.page.clock.fast_forward(6000)
     assert label.inner_text().strip() == "Restart"
+    assert "armed" not in (btn.get_attribute("class") or "")
+    restored = btn.evaluate(
+        """el => {
+          const cs = getComputedStyle(el);
+          return {animation: cs.animationName, opacity: cs.opacity};
+        }"""
+    )
+    assert restored == {"animation": "none", "opacity": "1"}
 
 
 _TIME = "#time-settings"
@@ -495,77 +581,6 @@ def _general_form(ezui: EzuiBrowser):
     return ezui.page.locator(_GENERAL)
 
 
-def _open_general_advanced(ezui: EzuiBrowser) -> None:
-    form = _general_form(ezui)
-    toggle = form.locator("input[data-mode]")
-    if not toggle.is_checked():
-        toggle.check()
-    expect(form.locator("[data-k='advanced']")).to_be_visible()
-
-
-@when("I open the Backup and restart Advanced section")
-def open_operations_advanced_step(ezui: EzuiBrowser) -> None:
-    _open_operations_advanced(ezui)
-
-
-@when("I close the General Advanced section")
-def close_general_advanced_step(ezui: EzuiBrowser) -> None:
-    form = _general_form(ezui)
-    toggle = form.locator("input[data-mode]")
-    if toggle.is_checked():
-        toggle.uncheck()
-    panel = form.locator("[data-k='advanced']")
-    panel.wait_for(state="hidden", timeout=BROWSER_TIMEOUT_MS)
-    assert not panel.is_visible()
-
-
-@when("I reload the settings page")
-def reload_settings_page(ezui: EzuiBrowser) -> None:
-    ezui.page.reload()
-
-
-@then("the General and Backup and restart Advanced sections should be closed")
-def settings_advanced_sections_closed(ezui: EzuiBrowser) -> None:
-    assert not _general_form(ezui).locator("input[data-mode]").is_checked()
-    assert not _general_form(ezui).locator("[data-k='advanced']").is_visible()
-    assert not ezui.page.locator("#operations-advanced input[data-mode]").is_checked()
-    assert not ezui.page.locator("#operations-advanced [data-k='advanced']").is_visible()
-
-
-@then("the General Advanced section should be open")
-def general_advanced_section_open(ezui: EzuiBrowser) -> None:
-    assert _general_form(ezui).locator("input[data-mode]").is_checked()
-    assert _general_form(ezui).locator("[data-k='advanced']").is_visible()
-
-
-@then("the General Advanced section should be closed")
-def general_advanced_section_closed(ezui: EzuiBrowser) -> None:
-    assert not _general_form(ezui).locator("input[data-mode]").is_checked()
-    assert not _general_form(ezui).locator("[data-k='advanced']").is_visible()
-
-
-@then("the Backup and restart Advanced section should be closed")
-def operations_advanced_section_closed(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator("#operations-advanced")
-    assert not card.locator("input[data-mode]").is_checked()
-    assert not card.locator("[data-k='advanced']").is_visible()
-
-
-@then("the Backup and restart Advanced section should be open")
-def operations_advanced_section_open(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator("#operations-advanced")
-    assert card.locator("input[data-mode]").is_checked()
-    assert card.locator("[data-k='advanced']").is_visible()
-
-
-def _open_operations_advanced(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator("#operations-advanced")
-    toggle = card.locator("input[data-mode]")
-    if not toggle.is_checked():
-        toggle.check()
-    assert toggle.is_checked()
-
-
 def _system_section() -> dict:
     for body in lab_router.uci_sections("system").values():
         if body.get(".type") == "system":
@@ -622,7 +637,6 @@ def add_disposable_ssh_key_without_saving(ezui: EzuiBrowser) -> None:
     key = _disposable_key(ezui)
     form = _general_form(ezui)
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     box = ezui.page.locator("#ssh-on")
     if not box.is_checked():
         box.check()
@@ -640,7 +654,6 @@ def save_general_card(ezui: EzuiBrowser) -> None:
 def add_draft_special_key(ezui: EzuiBrowser) -> None:
     form = _general_form(ezui)
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     value = 'command="echo hi",@cert-authority ' + _disposable_key(ezui)
     _add_ssh_key_draft(form, value)
 
@@ -717,7 +730,6 @@ def _remove_ssh_key(ezui: EzuiBrowser, marker: str) -> None:
     if row.count() == 0:
         return
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     delete = row.locator("[data-row-del]")
     delete.click()
     if row.count() and "armed" in (delete.get_attribute("class") or ""):
@@ -735,7 +747,6 @@ def add_disposable_ssh_key(ezui: EzuiBrowser) -> None:
     key = _disposable_key(ezui)
     form = _general_form(ezui)
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     box = ezui.page.locator("#ssh-on")
     if not box.is_checked():
         box.check()
@@ -774,7 +785,7 @@ def hide_disposable_ssh_key(ezui: EzuiBrowser) -> None:
 @then("the full disposable SSH key should be hidden")
 def disposable_ssh_key_hidden(ezui: EzuiBrowser) -> None:
     row = _disposable_row(ezui)
-    assert row.locator("[data-key-text]").is_hidden()
+    expect(row.locator("[data-key-text]")).to_be_hidden()
 
 
 @when("I rename the disposable SSH key comment")
@@ -782,10 +793,10 @@ def rename_disposable_ssh_key_comment(ezui: EzuiBrowser) -> None:
     import secrets
 
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     row = _disposable_row(ezui)
     assert row.count() == 1
     row.locator("[data-key-title]").click()
+    expect(row.locator("[data-key-title]")).to_be_hidden()
     comment = "ezui-browser-renamed-" + secrets.token_hex(4)
     field = row.locator(".ssh-key-title-input")
     field.fill(comment)
@@ -793,6 +804,7 @@ def rename_disposable_ssh_key_comment(ezui: EzuiBrowser) -> None:
     setattr(ezui, "_disposable_new_comment", comment)
     updated = _general_form(ezui).locator("[data-ssh-keys] > li[data-set]", has_text=comment)
     assert updated.count() == 1
+    expect(updated.locator("[data-key-title]")).to_be_visible()
     assert comment in updated.locator("[data-key-title]").inner_text()
 
 
@@ -801,14 +813,15 @@ def type_new_disposable_ssh_key_comment(ezui: EzuiBrowser) -> None:
     import secrets
 
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     row = _disposable_row(ezui)
     assert row.count() == 1
     row.locator("[data-key-title]").click()
+    expect(row.locator("[data-key-title]")).to_be_hidden()
     comment = "ezui-browser-renamed-" + secrets.token_hex(4)
     field = row.locator(".ssh-key-title-input")
     field.fill(comment)
     assert field.input_value() == comment
+    expect(row.locator("[data-key-title]")).to_be_hidden()
     setattr(ezui, "_disposable_new_comment", comment)
 
 
@@ -836,7 +849,6 @@ def disposable_ssh_key_gone(ezui: EzuiBrowser) -> None:
 @when("I choose a 1-hour timer for the disposable SSH key")
 def choose_timer_for_disposable_key(ezui: EzuiBrowser) -> None:
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     row = _disposable_row(ezui)
     assert row.count() == 1
     _open_key_timer(row)
@@ -859,7 +871,6 @@ def disposable_key_timer_shown(ezui: EzuiBrowser) -> None:
 @when("I disable the disposable SSH key")
 def disable_disposable_key(ezui: EzuiBrowser) -> None:
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     row = _disposable_row(ezui)
     box = row.locator("[data-key-enabled]")
     if box.is_checked():
@@ -891,7 +902,6 @@ def disposable_key_enabled_with_timer(ezui: EzuiBrowser) -> None:
 @when("I remove the disposable SSH key timer")
 def remove_disposable_timer(ezui: EzuiBrowser) -> None:
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     row = _disposable_row(ezui)
     row.locator("[data-key-clock]").click()
     assert row.locator("[data-key-expiry-summary]").is_visible()
@@ -915,7 +925,6 @@ def disposable_key_without_timer(ezui: EzuiBrowser) -> None:
 @when("I leave only the last enabled SSH key enabled in the draft")
 def leave_last_enabled_key(ezui: EzuiBrowser) -> None:
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     rows = _ssh_key_rows(ezui)
     count = rows.count()
     assert count >= 1
@@ -1090,7 +1099,6 @@ def restore_ssh_password_setting(ezui: EzuiBrowser) -> None:
     open_settings_page(ezui)
     form = _general_form(ezui)
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     box = ezui.page.locator("#ssh-password")
     if not box.is_checked():
         box.click()
@@ -1164,7 +1172,6 @@ def _restore_trusted_rebind_domains(ezui: EzuiBrowser) -> None:
         return
     _wait_adblock_idle()
     _ensure_general_editing(ezui)
-    _open_general_advanced(ezui)
     box.click()
     wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
     _wait_adblock_idle()
@@ -1272,17 +1279,11 @@ def _expect_key_action(ezui: EzuiBrowser):
     )
 
 
-def _open_view_advanced(ezui: EzuiBrowser):
+@when("I set a temporary access timer for the disposable SSH key from view")
+def set_view_key_timer(ezui: EzuiBrowser) -> None:
     open_settings_page(ezui)
     form = _general_form(ezui)
     assert "editing" not in (form.get_attribute("class") or "")
-    _open_general_advanced(ezui)
-    return form
-
-
-@when("I set a temporary access timer for the disposable SSH key from view")
-def set_view_key_timer(ezui: EzuiBrowser) -> None:
-    _open_view_advanced(ezui)
     row = _disposable_row(ezui)
     assert row.count() == 1
     row.locator("[data-key-clock]").click()
@@ -1300,7 +1301,6 @@ def set_view_key_timer(ezui: EzuiBrowser) -> None:
 def disable_view_key(ezui: EzuiBrowser) -> None:
     form = _general_form(ezui)
     assert "editing" not in (form.get_attribute("class") or "")
-    _open_general_advanced(ezui)
     row = _disposable_row(ezui)
     assert row.count() == 1
     box = row.locator("[data-key-enabled]")
@@ -1317,7 +1317,6 @@ def disable_view_key(ezui: EzuiBrowser) -> None:
 def enable_view_key(ezui: EzuiBrowser) -> None:
     form = _general_form(ezui)
     assert "editing" not in (form.get_attribute("class") or "")
-    _open_general_advanced(ezui)
     row = _disposable_row(ezui)
     assert row.count() == 1
     box = row.locator("[data-key-enabled]")
@@ -1334,7 +1333,6 @@ def enable_view_key(ezui: EzuiBrowser) -> None:
 def remove_view_key_timer(ezui: EzuiBrowser) -> None:
     form = _general_form(ezui)
     assert "editing" not in (form.get_attribute("class") or "")
-    _open_general_advanced(ezui)
     row = _disposable_row(ezui)
     row.locator("[data-key-clock]").click()
     expect(row.locator("[data-key-expiry-summary]")).to_be_visible()

@@ -38,10 +38,12 @@ function fillDeviceName(cell, row) {
     unknown.textContent = t("device.unknown");
     cell.append(unknown);
   }
+  const tags = document.createElement("span");
+  tags.className = "device-tags";
   const tag = kindTag(row.category);
-  if (tag) cell.append(tag);
+  if (tag) tags.append(tag);
+  cell.append(tags);
 }
-window.fillDeviceName = fillDeviceName;
 
 function kidTagHtml(name, childId) {
   const safe = String(name).replace(/</g, "");
@@ -129,7 +131,6 @@ function applySeenFilterStateFromCookie() {
     box.checked = seenFilterState(seenScope(box)).iot;
   });
 }
-window.applySeenFilterStateFromCookie = applySeenFilterStateFromCookie;
 
 function labelHeads(table) {
   if (!table) return;
@@ -282,8 +283,13 @@ function markMarquees(root) {
       box.append(inner);
       cell.append(box);
     }
-    if (tags.length) cell.classList.add("who");
-    tags.forEach((tag) => cell.append(tag));
+    if (tags.length) {
+      cell.classList.add("who");
+      const wrap = document.createElement("span");
+      wrap.className = "device-tags";
+      tags.forEach((tag) => wrap.append(tag));
+      cell.append(wrap);
+    }
   });
   const boxes = root ? root.querySelectorAll(".marquee") : document.querySelectorAll(".marquee");
   boxes.forEach(fitMarquee);
@@ -322,6 +328,7 @@ function rowCountsForSeen(row) {
 
 const MAC_HINT = t("validation.mac");
 const PIN_ICON = svgIcon("pin");
+const PIN_OFF_ICON = svgIcon("pin-off");
 const PORT_PATTERN = "(?:[1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5])";
 
 function motionOn() {
@@ -716,10 +723,15 @@ function syncFieldReadouts(root) {
         })
         .filter(Boolean)
         .join(" ");
-      const wanDhcp = document.querySelector("#wan-proto")?.checked;
-      const blankDns = !text && bits.some((el) => el.matches("[data-wan-dns]")) && wanDhcp;
+      const blankDns = !text && bits.some((el) => el.matches("[data-wan-dns]"));
+      const blankGateway = !text && bits.some((el) => el.name === "gateway");
       readout.textContent =
-        text || (blankDns || bits.some((el) => /default/i.test(el.placeholder || "")) ? t("validation.default") : "");
+        text ||
+        (blankGateway
+          ? "-"
+          : blankDns || bits.some((el) => /default/i.test(el.placeholder || ""))
+            ? t("validation.default")
+            : "");
     };
     bits.forEach((el) => {
       el.addEventListener("input", sync);
@@ -791,7 +803,7 @@ function paintPin(button, pinned) {
   button.classList.toggle("on", pinned);
   const label = pinned ? t("dashboard.unpin_ip") : t("dashboard.pin_ip");
   button.setAttribute("aria-label", label);
-  button.innerHTML = `${PIN_ICON}<span class="btn-label">${label}</span>`;
+  button.innerHTML = `${pinned ? PIN_OFF_ICON : PIN_ICON}<span class="btn-label">${label}</span>`;
 }
 
 const pinQueue = [];
@@ -1036,7 +1048,7 @@ function mountFixed(table, picker) {
     pinButton.addEventListener("click", async () => {
       if (!form.classList.contains("editing") || pinButton.disabled) return;
       const seenRows = [...form.querySelectorAll("table[data-seen] tr[data-ago]")].filter((row) =>
-        typeof rowCountsForSeen === "function" ? rowCountsForSeen(row) : !row.hidden,
+        rowCountsForSeen(row),
       );
       const macs = seenRows
         .map((row) => (row.dataset.mac || "").trim().toLowerCase())
@@ -1146,20 +1158,13 @@ function mountFixed(table, picker) {
     const remove = event.target.closest("[data-row-del]");
     if (remove) {
       const row = remove.closest("tr");
-      const section = row.dataset.section;
       const detail = row.dataset.name || row.children[0].textContent.trim() || "this address";
-      if (typeof window.confirmDelete === "function") {
-        window.confirmDelete(remove, () => {
-          restorePinnedSeen(row);
-          row.remove();
-          picker.dispatchEvent(new CustomEvent("ezui-net", { detail: { hosts: picker._hosts || [] } }));
-          applySeenFilters();
-        }, detail);
-      } else {
+      confirmDelete(remove, () => {
+        restorePinnedSeen(row);
         row.remove();
-        refill(picker._hosts || []);
+        picker.dispatchEvent(new CustomEvent("ezui-net", { detail: { hosts: picker._hosts || [] } }));
         applySeenFilters();
-      }
+      }, detail);
       return;
     }
     if (!event.target.closest(".icon-ok")) return;
@@ -1228,11 +1233,10 @@ document.querySelectorAll("button[data-confirm-del]").forEach((button) => {
   button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (typeof window.confirmDelete !== "function") return;
-    window.confirmDelete(button, () => {
+    confirmDelete(button, () => {
       if (!button.form) return;
       const card = button.closest("form");
-      if (typeof window.lockActionButtons === "function") window.lockActionButtons(card);
+      lockActionButtons(card);
       button.form.requestSubmit(button);
     }, t("network.this"));
   });
@@ -1274,7 +1278,12 @@ function paintDashSeen(rows) {
     const who = document.createElement("td");
     who.className = "who";
     fillDeviceName(who, row);
-    if (row.kid_id && row.kid) who.insertAdjacentHTML("beforeend", kidTagHtml(row.kid, row.kid_id));
+    if (row.kid_id && row.kid) {
+      who.querySelector(":scope > .device-tags")?.insertAdjacentHTML(
+        "beforeend",
+        kidTagHtml(row.kid, row.kid_id),
+      );
+    }
     const addr = document.createElement("td");
     addr.textContent = row.ip || "";
     const speed = document.createElement("td");
@@ -1287,15 +1296,12 @@ function paintDashSeen(rows) {
     if (row.pinnable !== false) {
       const wrap = document.createElement("span");
       wrap.className = "act-pin";
-      const pin = document.createElement("button");
-      pin.type = "button";
-      pin.className = `quiet with-ico pin${row.pinned ? " on" : ""}`;
-      pin.dataset.pin = row.ip || "";
-      pin.dataset.pinned = row.pinned ? "1" : "0";
-      const pinLabel = row.pinned ? t("dashboard.unpin_ip") : t("dashboard.pin_ip");
-      pin.setAttribute("aria-label", pinLabel);
-      pin.innerHTML = `${PIN_ICON}<span class="btn-label">${pinLabel}</span>`;
-      pin.disabled = pinPending.has(pinKey(pin, row.ip));
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "quiet with-ico pin";
+    pin.dataset.pin = row.ip || "";
+    paintPin(pin, !!row.pinned);
+    pin.disabled = pinPending.has(pinKey(pin, row.ip));
       pin.addEventListener("click", () => {
         if (pin.disabled) return;
         const pinned = pin.dataset.pinned === "1";
@@ -1330,25 +1336,22 @@ window.paintDashSeen = paintDashSeen;
 const wanProto = document.querySelector("#wan-proto");
 const wanProtoField = document.querySelector("#wan-proto-field");
 if (wanProto && wanProtoField) {
+  const wanForm = wanProto.closest("form");
+  const wanStatic = wanForm?.querySelector("[data-wan-static]");
+  let wanShown = false;
   const syncWanProto = () => {
     const dhcp = wanProto.checked;
     wanProtoField.value = dhcp ? "dhcp" : "static";
-    const form = wanProto.closest("form");
-    const editing = form?.classList.contains("editing");
-    form?.querySelectorAll("[data-wan-live], [data-wan-dns], input[name='ipaddr'], [name='prefix'], input[name='gateway']").forEach((el) => {
-      if (el.dataset.keepDisabled === "1") return;
-      el.disabled = dhcp || !editing;
-    });
+    if (wanStatic) window.setShown(wanStatic, !dhcp, wanShown);
+    wanShown = true;
   };
   const refreshWan = () => {
     syncWanProto();
-    const form = wanProto.closest("form");
-    if (form && typeof window.syncFieldReadouts === "function") window.syncFieldReadouts(form);
+    if (wanForm) syncFieldReadouts(wanForm);
   };
   wanProto.addEventListener("change", refreshWan);
   refreshWan();
 }
-
 mountDashDevices();
 
 function allowValue(el, ok, map) {
@@ -1673,7 +1676,7 @@ if (document.body.classList.contains("net")) {
   document.querySelectorAll("form.card").forEach((form) => {
     form.addEventListener("submit", (event) => {
       if (!form.classList.contains("editing")) return;
-      if (typeof window.discardOpenRows === "function" && !window.discardOpenRows(form)) {
+      if (!discardOpenRows(form)) {
         event.preventDefault();
         return;
       }

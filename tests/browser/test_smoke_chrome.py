@@ -64,6 +64,15 @@ def test_language_picker_header_layout(ezui) -> None:
     assert all(boxes), boxes
     assert boxes[0]["x"] < boxes[1]["x"] < boxes[2]["x"] < boxes[3]["x"]
     assert boxes[1]["x"] > 640
+    network_link = ezui.page.locator("nav.nav-desktop a[href='/network']")
+    network_link.hover()
+    assert "rgba(11, 110, 79, 0.4)" in network_link.evaluate("el => getComputedStyle(el).boxShadow")
+    toggle.hover()
+    assert "rgba(11, 110, 79, 0.4)" in toggle.evaluate("el => getComputedStyle(el).boxShadow")
+    assert toggle.evaluate("el => getComputedStyle(el).borderTopLeftRadius") == "0px"
+    logout.hover()
+    assert "rgba(11, 110, 79, 0.4)" in logout.evaluate("el => getComputedStyle(el).boxShadow")
+    assert logout.evaluate("el => getComputedStyle(el).borderTopLeftRadius") == "0px"
 
     ezui.page.set_viewport_size({"width": 390, "height": 844})
     goto(ezui.page, ezui.config, "/")
@@ -77,6 +86,15 @@ def test_language_picker_header_layout(ezui) -> None:
     expect(overlay).to_be_hidden()
     ezui.page.locator("button.hamburger").click()
     expect(overlay).to_be_visible()
+    selected = overlay.locator("a.here")
+    expect(selected).to_have_text("Dashboard")
+    assert "rgb(11, 110, 79)" in selected.evaluate("el => getComputedStyle(el).boxShadow")
+    overlay_other = overlay.locator("a[href='/network']")
+    overlay_other.hover()
+    assert "rgba(11, 110, 79, 0.4)" in overlay_other.evaluate(
+        "el => getComputedStyle(el).boxShadow"
+    )
+    assert overlay_other.evaluate("el => getComputedStyle(el).borderTopLeftRadius") == "0px"
     expect(mobile_toggle).to_be_visible()
     mobile_toggle.click()
     expect(ezui.page.locator("[data-lang-panel]")).to_be_visible()
@@ -121,10 +139,6 @@ def test_toggle_labels_and_help_are_consistent(ezui) -> None:
     )
     for path, help_selector, hint_selector, switch_selector in checks:
         goto(ezui.page, ezui.config, path)
-        if path == "/settings":
-            mode = ezui.page.locator("form#general-form input[data-mode]")
-            if not mode.is_checked():
-                mode.check()
         bad = ezui.page.evaluate(
             """() => [...document.querySelectorAll(
                     ".toggle-label, .toggle-label .feed-name, .toggle-label .marquee-inner"

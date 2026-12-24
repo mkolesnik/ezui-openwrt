@@ -19,6 +19,7 @@ def project_lan(
     limit: int,
     leasetime: str,
     dhcp_enabled: bool,
+    ipv6_enabled: bool,
     internet: bool | None,
     host_plan: tuple[list[dict], list[tuple[str, str, str]]] | None,
     wan_zone: str,
@@ -26,8 +27,13 @@ def project_lan(
     """Encode one already-validated LAN change into package bodies for recovery."""
     after = copy.deepcopy(before)
     after["network"]["lan"].update(networks._address_body(ipaddr, netmask))
+    for option, value in networks.ipv6_changes(after["network"]["lan"], ipv6_enabled).items():
+        if value is None:
+            after["network"]["lan"].pop(option, None)
+        else:
+            after["network"]["lan"][option] = value
     pool = pools._section_from(after["dhcp"], "lan")
-    if pool or dhcp_enabled:
+    if pool or dhcp_enabled or ipv6_enabled:
         section = pool[0] if pool else pools.plan_section(after["dhcp"], "lan")
         body = {
             **(pool[1] if pool else {}),
@@ -40,6 +46,11 @@ def project_lan(
             ),
         }
         body.pop("ignore", None)
+        for option, value in pools.ipv6_changes(body, ipv6_enabled).items():
+            if value is None:
+                body.pop(option, None)
+            else:
+                body[option] = value
         after["dhcp"][section] = body
     if internet is not None:
         wanted = [

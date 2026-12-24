@@ -36,12 +36,6 @@ from ezui.web.network_view import page
 router = APIRouter()
 
 
-def _dhcp_requested(form: dict) -> bool:
-    if "ignore" in form:
-        return str(form.get("ignore") or "").lower() not in {"1", "true", "yes", "on"}
-    return str(form.get("dhcp") or "").lower() in {"1", "true", "yes", "on"}
-
-
 def hosts_from_form(form) -> list[dict]:
     macs = form.getlist("host_mac")
     ips = form.getlist("host_ip")
@@ -98,7 +92,6 @@ class PrivateNetworkForm(BaseModel):
     limit: int = Field(default=150, ge=1, le=65535)
     leasetime: str = Field(default="12h", min_length=2, max_length=8)
     ignore: bool = False
-    dhcp: bool = False
     internet: bool = False
     ipv6: bool = False
 
@@ -203,6 +196,7 @@ async def post_lan(request: Request, sess: Session = Depends(require_admin)):
             limit=parsed.limit,
             leasetime=parsed.leasetime,
             dhcp_enabled=not parsed.ignore,
+            ipv6_enabled=parsed.ipv6,
             internet=parsed.internet,
             hosts=hosts,
             origin=request.headers.get("origin", ""),
@@ -256,7 +250,6 @@ async def post_add(request: Request, sess: Session = Depends(require_admin)):
     form = {key: value for key, value in posted.items()}
     await check_csrf_async(sess, form)
     try:
-        dhcp_enabled = _dhcp_requested(form)
         hosts = _posted_hosts(posted)
         if form.get("bridge") == "1":
             parsed, errors, _values = parse_form(form, BridgeForm)
@@ -271,7 +264,7 @@ async def post_add(request: Request, sess: Session = Depends(require_admin)):
                 start=parsed.start,
                 limit=parsed.limit,
                 leasetime=parsed.leasetime,
-                dhcp_enabled=dhcp_enabled,
+                dhcp_enabled=not parsed.ignore,
                 ipv6_enabled=parsed.ipv6,
                 internet=parsed.internet,
                 hosts=hosts,
@@ -291,7 +284,7 @@ async def post_add(request: Request, sess: Session = Depends(require_admin)):
                 start=parsed.start,
                 limit=parsed.limit,
                 leasetime=parsed.leasetime,
-                dhcp_enabled=dhcp_enabled,
+                dhcp_enabled=not parsed.ignore,
                 ipv6_enabled=parsed.ipv6,
                 internet=parsed.internet,
                 hosts=hosts,

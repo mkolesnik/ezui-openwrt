@@ -261,7 +261,7 @@ def test_zone_rule_rows_keep_any_device_on_the_zone_card():
         {
             "rule_section": ["ezui_rule_ab"],
             "rule_name": ["zone rule"],
-            "rule_target": ["DROP"],
+            "rule_target": ["REJECT"],
             "rule_proto": ["tcp"],
             "rule_src": ["kids"],
             "rule_dest": ["*"],

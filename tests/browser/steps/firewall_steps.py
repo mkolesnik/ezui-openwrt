@@ -82,6 +82,10 @@ def _edit(form, kind: str = "net") -> None:
     form.locator(f"[data-{kind}-edit]").click()
 
 
+def _set_target(scope, target: str) -> None:
+    scope.locator('input[data-f="target"]').set_checked(target == "ACCEPT")
+
+
 def _free_ip(form) -> str:
     used = {
         form.locator("table[data-fixed] tr[data-set]").nth(index).get_attribute("data-ip") or ""
@@ -111,7 +115,7 @@ def _add_zone_rule(
     form,
     name: str = _ZONE_RULE,
     dest_ip: str = "",
-    target: str = "DROP",
+    target: str = "REJECT",
     start_edit: bool = True,
 ) -> None:
     if start_edit:
@@ -124,7 +128,7 @@ def _add_zone_rule(
             select = draft.locator("select[data-ip][data-all='1']")
         select.locator(f"option[value='{dest_ip}']").wait_for(state="attached")
         select.select_option(dest_ip)
-    draft.locator("select[data-f=target]").select_option(target)
+    _set_target(draft, target)
     draft.locator("[data-rule-submit]").click()
     assert form.locator("tr[data-set]", has_text=name).count() == 1
 
@@ -135,7 +139,7 @@ def _retarget(form, name: str, kind: str = "net") -> None:
     section = row.get_attribute("data-section") or ""
     row.locator("[data-row-edit]").click()
     editing = form.locator(f"tr[data-section='{section}']") if section else row
-    editing.locator("select[data-f=target]").select_option("REJECT")
+    _set_target(editing, "ACCEPT")
 
 
 def _remove_rule(form, name: str, kind: str = "net") -> None:
@@ -243,28 +247,29 @@ def add_zone_rule(ezui: EzuiBrowser) -> None:
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
-@then("the disposable network rule is stored as DROP")
-def zone_rule_drop(ezui: EzuiBrowser) -> None:
+@then("the disposable network rule is stored as REJECT")
+def zone_rule_rejected(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     row = ezui.page.locator(f"form#{_NET} tr[data-set]", has_text=_ZONE_RULE)
-    assert row.get_attribute("data-target") == "DROP"
-    assert "Ignore" in row.inner_text()
-    _assert_firewall_row(row, ezui_type="rule", name=_ZONE_RULE, target="DROP", src=_NET)
+    assert row.get_attribute("data-target") == "REJECT"
+    assert not row.locator('input[data-f="target"]').is_checked()
+    _assert_firewall_row(row, ezui_type="rule", name=_ZONE_RULE, target="REJECT", src=_NET)
 
 
-@when("I change the disposable network rule to REJECT from the open row")
+@when("I change the disposable network rule to ACCEPT from the open row")
 def retarget_zone_rule(ezui: EzuiBrowser) -> None:
     form = ezui.page.locator(f"form#{_NET}")
     _retarget(form, _ZONE_RULE)
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
-@then("the disposable network rule is stored as REJECT")
-def zone_rule_reject(ezui: EzuiBrowser) -> None:
+@then("the disposable network rule is stored as ACCEPT")
+def zone_rule_allowed(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     row = ezui.page.locator(f"form#{_NET} tr[data-set]", has_text=_ZONE_RULE)
-    assert row.get_attribute("data-target") == "REJECT"
-    _assert_firewall_row(row, ezui_type="rule", name=_ZONE_RULE, target="REJECT", src=_NET)
+    assert row.get_attribute("data-target") == "ACCEPT"
+    assert row.locator('input[data-f="target"]').is_checked()
+    _assert_firewall_row(row, ezui_type="rule", name=_ZONE_RULE, target="ACCEPT", src=_NET)
 
 
 @when("I remove the disposable network rule")
@@ -326,7 +331,7 @@ def _device_draft(
         dest.locator(f"option[value='{dest_ip}']").wait_for(state="attached")
         dest.select_option(dest_ip)
     draft.locator("[data-port]").fill(port)
-    draft.locator("select[data-f=target]").select_option(target)
+    _set_target(draft, target)
     draft.locator("[data-form-submit]").click()
     assert form.locator("tr[data-set]", has_text=name).count() == 1
 
@@ -336,27 +341,27 @@ def add_device_rule(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     form = ezui.page.locator("form#device-rules")
     _edit(form, "set")
-    _device_draft(form, _DEVICE_RULE, _NET, _STATE["ip_a"], _NET, _STATE["ip_b"], "", "DROP")
+    _device_draft(form, _DEVICE_RULE, _NET, _STATE["ip_a"], _NET, _STATE["ip_b"], "", "REJECT")
     _click_save(ezui, form.locator("[data-set-save]"))
 
 
-@then("the fake device rule is stored as DROP")
-def device_rule_drop(ezui: EzuiBrowser) -> None:
+@then("the fake device rule is stored as REJECT")
+def device_rule_rejected(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     row = ezui.page.locator("form#device-rules tr[data-set]", has_text=_DEVICE_RULE)
-    assert row.get_attribute("data-target") == "DROP"
+    assert row.get_attribute("data-target") == "REJECT"
     _assert_firewall_row(
         row,
         ezui_type="rule",
         name=_DEVICE_RULE,
-        target="DROP",
+        target="REJECT",
         src=_NET,
         src_ip=_STATE["ip_a"],
         dest_ip=_STATE["ip_b"],
     )
 
 
-@when("I change the fake device rule to REJECT from the open row")
+@when("I change the fake device rule to ACCEPT from the open row")
 def retarget_device_rule(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     form = ezui.page.locator("form#device-rules")
@@ -364,13 +369,13 @@ def retarget_device_rule(ezui: EzuiBrowser) -> None:
     _click_save(ezui, form.locator("[data-set-save]"))
 
 
-@then("the fake device rule is stored as REJECT")
-def device_rule_reject(ezui: EzuiBrowser) -> None:
+@then("the fake device rule is stored as ACCEPT")
+def device_rule_allowed(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     row = ezui.page.locator("form#device-rules tr[data-set]", has_text=_DEVICE_RULE)
-    assert row.get_attribute("data-target") == "REJECT"
+    assert row.get_attribute("data-target") == "ACCEPT"
     _assert_firewall_row(
-        row, ezui_type="rule", name=_DEVICE_RULE, target="REJECT", src=_NET, dest_ip=_STATE["ip_b"]
+        row, ezui_type="rule", name=_DEVICE_RULE, target="ACCEPT", src=_NET, dest_ip=_STATE["ip_b"]
     )
 
 
@@ -434,17 +439,17 @@ def add_lan_rule(ezui: EzuiBrowser) -> None:
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
-@then("the fake LAN rule is stored as DROP")
-def lan_rule_drop(ezui: EzuiBrowser) -> None:
+@then("the fake LAN rule is stored as REJECT")
+def lan_rule_rejected(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     row = ezui.page.locator("form#lan tr[data-set]", has_text=_LAN_RULE)
-    assert row.get_attribute("data-target") == "DROP"
+    assert row.get_attribute("data-target") == "REJECT"
     _assert_firewall_row(
-        row, ezui_type="rule", name=_LAN_RULE, target="DROP", src="lan", dest_ip=_STATE["lan_ip"]
+        row, ezui_type="rule", name=_LAN_RULE, target="REJECT", src="lan", dest_ip=_STATE["lan_ip"]
     )
 
 
-@when("I change the fake LAN rule to REJECT from the open row")
+@when("I change the fake LAN rule to ACCEPT from the open row")
 def retarget_lan_rule(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     form = ezui.page.locator("form#lan")
@@ -452,13 +457,13 @@ def retarget_lan_rule(ezui: EzuiBrowser) -> None:
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
-@then("the fake LAN rule is stored as REJECT")
-def lan_rule_reject(ezui: EzuiBrowser) -> None:
+@then("the fake LAN rule is stored as ACCEPT")
+def lan_rule_allowed(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     row = ezui.page.locator("form#lan tr[data-set]", has_text=_LAN_RULE)
-    assert row.get_attribute("data-target") == "REJECT"
+    assert row.get_attribute("data-target") == "ACCEPT"
     _assert_firewall_row(
-        row, ezui_type="rule", name=_LAN_RULE, target="REJECT", src="lan", dest_ip=_STATE["lan_ip"]
+        row, ezui_type="rule", name=_LAN_RULE, target="ACCEPT", src="lan", dest_ip=_STATE["lan_ip"]
     )
 
 
@@ -493,7 +498,8 @@ def delete_disposable_network(ezui: EzuiBrowser) -> None:
     button = form.locator("[data-confirm-del]")
     button.click()
     label = button.locator(".btn-label")
-    assert label.inner_text().strip() == "Confirm"
+    assert label.inner_text().strip() == "Delete"
+    assert "armed" in (button.get_attribute("class") or "")
     _click_save(ezui, button)
 
 
@@ -535,30 +541,29 @@ def add_wan_rule(ezui: EzuiBrowser) -> None:
     draft = form.locator("table[data-rules=net] tr[data-draft]")
     draft.locator("[data-f=name]").fill(_WAN_RULE)
     draft.locator("[data-port]").fill("59999")
-    draft.locator("select[data-f=target]").select_option("DROP")
     draft.locator("[data-rule-submit]").click()
     assert form.locator("tr[data-set]", has_text=_WAN_RULE).count() == 1
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
-@then("the fake WAN rule is on the page as DROP")
-def wan_rule_drop_visible(ezui: EzuiBrowser) -> None:
+@then("the fake WAN rule is on the page as REJECT")
+def wan_rule_rejected_visible(ezui: EzuiBrowser) -> None:
     _page_settled(ezui.page)
     assert _fragment(ezui.page) == "wan"
     row = ezui.page.locator("form#wan tr[data-set]", has_text=_WAN_RULE)
     assert row.count() == 1
-    assert _action(row) == "DROP"
+    assert _action(row) == "REJECT"
     assert row.locator("td").nth(1).inner_text().strip() == "<this router>"
     assert row.locator("td").nth(2).inner_text().strip() == "59999"
     assert row.get_attribute("data-rule-dest") == ""
     assert row.get_attribute("data-dest-port") == "59999"
-    _assert_firewall_row(row, ezui_type="rule", name=_WAN_RULE, target="DROP", dest_port="59999")
+    _assert_firewall_row(row, ezui_type="rule", name=_WAN_RULE, target="REJECT", dest_port="59999")
     form = ezui.page.locator("form#wan")
     assert form.locator("select[name=forward]").count() == 0
     assert form.locator("table[data-rules=net] th", has_text="From").count() == 0
 
 
-@when("I change the fake WAN rule to REJECT and save")
+@when("I change the fake WAN rule to ACCEPT and save")
 def retarget_wan_rule(ezui: EzuiBrowser) -> None:
     form = ezui.page.locator("form#wan")
     _retarget(form, _WAN_RULE)
@@ -567,19 +572,19 @@ def retarget_wan_rule(ezui: EzuiBrowser) -> None:
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
-@then("the fake WAN rule is on the page as REJECT")
-def wan_rule_reject_visible(ezui: EzuiBrowser) -> None:
+@then("the fake WAN rule is on the page as ACCEPT")
+def wan_rule_allowed_visible(ezui: EzuiBrowser) -> None:
     _page_settled(ezui.page)
     assert _fragment(ezui.page) == "wan"
     row = ezui.page.locator("form#global-rules tr[data-set]", has_text=_WAN_RULE)
     assert row.count() == 1
-    assert _action(row) == "REJECT"
+    assert _action(row) == "ACCEPT"
     assert row.locator("td").nth(1).inner_text().strip() == "WAN (Internet)"
     assert row.locator("td").nth(2).inner_text().strip() == "<any network>"
     assert row.get_attribute("data-rule-dest") == "*"
     assert row.get_attribute("data-dest-port") == "59999"
     _assert_firewall_row(
-        row, ezui_type="rule", name=_WAN_RULE, target="REJECT", dest="*", dest_port="59999"
+        row, ezui_type="rule", name=_WAN_RULE, target="ACCEPT", dest="*", dest_port="59999"
     )
 
 
@@ -626,9 +631,9 @@ def bad_wan_port_leaves_zone(ezui: EzuiBrowser) -> None:
 def save_three_rules(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     form = ezui.page.locator(f"form#{_NET}")
-    _add_zone_rule(form, _KEEP, target="DROP")
-    _add_zone_rule(form, _MID, target="REJECT", start_edit=False)
-    _add_zone_rule(form, _END, target="ACCEPT", start_edit=False)
+    _add_zone_rule(form, _KEEP, target="REJECT")
+    _add_zone_rule(form, _MID, target="ACCEPT", start_edit=False)
+    _add_zone_rule(form, _END, target="REJECT", start_edit=False)
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
@@ -637,12 +642,12 @@ def three_rules_visible(ezui: EzuiBrowser) -> None:
     _page_settled(ezui.page)
     form = ezui.page.locator(f"form#{_NET}")
     keep = form.locator("tr[data-set]", has_text=_KEEP)
-    assert _action(keep) == "DROP"
+    assert _action(keep) == "REJECT"
     assert _from_text(keep) == "<any device>"
     assert _to_text(keep) == "<this router>"
-    assert _action(form.locator("tr[data-set]", has_text=_MID)) == "REJECT"
-    assert _action(form.locator("tr[data-set]", has_text=_END)) == "ACCEPT"
-    for name, target in ((_KEEP, "DROP"), (_MID, "REJECT"), (_END, "ACCEPT")):
+    assert _action(form.locator("tr[data-set]", has_text=_MID)) == "ACCEPT"
+    assert _action(form.locator("tr[data-set]", has_text=_END)) == "REJECT"
+    for name, target in ((_KEEP, "REJECT"), (_MID, "ACCEPT"), (_END, "REJECT")):
         _assert_firewall_row(form.locator("tr[data-set]", has_text=name), name=name, target=target)
 
 
@@ -653,9 +658,9 @@ def dirty_three_rules(ezui: EzuiBrowser) -> None:
     row = form.locator("tr[data-set]", has_text=_KEEP)
     section = row.get_attribute("data-section") or ""
     row.locator("[data-row-edit]").click()
-    form.locator(f"tr[data-section='{section}'] select[data-f=target]").select_option("ACCEPT")
+    _set_target(form.locator(f"tr[data-section='{section}']"), "ACCEPT")
     form.locator("tr[data-set]", has_text=_MID).locator("[data-row-del]").click()
-    _add_zone_rule(form, _NEW, target="DROP", start_edit=False)
+    _add_zone_rule(form, _NEW, target="REJECT", start_edit=False)
 
 
 @when("I cancel the disposable network card")
@@ -669,11 +674,11 @@ def three_rules_restored(ezui: EzuiBrowser) -> None:
     assert "editing" not in (form.get_attribute("class") or "")
     assert form.locator("[data-row-cancel]").count() == 0
     keep = form.locator("tr[data-set]", has_text=_KEEP)
-    assert _action(keep) == "DROP"
+    assert _action(keep) == "REJECT"
     assert _from_text(keep) == "<any device>"
     assert _to_text(keep) == "<this router>"
-    assert _action(form.locator("tr[data-set]", has_text=_MID)) == "REJECT"
-    assert _action(form.locator("tr[data-set]", has_text=_END)) == "ACCEPT"
+    assert _action(form.locator("tr[data-set]", has_text=_MID)) == "ACCEPT"
+    assert _action(form.locator("tr[data-set]", has_text=_END)) == "REJECT"
     assert form.locator("tr[data-set]", has_text=_NEW).count() == 0
 
 
@@ -702,7 +707,7 @@ def _global_draft(form, name: str, port: str, target: str) -> None:
     draft.locator("[data-f=src]").select_option(_NET)
     draft.locator("[data-f=dest]").select_option("wan")
     draft.locator("[data-port]").fill(port)
-    draft.locator("select[data-f=target]").select_option(target)
+    _set_target(draft, target)
     draft.locator("[data-form-submit]").click()
     assert form.locator("tr[data-set]", has_text=name).count() == 1
 
@@ -721,40 +726,16 @@ def add_global_rule_visible(ezui: EzuiBrowser) -> None:
     _drop_search(ezui.page, "wan")
     form = ezui.page.locator("form#global-rules")
     _edit(form)
-    _global_draft(form, _GLOBAL_RULE, "59999", "DROP")
-    _click_save(ezui, form.locator("[data-net-save]"))
-
-
-@then("the fake global rule is on the page as DROP")
-def global_rule_drop_visible(ezui: EzuiBrowser) -> None:
-    _page_settled(ezui.page)
-    assert _fragment(ezui.page) == ""
-    row = ezui.page.locator("form#global-rules tr[data-set]", has_text=_GLOBAL_RULE)
-    assert row.count() == 1
-    assert _global_action(row) == "DROP"
-    assert _global_port(row) == "59999"
-    _assert_firewall_row(
-        row,
-        ezui_type="rule",
-        name=_GLOBAL_RULE,
-        target="DROP",
-        src=_NET,
-        dest="wan",
-        dest_port="59999",
-    )
-
-
-@when("I change the fake global rule to REJECT and save")
-def retarget_global_rule_visible(ezui: EzuiBrowser) -> None:
-    form = ezui.page.locator("form#global-rules")
-    _retarget(form, _GLOBAL_RULE)
+    _global_draft(form, _GLOBAL_RULE, "59999", "REJECT")
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
 @then("the fake global rule is on the page as REJECT")
-def global_rule_reject_visible(ezui: EzuiBrowser) -> None:
+def global_rule_rejected_visible(ezui: EzuiBrowser) -> None:
     _page_settled(ezui.page)
+    assert _fragment(ezui.page) == ""
     row = ezui.page.locator("form#global-rules tr[data-set]", has_text=_GLOBAL_RULE)
+    assert row.count() == 1
     assert _global_action(row) == "REJECT"
     assert _global_port(row) == "59999"
     _assert_firewall_row(
@@ -762,6 +743,30 @@ def global_rule_reject_visible(ezui: EzuiBrowser) -> None:
         ezui_type="rule",
         name=_GLOBAL_RULE,
         target="REJECT",
+        src=_NET,
+        dest="wan",
+        dest_port="59999",
+    )
+
+
+@when("I change the fake global rule to ACCEPT and save")
+def retarget_global_rule_visible(ezui: EzuiBrowser) -> None:
+    form = ezui.page.locator("form#global-rules")
+    _retarget(form, _GLOBAL_RULE)
+    _click_save(ezui, form.locator("[data-net-save]"))
+
+
+@then("the fake global rule is on the page as ACCEPT")
+def global_rule_allowed_visible(ezui: EzuiBrowser) -> None:
+    _page_settled(ezui.page)
+    row = ezui.page.locator("form#global-rules tr[data-set]", has_text=_GLOBAL_RULE)
+    assert _global_action(row) == "ACCEPT"
+    assert _global_port(row) == "59999"
+    _assert_firewall_row(
+        row,
+        ezui_type="rule",
+        name=_GLOBAL_RULE,
+        target="ACCEPT",
         src=_NET,
         dest="wan",
         dest_port="59999",
@@ -786,9 +791,9 @@ def global_rule_gone_visible(ezui: EzuiBrowser) -> None:
 def save_three_global_rules(ezui: EzuiBrowser) -> None:
     form = ezui.page.locator("form#global-rules")
     _edit(form)
-    _global_draft(form, _G_KEEP, "59991", "DROP")
-    _global_draft(form, _G_MID, "59992", "REJECT")
-    _global_draft(form, _G_END, "59993", "ACCEPT")
+    _global_draft(form, _G_KEEP, "59991", "REJECT")
+    _global_draft(form, _G_MID, "59992", "ACCEPT")
+    _global_draft(form, _G_END, "59993", "REJECT")
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
@@ -799,13 +804,13 @@ def three_global_rules_visible(ezui: EzuiBrowser) -> None:
     keep = form.locator("tr[data-set]", has_text=_G_KEEP)
     mid = form.locator("tr[data-set]", has_text=_G_MID)
     end = form.locator("tr[data-set]", has_text=_G_END)
-    assert _global_action(keep) == "DROP" and _global_port(keep) == "59991"
-    assert _global_action(mid) == "REJECT" and _global_port(mid) == "59992"
-    assert _global_action(end) == "ACCEPT" and _global_port(end) == "59993"
+    assert _global_action(keep) == "REJECT" and _global_port(keep) == "59991"
+    assert _global_action(mid) == "ACCEPT" and _global_port(mid) == "59992"
+    assert _global_action(end) == "REJECT" and _global_port(end) == "59993"
     for row, name, target in (
-        (keep, _G_KEEP, "DROP"),
-        (mid, _G_MID, "REJECT"),
-        (end, _G_END, "ACCEPT"),
+        (keep, _G_KEEP, "REJECT"),
+        (mid, _G_MID, "ACCEPT"),
+        (end, _G_END, "REJECT"),
     ):
         _assert_firewall_row(row, name=name, target=target)
 
@@ -817,9 +822,9 @@ def dirty_global_rules(ezui: EzuiBrowser) -> None:
     row = form.locator("tr[data-set]", has_text=_G_KEEP)
     section = row.get_attribute("data-section") or ""
     row.locator("[data-row-edit]").click()
-    form.locator(f"tr[data-section='{section}'] select[data-f=target]").select_option("ACCEPT")
+    _set_target(form.locator(f"tr[data-section='{section}']"), "ACCEPT")
     form.locator("tr[data-set]", has_text=_G_MID).locator("[data-row-del]").click()
-    _global_draft(form, _G_NEW, "59994", "DROP")
+    _global_draft(form, _G_NEW, "59994", "REJECT")
 
 
 @when("I cancel the global rules card")
@@ -835,9 +840,9 @@ def three_global_rules_restored(ezui: EzuiBrowser) -> None:
     keep = form.locator("tr[data-set]", has_text=_G_KEEP)
     mid = form.locator("tr[data-set]", has_text=_G_MID)
     end = form.locator("tr[data-set]", has_text=_G_END)
-    assert _global_action(keep) == "DROP" and _global_port(keep) == "59991"
-    assert _global_action(mid) == "REJECT" and _global_port(mid) == "59992"
-    assert _global_action(end) == "ACCEPT" and _global_port(end) == "59993"
+    assert _global_action(keep) == "REJECT" and _global_port(keep) == "59991"
+    assert _global_action(mid) == "ACCEPT" and _global_port(mid) == "59992"
+    assert _global_action(end) == "REJECT" and _global_port(end) == "59993"
     assert form.locator("tr[data-set]", has_text=_G_NEW).count() == 0
 
 
@@ -866,7 +871,7 @@ def save_cross_device_rule(ezui: EzuiBrowser) -> None:
     draft.locator("[data-form-submit]").click()
     assert form.locator("tr[data-set]", has_text=_XUNSET).count() == 0
     _device_draft(form, _XDEV, _NET, _STATE["ip_a"], "lan", _STATE["lan_ip"], "59998", "REJECT")
-    _device_draft(form, _XONE, _NET, _STATE["ip_a"], "lan", _STATE["lan_ip"], "59981", "DROP")
+    _device_draft(form, _XONE, _NET, _STATE["ip_a"], "lan", _STATE["lan_ip"], "59981", "REJECT")
     _device_draft(form, _XTWO, _NET, _STATE["ip_a"], "lan", _STATE["lan_ip"], "59982", "ACCEPT")
     _click_save(ezui, form.locator("[data-set-save]"))
 
@@ -903,9 +908,9 @@ def dirty_device_rules(ezui: EzuiBrowser) -> None:
     row = form.locator("tr[data-set]", has_text=_XONE)
     section = row.get_attribute("data-section") or ""
     row.locator("[data-row-edit]").click()
-    form.locator(f"tr[data-section='{section}'] select[data-f=target]").select_option("ACCEPT")
+    _set_target(form.locator(f"tr[data-section='{section}']"), "ACCEPT")
     form.locator("tr[data-set]", has_text=_XTWO).locator("[data-row-del]").click()
-    _device_draft(form, _XNEW, _NET, _STATE["ip_a"], "lan", _STATE["lan_ip"], "59983", "DROP")
+    _device_draft(form, _XNEW, _NET, _STATE["ip_a"], "lan", _STATE["lan_ip"], "59983", "REJECT")
     ezui.page.locator("form#device-rules [data-set-cancel]").click()
 
 
@@ -915,7 +920,7 @@ def cross_device_rules_restored(ezui: EzuiBrowser) -> None:
     assert "editing" not in (form.get_attribute("class") or "")
     assert form.locator("[data-row-cancel]").count() == 0
     assert form.locator("tr[data-set]", has_text=_XDEV).get_attribute("data-target") == "REJECT"
-    assert form.locator("tr[data-set]", has_text=_XONE).get_attribute("data-target") == "DROP"
+    assert form.locator("tr[data-set]", has_text=_XONE).get_attribute("data-target") == "REJECT"
     assert form.locator("tr[data-set]", has_text=_XTWO).get_attribute("data-target") == "ACCEPT"
     assert form.locator("tr[data-set]", has_text=_XNEW).count() == 0
     assert form.locator("tr[data-set]", has_text=_XDEV).get_attribute("data-dest-port") == "59998"
@@ -1313,20 +1318,20 @@ def zone_rule_renamed_editable(ezui: EzuiBrowser) -> None:
     row = form.locator("tr[data-set]", has_text=_ZONE_RULE)
     assert row.count() == 1
     _assert_firewall_row(
-        row, ezui_type="rule", name=_ZONE_RULE, target="DROP", src=_active_net(ezui)
+        row, ezui_type="rule", name=_ZONE_RULE, target="REJECT", src=_active_net(ezui)
     )
     _retarget(form, _ZONE_RULE)
     _click_save(ezui, form.locator("[data-net-save]"))
 
 
-@then("that rule is stored as REJECT on the renamed network")
-def zone_rule_renamed_reject(ezui: EzuiBrowser) -> None:
+@then("that rule is stored as ACCEPT on the renamed network")
+def zone_rule_renamed_allowed(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     form = ezui.page.locator(f"form#{_active_net(ezui)}")
     row = form.locator("tr[data-set]", has_text=_ZONE_RULE)
-    assert row.get_attribute("data-target") == "REJECT"
+    assert row.get_attribute("data-target") == "ACCEPT"
     _assert_firewall_row(
-        row, ezui_type="rule", name=_ZONE_RULE, target="REJECT", src=_active_net(ezui)
+        row, ezui_type="rule", name=_ZONE_RULE, target="ACCEPT", src=_active_net(ezui)
     )
 
 
@@ -1378,9 +1383,11 @@ def save_disposable_policy(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     form = ezui.page.locator(f"form#{_NET}")
     _edit(form)
-    form.locator("input[data-mode]").first.click()
-    form.locator("select[name='input']").select_option("DROP")
-    form.locator("select[name='output']").select_option("DROP")
+    advanced = form.locator("input[data-mode]").first
+    if not advanced.is_checked():
+        advanced.click()
+    form.locator(".toggle:has([data-policy-value][name='input']) [data-policy-toggle]").uncheck()
+    form.locator(".toggle:has([data-policy-value][name='output']) [data-policy-toggle]").uncheck()
     form.locator("input[name='masq']").check()
     form.locator("input[name='reach'][value='lan']").check()
     _click_save(ezui, form.locator("[data-net-save]"))
@@ -1389,8 +1396,8 @@ def save_disposable_policy(ezui: EzuiBrowser) -> None:
 @then("the disposable network firewall policy is stored")
 def disposable_policy_stored(ezui: EzuiBrowser) -> None:
     zone = _fw_section(f"ezui_z_{_NET}")
-    assert zone.get("input") == "DROP"
-    assert zone.get("output") == "DROP"
+    assert zone.get("input") == "REJECT"
+    assert zone.get("output") == "REJECT"
     assert zone.get("masq") == "1"
     section, body = _named_section("firewall", f"EZUI {_NET} to lan")
     assert section and body
@@ -1402,7 +1409,9 @@ def remove_disposable_reach(ezui: EzuiBrowser) -> None:
     _open(ezui, "/firewall")
     form = ezui.page.locator(f"form#{_NET}")
     _edit(form)
-    form.locator("input[data-mode]").first.click()
+    advanced = form.locator("input[data-mode]").first
+    if not advanced.is_checked():
+        advanced.click()
     form.locator("input[name='reach'][value='lan']").uncheck()
     _click_save(ezui, form.locator("[data-net-save]"))
 
@@ -1412,7 +1421,7 @@ def disposable_reach_gone(ezui: EzuiBrowser) -> None:
     section, _body = _named_section("firewall", f"EZUI {_NET} to lan")
     assert section is None
     zone = _fw_section(f"ezui_z_{_NET}")
-    assert zone.get("input") == "DROP"
+    assert zone.get("input") == "REJECT"
 
 
 def _cast_discovery_rules() -> dict[str, dict]:

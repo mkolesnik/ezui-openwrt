@@ -8,17 +8,17 @@ Feature: Firewall and address changes persist
     Then the disposable network is stored
     And empty lists on the disposable network show a message until edited
     When I add a fake rule on the disposable network
-    Then the disposable network rule is stored as DROP
-    When I change the disposable network rule to REJECT from the open row
     Then the disposable network rule is stored as REJECT
+    When I change the disposable network rule to ACCEPT from the open row
+    Then the disposable network rule is stored as ACCEPT
     When I remove the disposable network rule
     Then the disposable network rule is gone
     When I add two fake fixed addresses on the disposable network
     Then both fake fixed addresses are stored
     When I add a fake device rule between those addresses
-    Then the fake device rule is stored as DROP
-    When I change the fake device rule to REJECT from the open row
     Then the fake device rule is stored as REJECT
+    When I change the fake device rule to ACCEPT from the open row
+    Then the fake device rule is stored as ACCEPT
     When I remove the fake device rule
     Then the fake device rule is gone
     When I remove the fake fixed addresses
@@ -26,9 +26,9 @@ Feature: Firewall and address changes persist
     When I add a fake fixed address on LAN
     Then the LAN fake fixed address is stored
     When I add a fake LAN rule aimed at that address
-    Then the fake LAN rule is stored as DROP
-    When I change the fake LAN rule to REJECT from the open row
     Then the fake LAN rule is stored as REJECT
+    When I change the fake LAN rule to ACCEPT from the open row
+    Then the fake LAN rule is stored as ACCEPT
     When I remove the fake LAN rule and the LAN fixed address
     Then the fake LAN rule and fixed address are gone
     When I delete the disposable network
@@ -36,9 +36,9 @@ Feature: Firewall and address changes persist
 
   Scenario: Rule saves refresh the page and cancel restores the list
     When I add a fake WAN rule and save
-    Then the fake WAN rule is on the page as DROP
-    When I change the fake WAN rule to REJECT and save
     Then the fake WAN rule is on the page as REJECT
+    When I change the fake WAN rule to ACCEPT and save
+    Then the fake WAN rule is on the page as ACCEPT
     When I remove the fake WAN rule and save
     Then the fake WAN rule is gone from the page
     When I try a bad port on the internet card
@@ -51,9 +51,9 @@ Feature: Firewall and address changes persist
     And I cancel the disposable network card
     Then the three fake rules are unchanged and the extra rule is gone
     When I add a fake global rule and save
-    Then the fake global rule is on the page as DROP
-    When I change the fake global rule to REJECT and save
     Then the fake global rule is on the page as REJECT
+    When I change the fake global rule to ACCEPT and save
+    Then the fake global rule is on the page as ACCEPT
     When I remove the fake global rule and save
     Then the fake global rule is gone from the page
     When I save three fake global rules
@@ -127,7 +127,7 @@ Feature: Firewall and address changes persist
     When I rename the disposable network
     Then that port forward is TCP to the renamed network
     And that rule is editable on the renamed network
-    Then that rule is stored as REJECT on the renamed network
+    Then that rule is stored as ACCEPT on the renamed network
     When I save that port forward as UDP only and then both
     Then that port forward allows TCP and UDP
     When I rename the disposable network back

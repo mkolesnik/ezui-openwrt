@@ -329,6 +329,7 @@ def update_lan(
     limit: int,
     leasetime: str,
     dhcp_enabled: bool,
+    ipv6_enabled: bool,
     internet: bool | None,
     hosts: list[dict] | None,
     origin: str,
@@ -359,6 +360,7 @@ def update_lan(
                 limit=limit,
                 leasetime=leasetime,
                 dhcp_enabled=dhcp_enabled,
+                ipv6_enabled=ipv6_enabled,
                 internet=internet,
                 hosts=hosts,
             )
@@ -379,6 +381,7 @@ def update_lan(
                 limit=limit,
                 leasetime=leasetime,
                 dhcp_enabled=dhcp_enabled,
+                ipv6_enabled=ipv6_enabled,
                 internet=internet,
                 hosts=hosts,
             )
@@ -409,6 +412,7 @@ def update_lan(
                 limit=limit,
                 leasetime=leasetime,
                 dhcp_enabled=dhcp_enabled,
+                ipv6_enabled=ipv6_enabled,
                 internet=internet,
                 host_plan=host_plan,
                 wan_zone=cfg.wan_zone,
@@ -434,6 +438,7 @@ def _save_lan(
     limit: int,
     leasetime: str,
     dhcp_enabled: bool,
+    ipv6_enabled: bool,
     internet: bool | None = None,
     hosts: list[dict] | None = None,
 ) -> None:
@@ -461,15 +466,16 @@ def _save_lan(
             limit=limit,
             leasetime=leasetime,
         )
-        if networks.write("lan", ipaddr=ipaddr, netmask=netmask):
+        if networks.write("lan", ipaddr=ipaddr, netmask=netmask, ipv6=ipv6_enabled):
             touched.add("network")
-        if dhcp_enabled or _pool_section("lan", snap["dhcp"]) is not None:
+        if dhcp_enabled or ipv6_enabled or _pool_section("lan", snap["dhcp"]) is not None:
             if pools.write(
                 "lan",
                 start=int(start),
                 limit=int(limit),
                 leasetime=leasetime,
                 enabled=dhcp_enabled,
+                ipv6=ipv6_enabled,
             ):
                 touched.add("dhcp")
         if internet is not None:

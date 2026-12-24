@@ -1053,9 +1053,9 @@
     "constraints": []
   },
   {
-    "key": "common.action",
+    "key": "firewall.allow_heading",
     "role": "table_header",
-    "meaning": "Action",
+    "meaning": "Allow?",
     "constraints": []
   },
   {
@@ -1127,12 +1127,6 @@
     "constraints": []
   },
   {
-    "key": "policy.ignore",
-    "role": "action",
-    "meaning": "Ignore",
-    "constraints": []
-  },
-  {
     "key": "firewall.saving_settings",
     "role": "message",
     "meaning": "Saving firewall settings, please wait",
@@ -1195,13 +1189,13 @@
   {
     "key": "firewall.input_help_leave_allow",
     "role": "help",
-    "meaning": "Leave this on Allow unless you know what you're doing.",
+    "meaning": "Leave this on unless you know what you're doing.",
     "constraints": []
   },
   {
     "key": "firewall.input_help_leave_block",
     "role": "help",
-    "meaning": "Leave this on Block or Ignore unless you know what you're doing.",
+    "meaning": "Leave this off unless you know what you're doing.",
     "constraints": []
   },
   {
@@ -1327,7 +1321,7 @@
   {
     "key": "firewall.input_wan_help_2",
     "role": "help",
-    "meaning": "This exposes the router's login and services to the internet, so leave it on Block unless you know what you're doing.",
+    "meaning": "This exposes the router's login and services to the internet, so leave it off unless you know what you're doing.",
     "constraints": []
   },
   {
@@ -1641,7 +1635,7 @@
   {
     "key": "firewall.global_rules_help_3",
     "role": "help",
-    "meaning": "<b>Action</b> is Allow, Block, or Ignore.",
+    "meaning": "<b>Allow?</b> turns the rule on to allow matching traffic; leave it off to block it.",
     "constraints": [
       "keep_inline_html"
     ]
@@ -2762,12 +2756,6 @@
     "key": "common.inspect_settings",
     "role": "message",
     "meaning": "Inspect current saved settings",
-    "constraints": []
-  },
-  {
-    "key": "common.confirm",
-    "role": "action",
-    "meaning": "Confirm",
     "constraints": []
   },
   {
@@ -4318,7 +4306,7 @@
   {
     "key": "tailscale.admin_console",
     "role": "label",
-    "meaning": "Open Tailscale admin console",
+    "meaning": "Tailscale Admin",
     "constraints": []
   },
   {
@@ -4430,15 +4418,15 @@
     "constraints": []
   },
   {
-    "key": "update.settings",
-    "role": "label",
-    "meaning": "Automatic update settings",
-    "constraints": []
-  },
-  {
     "key": "update.check",
     "role": "action",
     "meaning": "Check for updates",
+    "constraints": []
+  },
+  {
+    "key": "update.check_label",
+    "role": "action",
+    "meaning": "Check",
     "constraints": []
   },
   {
@@ -4486,7 +4474,7 @@
   {
     "key": "update.auto_update_at",
     "role": "message",
-    "meaning": "Will update automatically on {time}",
+    "meaning": "Updating on {time}",
     "constraints": []
   },
   {
@@ -4586,33 +4574,27 @@
     "constraints": []
   },
   {
-    "key": "update.router_os_available",
-    "role": "status",
-    "meaning": "Router OS: v{version} (v{target} available)",
+    "key": "update.version_available",
+    "role": "hint",
+    "meaning": "v{version} available",
     "constraints": []
   },
   {
-    "key": "update.router_os_packages",
-    "role": "status",
-    "meaning": "Router OS: v{version} ({count} package updates available)",
+    "key": "update.packages_available",
+    "role": "hint",
+    "meaning": "{count} package updates available",
+    "constraints": []
+  },
+  {
+    "key": "update.update_available",
+    "role": "hint",
+    "meaning": "Update available",
     "constraints": []
   },
   {
     "key": "update.ezui_version",
     "role": "status",
     "meaning": "EZUI: v{version}",
-    "constraints": []
-  },
-  {
-    "key": "update.ezui_version_available",
-    "role": "status",
-    "meaning": "EZUI: v{version} (v{target} available)",
-    "constraints": []
-  },
-  {
-    "key": "update.consequence_router",
-    "role": "message",
-    "meaning": "Updating will restart the router, traffic will be down until it returns.",
     "constraints": []
   },
   {

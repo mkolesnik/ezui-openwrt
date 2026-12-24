@@ -532,14 +532,46 @@ def test_bulk_change_locks_every_child_until_the_response(ezui):
 
 @pytest.mark.browser
 @pytest.mark.smoke
+def test_mobile_child_edit_keeps_actions_with_name_field(sweep_lab_resources, ezui):
+    open_parental_page(ezui)
+    card = _create_child(ezui)
+    ezui.page.set_viewport_size({"width": 300, "height": 700})
+    tri = card.locator("[data-kid-mode]")
+    expect(tri).to_be_visible()
+    card.locator("[data-kid-edit]").click()
+    expect(tri).to_be_hidden()
+    name_input = card.locator("[data-kid-name-input]")
+    save = card.locator("[data-kid-save]")
+    cancel = card.locator("[data-kid-cancel]")
+    delete = card.locator("[data-kid-delete]")
+    for control in (name_input, save, cancel, delete):
+        expect(control).to_be_visible()
+    boxes = {
+        name: card.locator(selector).bounding_box()
+        for name, selector in (
+            ("name", "[data-kid-name-input]"),
+            ("save", "[data-kid-save]"),
+            ("cancel", "[data-kid-cancel]"),
+            ("delete", "[data-kid-delete]"),
+        )
+    }
+    assert all(boxes.values())
+    centers = [box["y"] + box["height"] / 2 for box in boxes.values()]
+    assert max(centers) - min(centers) <= 2
+    assert boxes["name"]["width"] >= 128
+    assert boxes["name"]["x"] + boxes["name"]["width"] <= boxes["save"]["x"] + 1
+    assert boxes["delete"]["x"] + boxes["delete"]["width"] <= 300
+
+
+@pytest.mark.browser
+@pytest.mark.smoke
 def test_bulk_mode_leaves_unsaved_child_on_schedule(ezui):
     open_parental_page(ezui)
     saved = _create_child(ezui)
     ezui.page.locator("#add-child").click()
     draft = ezui.page.locator("article[data-kid-new]")
     draft.locator("[data-kid-name-input]").fill(f"Draft {uuid.uuid4().hex[:6]}")
-    tri = draft.locator("[data-kid-mode]")
-    expect(tri.locator("button[data-mode='schedule']")).to_have_class(re.compile(r"\bon\b"))
+    expect(draft.locator("[data-kid-mode]")).to_have_count(0)
 
     all_tri = ezui.page.locator(".tri[data-all-mode]")
     with ezui.page.expect_request(
@@ -550,8 +582,7 @@ def test_bulk_mode_leaves_unsaved_child_on_schedule(ezui):
     expect(saved.locator("[data-kid-mode] button[data-mode='block']")).to_have_class(
         re.compile(r"\bon\b")
     )
-    expect(tri.locator("button[data-mode='schedule']")).to_have_class(re.compile(r"\bon\b"))
-    expect(tri.locator("button[data-mode='block']")).not_to_have_class(re.compile(r"\bon\b"))
+    expect(draft.locator("[data-kid-mode]")).to_have_count(0)
     expect(draft.locator("[data-kid-status]")).not_to_have_text("Temporarily blocked")
 
 
@@ -605,14 +636,11 @@ def test_saved_mode_stays_visible_and_retry_applies(ezui):
 
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_new_child_mode_is_unavailable_before_save(ezui):
+def test_new_child_has_no_mode_control_before_save(ezui):
     open_parental_page(ezui)
     ezui.page.locator("#add-child").click()
     draft = ezui.page.locator("article[data-kid-new]")
-    tri = draft.locator("[data-kid-mode]")
-    assert tri.locator("button[data-mode]").evaluate_all(
-        "buttons => buttons.length >= 1 && buttons.every(button => button.disabled)"
-    )
+    expect(draft.locator("[data-kid-mode]")).to_have_count(0)
     expect(draft.locator("[data-kid-status]")).to_have_text("Blocked")
     draft.locator("[data-kid-name-input]").fill(f"btestkid {uuid.uuid4().hex[:6]}")
     ezui.page.route(
@@ -630,9 +658,7 @@ def test_new_child_mode_is_unavailable_before_save(ezui):
     try:
         draft.locator("[data-kid-save]").click()
         expect(ezui.page.locator(".toast")).to_contain_text("Could not save this child.")
-        assert tri.locator("button[data-mode]").evaluate_all(
-            "buttons => buttons.every(button => button.disabled)"
-        )
+        expect(draft.locator("[data-kid-mode]")).to_have_count(0)
         _accept_expected_failure(ezui, 503)
     finally:
         ezui.page.unroute("**/parental")

@@ -52,7 +52,7 @@ def _patch_transaction(monkeypatch):
     monkeypatch.setattr("ezui.core.firewall.logic.firewall_transaction", transaction)
 
 
-def _rule(section, name, src="*", dest="*", target="DROP"):
+def _rule(section, name, src="*", dest="*", target="REJECT"):
     return {
         "section": section,
         "name": name,
@@ -147,6 +147,7 @@ def test_sync_rules_scopes_zone_cards_by_source(monkeypatch):
     sync_rules("zone", [_rule("kids_rule", "kids new", src="kids")], src="kids")
 
     assert state["kids_rule"]["name"] == "kids new"
+    assert state["kids_rule"]["target"] == "REJECT"
     assert state["guest_rule"]["name"] == "guest"
 
     sync_rules("zone", [], src="kids")
@@ -180,7 +181,7 @@ def test_save_rules_runs_real_sync_inside_transaction(monkeypatch):
 
     save_rules(
         "global",
-        [{"name": "rule", "src": "*", "dest": "*", "proto": "tcp", "target": "DROP"}],
+        [{"name": "rule", "src": "*", "dest": "*", "proto": "tcp", "target": "REJECT"}],
     )
 
 
@@ -364,7 +365,7 @@ def test_save_firewall_zone_writes_settings_rules_and_redirects(monkeypatch):
     assert state["old_redirect"]["src_dport"] == "81"
 
 
-def test_save_firewall_zone_refuses_wan_accept_and_unknown_zone(monkeypatch):
+def test_save_firewall_zone_accepts_wan_accept_and_refuses_unknown_zone(monkeypatch):
     state = {
         "wan": {
             ".type": "zone",
@@ -382,19 +383,15 @@ def test_save_firewall_zone_refuses_wan_accept_and_unknown_zone(monkeypatch):
         lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
     )
 
-    try:
-        save_firewall_zone("wan", "ACCEPT", "ACCEPT", "", False)
-    except ValueError as exc:
-        assert "WAN input" in str(exc)
-    else:
-        raise AssertionError("WAN ACCEPT must be refused")
+    save_firewall_zone("wan", "ACCEPT", "ACCEPT", "", False)
+    assert state["wan"]["input"] == "ACCEPT"
     try:
         save_firewall_zone("missing", "REJECT", "ACCEPT", "", False)
     except ValueError as exc:
         assert "firewall zone" in str(exc)
     else:
         raise AssertionError("unknown zone must be refused")
-    assert state["wan"]["input"] == "REJECT"
+    assert state["wan"]["input"] == "ACCEPT"
 
 
 def test_save_firewall_zone_reach_and_internet_share_forwarding_writer(monkeypatch):
@@ -542,7 +539,7 @@ def test_sync_rules_unchanged_is_noop(monkeypatch):
             "src": "*",
             "dest": "*",
             "proto": "tcp udp icmp",
-            "target": "DROP",
+            "target": "REJECT",
         }
     }
     _install(monkeypatch, state)
@@ -715,7 +712,7 @@ def test_unchanged_firewall_zone_save_is_noop(monkeypatch):
             "src": "kids",
             "dest": "*",
             "proto": "tcp udp icmp",
-            "target": "DROP",
+            "target": "REJECT",
         },
         "redirect": {
             ".type": "redirect",

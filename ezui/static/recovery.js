@@ -216,7 +216,7 @@ if (typeof window !== "undefined") window.ezuiRecovery = recoveryApi;
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   consumeCompletionNotice(window, (message) => {
-    if (typeof window.toast === "function") window.toast(message);
+    window.toast(message);
   });
 }
 

@@ -23,7 +23,7 @@ def valid_target(value: str) -> bool:
 
 
 _PROTO = {"tcp", "udp", "tcp udp", "tcp udp icmp", "icmp", "all"}
-_TARGET = {"ACCEPT", "REJECT", "DROP"}
+_TARGET = {"ACCEPT", "REJECT"}
 
 
 def service_rule_name(network: str) -> str:

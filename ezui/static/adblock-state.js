@@ -16,24 +16,21 @@ function renderAdblockGlobal(form, state) {
   }
 }
 
-function syncAdblockAiToggle(form) {
+function syncAdblockAiToggle(form, animate) {
   const box = form.querySelector('input[name="ai_descriptions"][type="checkbox"]');
-  const key = form.querySelector('input[name="pollinations_key"]');
-  if (!box || !key) return;
-  key.disabled = !box.checked;
+  const card = form.querySelector("[data-ai-key-card]");
+  if (!box || !card) return;
+  window.setShown(card, box.checked, animate);
 }
 
 const adblockGlobal = document.querySelector("form[action='/adblock/global']");
 if (adblockGlobal) {
   const aiToggle = adblockGlobal.querySelector('input[name="ai_descriptions"][type="checkbox"]');
-  aiToggle?.addEventListener("change", () => syncAdblockAiToggle(adblockGlobal));
-  syncAdblockAiToggle(adblockGlobal);
+  aiToggle?.addEventListener("change", () => syncAdblockAiToggle(adblockGlobal, true));
+  syncAdblockAiToggle(adblockGlobal, false);
   window.bindEditableCard(adblockGlobal, {
     capture: captureAdblockGlobal,
-    render: (form, state) => {
-      renderAdblockGlobal(form, state);
-      syncAdblockAiToggle(form);
-    },
+    render: renderAdblockGlobal,
   });
 }
 
@@ -96,7 +93,7 @@ document.querySelectorAll("form[action^='/adblock/names/']").forEach((form) => {
   window.bindEditableCard(form, {
     capture: captureAdblockNames,
     render: renderAdblockNames,
-    pack: (card) => window.packDomains?.(card),
-    afterCancel: (card) => window.packDomains?.(card),
+    pack: (card) => window.packDomains(card),
+    afterCancel: (card) => window.packDomains(card),
   });
 });

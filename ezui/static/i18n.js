@@ -179,16 +179,8 @@
     });
   });
 
-  window.ezuiLang = lang;
-  window.ezuiI18n = {
-    t: t,
-    trMsg: translateMessage,
-    apply: applyI18n,
-    setLang: setLang,
-  };
   window.t = t;
   window.trMsg = translateMessage;
-  window.ezuiApplyI18n = applyI18n;
 
   applyI18n(document);
 })();

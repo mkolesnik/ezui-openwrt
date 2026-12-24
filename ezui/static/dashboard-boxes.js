@@ -28,8 +28,7 @@ function applyDashLayout() {
     const closed = open === "0";
     box.classList.toggle("collapsed", closed);
     const body = box.querySelector(".box-body");
-    if (body && typeof window.setShown === "function") window.setShown(body, !closed, false);
-    else if (body) body.hidden = closed;
+    if (body) window.setShown(body, !closed, false);
     const fold = box.querySelector("[data-fold]");
     if (fold) {
       const label = closed ? t("common.show") : t("common.hide");
@@ -88,8 +87,7 @@ function mountDashboardBoxes() {
         const body = box.querySelector(".box-body");
         const show = box.classList.contains("collapsed");
         box.classList.toggle("collapsed", !show);
-        if (body && typeof window.setShown === "function") window.setShown(body, show, true);
-        else if (body) body.hidden = !show;
+        if (body) window.setShown(body, show, true);
         const label = show ? t("common.hide") : t("common.show");
         fold.setAttribute("aria-label", label);
         const text = fold.querySelector(".btn-label");

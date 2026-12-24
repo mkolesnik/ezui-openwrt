@@ -56,7 +56,8 @@ def test_vlan_id_edit_and_off_on_round_trip(ezui, sweep_lab_resources) -> None:
     card.locator("[data-net-edit]").click()
     network_env.open_advanced(card)
     card.locator("[data-vlan]").uncheck()
-    expect(card.locator("[data-vlan-id]")).to_be_disabled()
+    expect(card.locator("[data-vlan-on]")).to_be_hidden()
+    assert not card.locator("[data-vlan-id]").is_disabled()
     wait_for_post_save(ezui.page, card.locator("[data-net-save]"))
 
     assert lab_router.uci_section_by_name("network", "eth0.43")[0] is None
@@ -66,10 +67,11 @@ def test_vlan_id_edit_and_off_on_round_trip(ezui, sweep_lab_resources) -> None:
 
     card = ezui.page.locator(f"form.card#{VLAN_TEST.name}")
     assert card.locator("[data-vlan-id]").input_value() == ""
-    assert card.locator("[data-vlan-id]").is_disabled()
+    expect(card.locator("[data-vlan-on]")).to_be_hidden()
     card.locator("[data-net-edit]").click()
     network_env.open_advanced(card)
     card.locator("[data-vlan]").check()
+    network_env.wait_fold(ezui.page, f"form.card#{VLAN_TEST.name} [data-vlan-on]")
     card.locator("[data-vlan-id]").fill("44")
     card.locator("[data-vlan-tagged] input[value='eth0']").check()
     wait_for_post_save(ezui.page, card.locator("[data-net-save]"))

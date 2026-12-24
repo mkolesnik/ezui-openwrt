@@ -107,7 +107,6 @@ function options(values, selected) {
 
 function syncFormFields(root, state) {
   const form = root.closest("form");
-  if (!form) return;
   const ipField = form.querySelector('input[name="ipaddr"]');
   const prefixField = form.querySelector('input[name="prefix"]');
   if (prefixField) prefixField.value = String(state.prefix);
@@ -134,11 +133,8 @@ function syncFormFields(root, state) {
     startField.value = String(poolStart - net);
     limitField.value = String(poolEnd - poolStart + 1);
   }
-  const dhcpBox = root.querySelector('[data-k="dhcp"]');
-  const served = dhcpBox ? dhcpBox.checked : true;
   const leaseField = form.querySelector('input[type="hidden"][name="leasetime"]');
   if (leaseField && state.leasetime) leaseField.value = state.leasetime;
-  if (typeof window.applyDhcpToForm === "function") window.applyDhcpToForm(form, served);
 }
 
 function pickerState(payload) {
@@ -179,16 +175,6 @@ function mountPicker(root, payload) {
   const state = pickerState(payload);
   root._state = state;
   const form = root.closest("form");
-  const hasDhcp = !!(form?.querySelector('input[name="start"]') || form?.querySelector("[data-dhcp-ignore]"));
-  const leaseOpts = ["1h", "2h", "4h", "8h", "12h", "1d", "3d", "1w", "2w", "1m"];
-  if (!leaseOpts.includes(state.leasetime)) leaseOpts.unshift(state.leasetime);
-  const leaseHtml = leaseOpts
-    .map((opt) => {
-      const on = opt === state.leasetime ? " selected" : "";
-      return `<option${on}>${opt}</option>`;
-    })
-    .join("");
-  const dhcpNote = `dhcp-note-${form?.id || "new"}`;
   root.innerHTML = `
     <div class="field">
       <span>${t("network.network")}</span>
@@ -200,33 +186,9 @@ function mountPicker(root, payload) {
         <select data-k="end" aria-label="${t("network.prefix")}"></select>
         <b class="readout" data-k="net-view"></b>
       </div>
-    </div>
-    ${
-      hasDhcp
-        ? `<div class="hidden" data-k="advanced">
-      <h2 class="split-head">${t("network.ip_allocation")}</h2>
-      <div class="toggle">
-        <div class="toggle-head">
-          <label class="mode"><span class="switch"><input type="checkbox" data-k="dhcp" checked><i></i></span> <span class="toggle-label">${t("network.dhcp_server")}</span></label>
-          <button type="button" class="help" data-note="${dhcpNote}" aria-label="${t("network.about_dhcp")}"><svg aria-hidden="true"><use href="/static/icons.svg#help"></use></svg></button>
-        </div>
-        <p class="hint hidden" id="${dhcpNote}">${t("network.dhcp_hint_1")}<br>${t("network.dhcp_hint_2")}</p>
-      </div>
-      <label><span>${t("network.lease_time")}</span><select data-k="lease">${leaseHtml}</select><b class="readout" data-k="lease-view"></b></label>
-      <div class="field">
-        <span>${t("network.address_pool")}</span>
-        <div class="addr" data-k="range">
-          <b data-k="pre"></b><b>.</b>
-          <select data-k="ds3"></select><b>.</b><select data-k="ds4"></select>
-          <span class="addr-next"><span>-</span><b data-k="pre2"></b><b>.</b><select data-k="de3"></select><b>.</b><select data-k="de4"></select></span>
-          <b class="readout" data-k="range-view"></b>
-        </div>
-      </div>
-    </div>`
-        : ""
-    }`;
+    </div>`;
 
-  const q = (key) => root.querySelector(`[data-k="${key}"]`);
+  const q = (key) => root.querySelector(`[data-k="${key}"]`) || form.querySelector(`[data-k="${key}"]`);
   let drawing = false;
   const redraw = () => {
     if (drawing) return;
@@ -323,7 +285,7 @@ function mountPicker(root, payload) {
         }
       }
       const head = `${state.a}.${state.b}`;
-      if (hasDhcp) {
+      if (form) {
         q("pre").textContent = head;
         q("pre2").textContent = head;
         const atRangeEnd = () => {
@@ -379,11 +341,6 @@ function mountPicker(root, payload) {
         q("de3").innerHTML = options(shownThirds, state.de3);
         q("ds4").innerHTML = options(withValue(fourths(state.ds3), state.ds4), state.ds4);
         q("de4").innerHTML = options(withValue(fourths(state.de3), state.de4), state.de4);
-        const served = q("dhcp").checked;
-        state.dhcp = served;
-        q("range").querySelectorAll("select").forEach((input) => {
-          input.disabled = !served;
-        });
         const rangeView = q("range-view");
         if (rangeView) {
           const missing = [state.ds3, state.ds4, state.de3, state.de4].some((part) => part == null);
@@ -393,7 +350,6 @@ function mountPicker(root, payload) {
         }
         const lease = q("lease");
         if (lease) {
-          lease.disabled = !served;
           if (state.leasetime && [...lease.options].some((o) => o.value === state.leasetime || o.text === state.leasetime)) {
             lease.value = state.leasetime;
           }
@@ -413,21 +369,15 @@ function mountPicker(root, payload) {
       drawing = false;
     }
   };
-  root.addEventListener("change", (event) => {
+  form.addEventListener("change", (event) => {
     if (drawing) return;
-    const key = event.target.getAttribute("data-k");
+    const key = event.target?.getAttribute("data-k");
     if (!key) return;
     if (key === "lease") {
       state.leasetime = event.target.value;
       const leaseView = q("lease-view");
       if (leaseView) leaseView.textContent = state.leasetime;
       syncFormFields(root, state);
-      return;
-    }
-    if (key === "dhcp") {
-      if (event.target.checked === state.dhcp) return;
-      state.dhcp = event.target.checked;
-      redraw();
       return;
     }
     const prop = key === "end" ? "prefix" : key;
@@ -452,23 +402,13 @@ function mountPicker(root, payload) {
     }
   });
   root._redraw = redraw;
-  const dhcpBox = root.querySelector('[data-k="dhcp"]');
-  if (dhcpBox && state.dhcp === false) dhcpBox.checked = false;
   redraw();
   const mode = form?.querySelector("input[data-mode]");
-  if (form && mode?.checked && typeof window.syncAdvPanels === "function") {
-    window.syncAdvPanels(form, true, false);
-  }
+  if (mode?.checked) window.syncAdvPanels(form, true, false);
 }
 
-document.querySelectorAll("[data-picker]").forEach((root) => {
-  let state;
-  try {
-    state = JSON.parse(root.getAttribute("data-picker") || "{}");
-  } catch {
-    return;
-  }
-  mountPicker(root, state);
-});
+  document
+    .querySelectorAll("[data-picker]")
+    .forEach((root) => mountPicker(root, JSON.parse(root.getAttribute("data-picker") || "{}")));
 document.querySelectorAll("[data-picker]").forEach((node) => node._redraw?.(false));
 window.mountPicker = mountPicker;

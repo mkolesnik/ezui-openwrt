@@ -14,7 +14,6 @@ def _picker(card: dict) -> dict | None:
         "start": card["start"],
         "limit": card["limit"],
         "leasetime": card["leasetime"],
-        "dhcp": card["pool"] is not None and not card["ignore"],
     }
 
 

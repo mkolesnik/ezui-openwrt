@@ -26,13 +26,6 @@ def test_settings_card_order_and_general_ux() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Settings Advanced open states persist independently")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_settings_advanced_cookie_persistence() -> None:
-    pass
-
-
 @scenario(str(FEATURE), "Trusted local DNS domains toggle saves dnsmasq and adblock entries")
 @pytest.mark.browser
 @pytest.mark.smoke
@@ -56,7 +49,7 @@ def test_settings_general_save_together() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Hostname save with Advanced closed preserves SSH settings")
+@scenario(str(FEATURE), "Hostname save preserves SSH settings")
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_settings_hostname_save_preserves_ssh() -> None:
@@ -96,10 +89,9 @@ def test_settings_restart_confirm() -> None:
 @pytest.mark.slow
 def test_real_service_restart_then_settings_save(ezui) -> None:
     goto(ezui.page, ezui.config, "/settings")
-    settings_steps._open_operations_advanced(ezui)
     button = ezui.page.locator("#restart-services")
     button.click()
-    expect(button.locator(".btn-label")).to_have_text("Confirm")
+    expect(button.locator(".btn-label")).to_have_text("Restart services")
     ezui.console.begin_service_restart(ezui.config.base_url)
     button.click()
     expect(ezui.page.locator(".toast")).to_have_text(
@@ -159,7 +151,7 @@ def test_reboot_waits_for_new_ready_boot_and_shows_one_toast(ezui) -> None:
     try:
         button = ezui.page.locator("#reboot")
         button.click()
-        expect(button.locator(".btn-label")).to_have_text("Confirm")
+        expect(button.locator(".btn-label")).to_have_text("Restart")
         button.click()
         expect(button.locator(".btn-label")).to_have_text(
             "Router restart accepted. Waiting for the new boot..."
@@ -215,7 +207,6 @@ def test_reboot_rejected_response_restores_restart_control(ezui) -> None:
 @pytest.mark.smoke
 def test_service_restart_uses_distinct_control_and_waits_for_stack(ezui) -> None:
     goto(ezui.page, ezui.config, "/settings")
-    settings_steps._open_operations_advanced(ezui)
     service_button = ezui.page.locator("#restart-services")
     expect(service_button.locator(".btn-label")).to_have_text("Restart services")
     expect(ezui.page.locator("#reboot")).to_be_enabled()
@@ -300,7 +291,7 @@ def test_service_restart_uses_distinct_control_and_waits_for_stack(ezui) -> None
     ezui.page.route("**/settings/services/restart", restart)
     try:
         service_button.click()
-        expect(service_button.locator(".btn-label")).to_have_text("Confirm")
+        expect(service_button.locator(".btn-label")).to_have_text("Restart services")
         service_button.click()
         expect(service_button.locator(".btn-label")).to_have_text(
             "Service restart accepted. Waiting for services to recover..."

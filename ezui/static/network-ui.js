@@ -5,15 +5,11 @@ function bindVlan(input) {
   const badge = form?.querySelector("[data-vlan-badge]");
   const idInput = form?.querySelector("[data-vlan-id]");
   const state = form?.querySelector("[data-vlan-state]");
-  const editing = () =>
-    Boolean(
-      form && (form.classList.contains("editing") || form.hasAttribute("data-net-new")),
-    );
   const syncVlan = () => {
     if (state) state.value = input.checked ? "1" : "0";
-    form?.querySelectorAll("[data-vlan-id], [data-vlan-tagged] input").forEach((field) => {
-      field.disabled = !input.checked || !editing();
-    });
+    const card = form?.querySelector("[data-vlan-on]");
+    if (card) window.setShown(card, input.checked, input.dataset.vlanShown === "1");
+    input.dataset.vlanShown = "1";
     if (badge && idInput) {
       badge.classList.toggle("hidden", !input.checked);
       if (input.checked) badge.textContent = `VLAN ${idInput.value.trim() || ""}`.trim();
@@ -122,19 +118,11 @@ function syncPorts() {
       });
     });
   } finally {
-    if (typeof window.relockAllCards === "function") window.relockAllCards();
+    relockAllCards();
     syncPorts._busy = false;
   }
 }
 window.syncPorts = syncPorts;
-
-function networkDefaults() {
-  try {
-    return JSON.parse(document.getElementById("net-defaults")?.textContent || "{}");
-  } catch (err) {
-    return {};
-  }
-}
 
 function blankNet() {
   const form = document.getElementById("net-blank")?.content?.querySelector("form")?.cloneNode(true);
@@ -165,25 +153,22 @@ function exclusiveVlanPorts(form, input) {
 }
 
 function wireNewNetForm(form) {
-  if (typeof window.bindFieldRules === "function") window.bindFieldRules(form);
+  bindFieldRules(form);
   const picker = form.querySelector("[data-picker]");
-  if (picker && typeof window.mountPicker === "function") {
-    try {
-      window.mountPicker(picker, JSON.parse(picker.getAttribute("data-picker") || "{}"));
-    } catch (err) {
-      window.mountPicker(picker, networkDefaults());
-    }
+  if (picker) {
+    mountPicker(picker, JSON.parse(picker.getAttribute("data-picker") || "{}"));
   }
   bindChecks(form);
   const vlan = form.querySelector("[data-vlan]");
   if (vlan) bindVlan(vlan);
   const table = form.querySelector("table[data-fixed]");
-  if (table && picker && typeof window.mountFixed === "function") window.mountFixed(table, picker);
-  if (typeof window.mountSeen === "function") window.mountSeen(form);
-  if (typeof window.syncFieldReadouts === "function") window.syncFieldReadouts(form);
+  if (table && picker) mountFixed(table, picker);
+  if (table) labelHeads(table);
+  mountSeen(form);
+  syncFieldReadouts(form);
   const adv = form.querySelector("input[data-mode]");
-  if (adv && typeof window.bindAdv === "function") window.bindAdv(adv);
-  bindDhcpToggles(form);
+  if (adv) bindAdv(adv);
+  bindDhcpToggle(form);
   syncPorts();
 }
 
@@ -295,35 +280,22 @@ async function submitNewNet(form) {
     inet.value = "0";
     form.append(inet);
   }
-  if (typeof window.discardOpenRows === "function" && !window.discardOpenRows(form)) return;
-  await window.submitCardForm(form, {
+  if (!discardOpenRows(form)) return;
+  await submitCardForm(form, {
     waitMessage: form.dataset.waitSave,
     pack: (card) => prepareNetworkPack(card),
   });
 }
 
-function applyDhcpToForm(form, served) {
-  if (!form) return;
-  const on = !!served;
-  const toggle = form.querySelector("[data-dhcp-toggle]");
-  const hidden = form.querySelector("[data-dhcp-ignore]");
-  const namedIgnore = form.querySelector('input[name="ignore"]');
-  if (toggle) toggle.checked = on;
-  const ignoreVal = on ? "0" : "1";
-  if (hidden) hidden.value = ignoreVal;
-  if (namedIgnore && namedIgnore.type === "hidden") namedIgnore.value = ignoreVal;
-  const dhcpNamed = form.querySelector('input[name="dhcp"]');
-  if (dhcpNamed) dhcpNamed.value = on ? "1" : "0";
-}
-window.applyDhcpToForm = applyDhcpToForm;
-
 function syncDhcpIgnore(form) {
-  applyDhcpToForm(form, form.querySelector("[data-dhcp-toggle]")?.checked);
+  const toggle = form?.querySelector("[data-dhcp-toggle]");
+  const hidden = form?.querySelector("[data-dhcp-ignore]");
+  if (toggle && hidden) hidden.value = toggle.checked ? "0" : "1";
 }
 
 function prepareNetworkPack(form) {
-  if (typeof window.syncDhcpFromPicker === "function") window.syncDhcpFromPicker(form);
-  if (typeof window.packFixedHosts === "function") window.packFixedHosts(form);
+  syncDhcpIgnore(form);
+  packFixedHosts(form);
   const vlan = form.querySelector("[data-vlan]");
   if (vlan && !vlan.checked) {
     form.querySelectorAll("[data-vlan-on] input, [data-vlan-on] select, [data-vlan-on] textarea").forEach((el) => {
@@ -332,43 +304,30 @@ function prepareNetworkPack(form) {
   }
 }
 
-function syncDhcpFromPicker(form) {
+function syncDhcpCard(form, animate) {
   const toggle = form?.querySelector("[data-dhcp-toggle]");
-  const pickerDhcp = form?.querySelector('[data-picker] [data-k="dhcp"]');
-  if (pickerDhcp && toggle) {
-    applyDhcpToForm(form, toggle.checked);
-    if (pickerDhcp.checked !== toggle.checked) pickerDhcp.checked = toggle.checked;
-    return;
-  }
-  if (pickerDhcp) {
-    applyDhcpToForm(form, pickerDhcp.checked);
-    return;
-  }
-  syncDhcpIgnore(form);
+  const card = form?.querySelector("[data-dhcp-fields]");
+  if (!toggle || !card) return;
+  window.setShown(card, toggle.checked, animate);
 }
-window.syncDhcpFromPicker = syncDhcpFromPicker;
 
-function bindDhcpToggles(root = document) {
-  root.querySelectorAll("form.card").forEach((form) => {
-    const toggle = form.querySelector("[data-dhcp-toggle]");
-    if (!toggle || toggle.dataset.dhcpBound) return;
-    toggle.dataset.dhcpBound = "1";
-    toggle.addEventListener("change", () => {
-      applyDhcpToForm(form, toggle.checked);
-      const pickerDhcp = form.querySelector('[data-picker] [data-k="dhcp"]');
-      if (pickerDhcp && pickerDhcp.checked !== toggle.checked) {
-        pickerDhcp.checked = toggle.checked;
-        pickerDhcp.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
-    form.addEventListener("submit", () => syncDhcpFromPicker(form));
+function bindDhcpToggle(form) {
+  const toggle = form.querySelector("[data-dhcp-toggle]");
+  if (!toggle || toggle.dataset.dhcpBound) return;
+  toggle.dataset.dhcpBound = "1";
+  toggle.addEventListener("change", () => {
     syncDhcpIgnore(form);
+    syncDhcpCard(form, true);
   });
+  const animate = toggle.dataset.dhcpShown === "1";
+  syncDhcpIgnore(form);
+  syncDhcpCard(form, animate);
+  toggle.dataset.dhcpShown = "1";
 }
 
 function initNetPage() {
   if (!document.body.classList.contains("net")) return;
-  bindDhcpToggles();
+  document.querySelectorAll("form.card").forEach(bindDhcpToggle);
   bindChecks(document);
   document.querySelectorAll("input[data-vlan]").forEach((input) => bindVlan(input));
   document.addEventListener(
@@ -396,7 +355,7 @@ function initNetPage() {
       wireNewNetForm(form);
       form.querySelector("[data-net-save]")?.addEventListener("click", () => submitNewNet(form));
       form.querySelector("[data-net-cancel]")?.addEventListener("click", () => {
-        if (typeof window.lockActionButtons === "function") window.lockActionButtons(form);
+        lockActionButtons(form);
         form.remove();
         document.querySelectorAll("[data-picker]").forEach((node) => node._redraw?.(false));
         syncPorts();
@@ -435,7 +394,7 @@ function captureNetworkCard(form) {
   const picker = form.querySelector("[data-picker]");
   const table = form.querySelector("table[data-fixed]");
   return {
-    fields: window.captureCardFields(form),
+    fields: captureCardFields(form),
     picker: picker?._state ? { ...picker._state } : null,
     hosts: [...(table?.querySelectorAll("tr[data-set]") || [])].map((row) => ({
       name: row.dataset.name || row.children[0]?.textContent.trim() || "",
@@ -446,12 +405,10 @@ function captureNetworkCard(form) {
 }
 
 function renderNetworkCard(form, state) {
-  window.renderCardFields(form, state.fields);
+  renderCardFields(form, state.fields);
   const picker = form.querySelector("[data-picker]");
   if (picker?._state && state.picker) {
     Object.assign(picker._state, state.picker);
-    const dhcp = picker.querySelector('[data-k="dhcp"]');
-    if (dhcp && "dhcp" in state.picker) dhcp.checked = !!state.picker.dhcp;
     picker._redraw?.(false);
   }
   picker?.querySelectorAll(".bad").forEach((field) => field.classList.remove("bad"));
@@ -475,25 +432,25 @@ function renderNetworkCard(form, state) {
       row.children[2].textContent = host.ip;
       row.children[3].innerHTML = rowViewButtons();
       draft.before(row);
-      if (typeof markMarquees === "function") markMarquees(row);
+      markMarquees(row);
     });
-    if (typeof labelHeads === "function") labelHeads(table);
+    labelHeads(table);
     picker?.dispatchEvent(new CustomEvent("ezui-net", { detail: { hosts: picker._hosts || [] } }));
-    if (typeof window.applySeenFilters === "function") window.applySeenFilters(false);
+    applySeenFilters(false);
   }
-  if (typeof window.syncPorts === "function") window.syncPorts();
+  syncPorts();
 }
 
 document.querySelectorAll("body.net form.card[id]").forEach((form) => {
   if (form.hasAttribute("data-net-new")) return;
-  window.bindEditableCard(form, {
+  bindEditableCard(form, {
     capture: captureNetworkCard,
     render: renderNetworkCard,
-    prepare: (card) => window.commitOpenFixedHosts?.(card) ?? true,
+    prepare: (card) => commitOpenFixedHosts(card),
     pack: (card) => prepareNetworkPack(card),
     afterCancel: (card) => {
-      if (card.querySelector("table[data-fixed]")) window.packFixedHosts?.(card);
-      if (typeof window.syncPorts === "function") window.syncPorts();
+      if (card.querySelector("table[data-fixed]")) packFixedHosts(card);
+      syncPorts();
     },
   });
 });

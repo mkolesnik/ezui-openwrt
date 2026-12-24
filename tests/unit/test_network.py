@@ -333,6 +333,7 @@ def test_lan_save_commits_without_touching_uhttpd(monkeypatch: pytest.MonkeyPatc
         leasetime="12h",
         dhcp_enabled=False,
         internet=None,
+        ipv6_enabled=False,
     )
     assert seen == [["network", "dhcp"]]
     assert "uhttpd" not in seen[0]
@@ -373,6 +374,7 @@ def test_lan_save_syncs_tailscale_only_when_changed(monkeypatch: pytest.MonkeyPa
         leasetime="12h",
         dhcp_enabled=False,
         internet=None,
+        ipv6_enabled=False,
     )
     assert calls == []
 
@@ -386,6 +388,7 @@ def test_lan_save_syncs_tailscale_only_when_changed(monkeypatch: pytest.MonkeyPa
         leasetime="12h",
         dhcp_enabled=False,
         internet=None,
+        ipv6_enabled=False,
     )
     assert calls == ["sync"]
 
@@ -416,6 +419,7 @@ def test_lan_save_without_internet_skips_firewall_read(monkeypatch: pytest.Monke
         leasetime="12h",
         dhcp_enabled=False,
         internet=None,
+        ipv6_enabled=False,
     )
 
     assert reads == ["network", "dhcp"]
@@ -469,6 +473,7 @@ def test_lan_host_planning_keeps_prechange_network_snapshot(monkeypatch: pytest.
                 "name": "host",
             }
         ],
+        ipv6_enabled=False,
     )
     assert str(captured["old"]) == "10.0.0.0/24"
     assert str(captured["new"]) == "10.1.0.0/24"
@@ -2990,6 +2995,48 @@ def test_update_network_ipv6_toggle_changes_interface_and_pool(
     assert pool["ra"] == "disabled" and pool["dhcpv6"] == "disabled"
 
 
+def test_update_lan_ipv6_toggle_changes_interface_and_pool(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    snapshots = {
+        "network": {
+            "lan": {
+                ".type": "interface",
+                "proto": "static",
+                "ipaddr": "10.0.0.1",
+                "netmask": "255.255.255.0",
+            },
+        },
+        "dhcp": {
+            "lan": {
+                ".type": "dhcp",
+                "interface": "lan",
+                "start": "100",
+                "limit": "150",
+                "leasetime": "12h",
+                "dhcpv4": "server",
+            }
+        },
+        "firewall": {},
+        "wireless": {},
+    }
+    _patch_uci_snapshots(monkeypatch, snapshots)
+    monkeypatch.setattr("ezui.core.network.logic.tailscale.sync_if_enabled", lambda: None)
+
+    update_lan(**_lan_kwargs(ipv6_enabled=True))
+    assert snapshots["network"]["lan"]["ip6assign"] == "60"
+    pool = snapshots["dhcp"]["lan"]
+    assert pool["ra"] == "server" and pool["dhcpv6"] == "server"
+    assert pool["ra_slaac"] == "1"
+    assert pool["ra_flags"] == ["managed-config", "other-config"]
+
+    update_lan(**_lan_kwargs(ipv6_enabled=False))
+    assert "ip6assign" not in snapshots["network"]["lan"]
+    assert pool["ra"] == "disabled" and pool["dhcpv6"] == "disabled"
+    assert "ra_slaac" not in pool and "ra_flags" not in pool
+    assert pool["dhcpv4"] == "server"
+
+
 def test_network_page_reports_custom_network_ipv6_state(
     monkeypatch: pytest.MonkeyPatch,
 ):
@@ -3166,6 +3213,7 @@ def test_lan_projection_uses_the_unambiguous_wan_identity():
         internet=True,
         host_plan=None,
         wan_zone="wan",
+        ipv6_enabled=False,
     )
     assert after["firewall"][forwarding_section("lan", "wan")] == {
         ".type": "forwarding",
@@ -3208,6 +3256,7 @@ def test_lan_projection_updates_the_associated_pool_key():
         internet=None,
         host_plan=None,
         wan_zone="wan",
+        ipv6_enabled=False,
     )
     assert "lan" not in after["dhcp"]
     assert after["dhcp"]["pool_a"]["start"] == "110"
@@ -3224,9 +3273,72 @@ def test_lan_projection_updates_the_associated_pool_key():
         internet=None,
         host_plan=None,
         wan_zone="wan",
+        ipv6_enabled=False,
     )
     assert "lan" not in after["dhcp"]
     assert after["dhcp"]["pool_a"]["dhcpv4"] == "disabled"
+
+
+def test_lan_projection_applies_ipv6_toggle():
+    before = {
+        "network": {
+            "lan": {
+                ".type": "interface",
+                "ipaddr": "10.0.0.1",
+                "netmask": "255.255.255.0",
+            }
+        },
+        "dhcp": {
+            "lan": {
+                ".type": "dhcp",
+                "interface": "lan",
+                "start": "100",
+                "limit": "150",
+                "leasetime": "12h",
+                "dhcpv4": "server",
+            }
+        },
+        "firewall": {},
+    }
+    after = project_lan(
+        before,
+        ipaddr="10.0.0.1",
+        netmask="255.255.255.0",
+        start=100,
+        limit=150,
+        leasetime="12h",
+        dhcp_enabled=True,
+        ipv6_enabled=True,
+        internet=None,
+        host_plan=None,
+        wan_zone="wan",
+    )
+    assert after["network"]["lan"]["ip6assign"] == "60"
+    assert after["dhcp"]["lan"]["ra"] == "server"
+    assert after["dhcp"]["lan"]["dhcpv6"] == "server"
+    assert after["dhcp"]["lan"]["ra_slaac"] == "1"
+    assert after["dhcp"]["lan"]["ra_flags"] == ["managed-config", "other-config"]
+    assert "ip6assign" not in before["network"]["lan"]
+    assert "ra" not in before["dhcp"]["lan"]
+
+    off = project_lan(
+        after,
+        ipaddr="10.0.0.1",
+        netmask="255.255.255.0",
+        start=100,
+        limit=150,
+        leasetime="12h",
+        dhcp_enabled=True,
+        ipv6_enabled=False,
+        internet=None,
+        host_plan=None,
+        wan_zone="wan",
+    )
+    assert "ip6assign" not in off["network"]["lan"]
+    assert off["dhcp"]["lan"]["ra"] == "disabled"
+    assert off["dhcp"]["lan"]["dhcpv6"] == "disabled"
+    assert "ra_slaac" not in off["dhcp"]["lan"]
+    assert "ra_flags" not in off["dhcp"]["lan"]
 
 
 def test_pool_write_allocates_a_free_key_when_canonical_is_occupied(monkeypatch):
@@ -3331,6 +3443,7 @@ def _lan_kwargs(**overrides):
         "limit": 150,
         "leasetime": "12h",
         "dhcp_enabled": True,
+        "ipv6_enabled": False,
         "internet": None,
         "hosts": None,
         "origin": "",
@@ -3805,6 +3918,7 @@ def test_lan_projection_keeps_unchanged_reservations():
             [("02:00:00:00:01:01", "10.0.0.10", "phone")],
         ),
         wan_zone="wan",
+        ipv6_enabled=False,
     )
     assert after["dhcp"]["host"] == before["dhcp"]["host"]
 
@@ -3834,6 +3948,7 @@ def test_lan_projection_uses_shared_forwarding_allocation():
         internet=True,
         host_plan=None,
         wan_zone="wan",
+        ipv6_enabled=False,
     )
     forwards = {
         section: body
@@ -3918,6 +4033,7 @@ def test_lan_projection_replaces_changed_reservations():
             [("02:00:00:00:01:02", "10.0.0.11", "tablet")],
         ),
         wan_zone="wan",
+        ipv6_enabled=False,
     )
     assert "old" not in after["dhcp"]
     hosts = [body for body in after["dhcp"].values() if body.get(".type") == "host"]

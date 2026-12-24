@@ -193,6 +193,7 @@ function mountTimes(table) {
     const days = [...draft.querySelectorAll("[data-day].on")].map((button) => Number(button.dataset.day));
     if (rejectTime([...draft.querySelectorAll("[data-day]")], sh, sm, eh, em)) return;
     draft.before(timeSetRow(days, `${sh.value}:${sm.value}`, `${eh.value}:${em.value}`));
+    if (typeof labelHeads === "function") labelHeads(table);
     draft.querySelectorAll("[data-day]").forEach((button) => button.classList.remove("on"));
     sh.value = "";
     sm.value = "";
@@ -272,7 +273,6 @@ function applyWeekOrder(root = document) {
     cell.textContent = displayDays(days);
   });
 }
-window.applyWeekOrder = applyWeekOrder;
 
 function triOverrideMode(card) {
   const tri = card.querySelector("[data-kid-mode]");
@@ -508,8 +508,6 @@ function refreshKnownPools() {
   });
   if (typeof window.applySeenFilters === "function") window.applySeenFilters();
 }
-
-window.refreshKnownPools = refreshKnownPools;
 
 function bindGear(gear) {
   if (!gear || gear.dataset.ready) return;
@@ -841,7 +839,7 @@ function setTriPending(tri, pending) {
   const card = tri.closest("article.card");
   if (card) card.dataset.pending = pending ? "1" : "0";
   triButtons(tri).forEach((button) => {
-    button.disabled = pending || !!card?.hasAttribute("data-kid-new");
+    button.disabled = pending;
   });
 }
 
@@ -946,10 +944,8 @@ function bindKid(card) {
   const tri = card.querySelector("[data-kid-mode]");
   tri?.querySelectorAll("button[data-mode]").forEach((btn) => {
     btn.type = "button";
-    if (card.hasAttribute("data-kid-new")) btn.disabled = true;
   });
   bindTri(tri, async (mode) => {
-    if (card.hasAttribute("data-kid-new")) return false;
     if (!tri?.dataset?.triAction) return false;
     if (!(await postTriForm(tri, mode))) return false;
     window.toast?.(t("parental.updated"));

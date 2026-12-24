@@ -1,14 +1,14 @@
 async function submitCardForm(form, options) {
   if (!form || form.dataset.submitting === "1") return false;
   if (form.dataset.applicationPending && !options?.applicationOnly) return false;
-  if (!options?.applicationOnly && window.adblockSaveBlocked?.(form)) return false;
+  if (!options?.applicationOnly && adblockSaveBlocked(form)) return false;
   const wait =
     options?.waitMessage ||
     form.dataset.editCard ||
     form.dataset.waitSave ||
     t("common.saving_changes");
   form.dataset.submitting = "1";
-  if (typeof window.toast === "function") window.toast(wait);
+  toast(wait);
   form.querySelectorAll("input, select, textarea").forEach((el) => {
     if (el.dataset.keepDisabled === "1" || el.dataset.draftHold === "1") return;
     if (el.closest("tr[data-draft], tr[data-more], tr[data-editing]")) return;
@@ -22,7 +22,7 @@ async function submitCardForm(form, options) {
   const body = options?.applicationOnly ? new FormData() : new FormData(form);
   if (options?.applicationOnly) body.set("csrf", form.querySelector('[name="csrf"]').value);
   document.dispatchEvent(new CustomEvent("ezui:save-start", { detail: { form } }));
-  if (typeof window.lockActionButtons === "function") window.lockActionButtons(form);
+  lockActionButtons(form);
   let saved = false;
   try {
     const response = await fetch(action, {
@@ -40,24 +40,24 @@ async function submitCardForm(form, options) {
     }
     if (!response.ok || !data?.ok) {
       const message = data?.error || t("common.save_failed");
-      if (typeof window.toast === "function") window.toast(message);
+      toast(message);
       form.dataset.submitting = "";
-      if (typeof window.releaseOpenRows === "function") window.releaseOpenRows(form);
-      if (typeof window.unlockActionButtons === "function") window.unlockActionButtons(form);
+      releaseOpenRows(form);
+      unlockActionButtons(form);
       if (options?.applicationOnly || data?.saved || data?.recovery_incomplete) {
         showApplicationRetry(form, data);
       }
       return false;
     }
-    if (typeof window.rememberToast === "function") window.rememberToast(data.message || t("common.changes_saved"));
+    rememberToast(data.message || t("common.changes_saved"));
     followSave(data.redirect);
     saved = true;
     return true;
   } catch {
-    if (typeof window.toast === "function") window.toast(t("common.save_failed"));
+    toast(t("common.save_failed"));
     form.dataset.submitting = "";
-    if (typeof window.releaseOpenRows === "function") window.releaseOpenRows(form);
-    if (typeof window.unlockActionButtons === "function") window.unlockActionButtons(form);
+    releaseOpenRows(form);
+    unlockActionButtons(form);
     if (form.dataset.applicationPending) {
       showApplicationRetry(form, { retry: form.dataset.applicationPending });
     }
@@ -82,7 +82,7 @@ function showApplicationRetry(form, data) {
   notice = document.createElement("div");
   notice.dataset.applicationRetry = "1";
   const message = document.createElement("p");
-  message.textContent = typeof trMsg === "function" ? trMsg(data.error) : data.error;
+  message.textContent = trMsg(data.error);
   if (retryAction) {
     const retry = document.createElement("button");
     retry.type = "button";

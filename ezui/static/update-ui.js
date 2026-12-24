@@ -29,17 +29,10 @@
     const animate = initialized;
     const enabled = !!autoUpdate?.checked;
     const cadence = autoCadence?.value || "daily";
-    if (typeof window.setShown === "function") {
-      window.setShown(autoSchedule, enabled, animate);
-      window.setShown(autoWeekly, cadence === "weekly", animate);
-      window.setShown(autoMonthly, cadence === "monthly", animate);
-      window.setShown(autoCustom, cadence === "custom", animate);
-    } else {
-      autoSchedule?.classList.toggle("hidden", !enabled);
-      autoWeekly?.classList.toggle("hidden", cadence !== "weekly");
-      autoMonthly?.classList.toggle("hidden", cadence !== "monthly");
-      autoCustom?.classList.toggle("hidden", cadence !== "custom");
-    }
+    window.setShown(autoSchedule, enabled, animate);
+    window.setShown(autoWeekly, cadence === "weekly", animate);
+    window.setShown(autoMonthly, cadence === "monthly", animate);
+    window.setShown(autoCustom, cadence === "custom", animate);
     if (autoCadenceView) autoCadenceView.textContent = selectedText(autoCadence);
     if (autoWeekdayView) autoWeekdayView.textContent = selectedText(autoWeekday);
     if (autoMonthDayView) autoMonthDayView.textContent = selectedText(autoMonthDay);

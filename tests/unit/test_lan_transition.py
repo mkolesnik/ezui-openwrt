@@ -427,6 +427,7 @@ def test_prepare_is_pure_and_only_selected_address_changes_arm_recovery(
         internet=None,
         host_plan=None,
         wan_zone="wan",
+        ipv6_enabled=False,
     )
     monkeypatch.setattr(uci, "run", lambda _argv, **_kwargs: "")
     monkeypatch.setattr(lan, "_receipt", lambda _name: {"generation": "ready-worker"})

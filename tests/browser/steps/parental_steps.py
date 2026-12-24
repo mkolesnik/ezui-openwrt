@@ -278,7 +278,8 @@ def delete_that_child(ezui: EzuiBrowser) -> None:
     card = _first_child_card(ezui)
     button = card.locator("[data-kid-delete]")
     button.click()
-    expect(button.locator(".btn-label")).to_have_text("Confirm")
+    expect(button.locator(".btn-label")).to_have_text("Delete")
+    assert "armed" in (button.get_attribute("class") or "")
     button.click()
     expect(card).to_have_count(0)
 

@@ -57,7 +57,7 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   VLAN subinterfaces and other virtual devices, including externally configured VLAN devices, are never port candidates.
   A VLAN-enabled network's tagged-port selector also chooses physical parent ports.
   Physical means a wired NIC identified by its device class in sysfs, including DSA ports; do not infer physical ports from `eth*` names. Wireless and virtual interfaces are excluded.
-- Read-only port chips on Networks and Dashboard show the port name, owning zone label when applicable, and a green connected or red disconnected plug icon reflecting carrier state; the Dashboard Tailscale card's `tailscale0` chip instead reflects Tailscale connection state.
+- Read-only network cards show all physical port choices as disabled controls with the port name, owning zone label when applicable, and a green connected or red disconnected plug icon, wrapping in place so available ports stay visible. Dashboard port chips show the same name, zone label, and plug state; the Dashboard Tailscale card's `tailscale0` chip instead reflects Tailscale connection state.
 - Custom network names preserve the entered ASCII case and use one letter followed by up to 11 letters, digits, or underscores.
   The network interface's UCI section key is the display name.
   Uniqueness checks and the reserved names `lan`, `wan`, `loopback`, and `tailscale` are case-insensitive.
@@ -74,15 +74,18 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
 - VLAN settings belong under network card's existing Advanced control, in their own titled "Virtual LAN (VLAN)" section with `?` help.
   The switch is labeled "Use VLAN".
   Help explains VLAN separates networks over a shared cable with compatible network equipment, and why administrator might use it.
-  Within Advanced, VLAN fields stay visible; VLAN toggle enables or disables them rather than showing or hiding them.
+  Within Advanced, the "Use VLAN" switch shows a toggle card containing VLAN ID and tagged-port fields only while it is on; toggling only shows or hides the card and does not disable its controls.
   Unsaved toggles retain draft values for re-enable or Cancel.
   Saving VLAN off discards VLAN ID/tagged-port settings and deletes old owned tagged devices and memberships.
   Retain same ordinary network and its selected untagged physical ports; do not silently convert former tagged parents to untagged members.
-- Each custom network has an IPv6 addressing switch in Advanced; new custom networks default off, while LAN stays IPv6-on.
+- Each LAN and custom network has an IPv6 addressing switch last inside the DHCP fields toggle card under the Automatic IP addresses section heading; new custom networks default off, while LAN defaults on.
   Turning it on sets `ip6assign` 60 on the network interface and enables `ra`, `dhcpv6`, `ra_slaac`, and `ra_flags` managed/other config on its DHCP section.
   Turning it off removes `ip6assign`, sets `ra` and `dhcpv6` to disabled, and removes `ra_slaac` and `ra_flags`; no global IPv6 prefix is handed out.
   This is addressing control only: access to other networks and firewall rules continue to cover IPv4 and IPv6, and help text must not imply IPv6 traffic is blocked.
   Saving applies network, dnsmasq, odhcpd, and firewall reloads as needed.
+- WAN Advanced contains the "Get settings from ISP automatically (DHCP)" switch and, while that switch is off, a toggle card with address/prefix, gateway, and DNS fields. The fields are hidden while DHCP is on.
+  WAN defaults to DHCP, and new LAN and custom networks default to DHCP on.
+- LAN and custom network Advanced contains the "Assign IP addresses automatically (DHCP)" switch with its lease-time, address-pool, and IPv6 fields in a toggle card shown while DHCP is on.
 - Port forwarding add row uses one dropdown in the Name cell: a placeholder, curated presets sorted alphabetically by visible label (Emby 8096 TCP, Factorio 34197 UDP, Home Assistant 8123 TCP, Immich 2283 TCP, Jellyfin 8096 TCP, Minecraft 25565 TCP, Minecraft Bedrock 19132 UDP, Navidrome 4533 TCP, Node-RED 1880 TCP, OctoPrint 5000 TCP, OpenVPN 1194 UDP, Palworld 8211 UDP, Plex Media Server 32400 TCP, qBittorrent 6881 TCP and UDP, Secure Web Server 443 TCP, Storj Node 28967 TCP and UDP, Terraria 7777 TCP, Transmission 51413 TCP and UDP, Valheim 2456-2458 UDP, Web Server 80 TCP, WireGuard 51820 UDP), and a final "Custom..." option.
   A custom name input is hidden by default. Selecting a curated preset hides and clears it, pre-fills the router port, device port, and protocol, and uses the preset label as the name; the device choice remains manual, and the prefilled ports and protocol stay editable. Selecting "Custom..." reveals and focuses the cleared name input and leaves ports/protocol as they are. Selecting the placeholder hides and clears the name input. The name is resolved from the selected preset's data-name or the visible custom input when submitting, and a missing name still fails validation. Editing an existing saved port-forward row keeps a plain name input, not the preset dropdown.
   Selecting never saves automatically; adding the row and saving the firewall card use the existing flow, and Cancel or adding a row resets the draft, preset selector, and hides/clears the custom name input.
@@ -129,27 +132,29 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   EZUI updates install only a signature-verified manifest whose bundle matches the manifest SHA-256, schema, Python version, version, commit, and clean build metadata, with bounded download/extraction and safe regular-file extraction, then reuse `ezui.setup.install` for atomic replacement, health check, and rollback. EZUI-only updates restart EZUI and leave networks working; an EZUI update failure skips the router stage, while an EZUI success remains applied if the later router stage fails.
   Router OS/package installs use `owut upgrade` with the root filesystem size computed from the router disk and capped at 1024 MB; they update OpenWrt and packages only, restart only after a verified image is installed, allow one check or update operation at a time, never fall back to `apk upgrade` or another update server, and bound check and queue/build waits with timeouts.
   Setup and image construction install `openssl-util` for release signature verification; runtime pages never run `apk`.
-  Dashboard Overview always shows both current versions (`Router OS: v<version> · EZUI: v<version>`) and combined update state, with right-aligned actions matching the Adblock status row: a gear linking to Settings General (no auto-edit), Check for updates, and Update now (shown only when an update is available).
-  Available components show `(v<target> available)` beside their current version until that component finishes updating, including while an update is in progress. Update-available consequences say `Updating will restart the router, traffic will be down until it returns.` when a router OS/package update is included, or `Updating will restart EZUI, your networks will keep working.` when only EZUI updates.
+  Dashboard Overview always shows both current versions (Router OS: v<version> and EZUI: v<version>) and combined update state. Its Settings gear button sits in the Overview card title tools before Hide and Reorder, linking to Settings General (no auto-edit). The update row keeps right-aligned Update now (shown only when an update is available) followed by Check actions matching the Adblock status row.
+  Available components show a warning icon whose tooltip names the available version and/or package updates until that component finishes updating, including while an update is in progress; current components show a green check. Update-available router OS/package states show no restart consequence sentence on the Dashboard; EZUI-only updates say `Updating will restart EZUI, your networks will keep working.`
   Check results are cached in memory for a fixed 1 hour; showing the Dashboard, returning to it, or cache expiry triggers a check only when the cache is stale, while manual Check always forces a fresh check. Failed checks never display as up to date.
-  Update now uses the armed confirmation mechanism (label becomes Confirm, tooltip notes confirmation) with the same consequence wording and starts the immediate combined install path with shared toast and inline status feedback.
-  Dashboard states cover up to date, EZUI/OpenWrt/package updates available, next automatic check scheduled, automatic updates off, checking, update in progress, check failed, update failed (including busy server and timeout), and retrying at a specific time. Up-to-date states say `Next automatic check: <time>`, update-available states say `Will update automatically on <time>`, and settled states with automatic updates disabled say `Automatic updates off`.
+  Update now uses the armed confirmation mechanism (its label stays Update now while flashing; the toast asks for a second click) and starts the immediate combined install path with shared toast and inline status feedback.
+  Dashboard states cover up to date, EZUI/OpenWrt/package updates available, next automatic check scheduled, automatic updates off, checking, update in progress, check failed, update failed (including busy server and timeout), and retrying at a specific time. Up-to-date states say `Next automatic check: <time>`, update-available states say `Updating on <time>`, and settled states with automatic updates disabled say `Automatic updates off`.
+  Dashboard Overview lays out its date/time, uptime, WAN IP, and active connections as a headerless invisible table row in four desktop cells without separator dots, giving the WAN IP cell enough width to stay on one line while date and uptime stay compact; on narrow screens the cells stack vertically. The software update row uses the same invisible row for Router OS, EZUI, status text, and actions cells. Update now and Check keep their visible labels on narrow screens because the actions cell has its own row.
   Automatic check/update failures retry up to three times with 5/10/20-minute exponential backoff within one hour, then wait for the next trigger or cadence. Manual failures show toast/inline status without background retries; manual Check cancels pending automatic check retries and resets their backoff, and manual Update cancels pending automatic retries. ASU overload (HTTP 529) fails fast without touching the router.
   The active update operation and continuation plan live in `/tmp/ezui-update-state.json` (never `/etc/ezui`): they survive an EZUI service restart so the new EZUI continues the router stage and status, clear on router reboot so a finished router update is never replayed, and a missing file means idle. An operation capability authorizes status polling after the EZUI restart replaces in-memory sessions, and the result record expires or clears on the next check.
   Settings Operations has no update or check actions.
 - Tailscale is an optional remote-access VPN card on Networks directly under the WAN card, titled "Tailscale (VPN)", with no global visibility setting.
   Setup and image construction install `tailscale` and `kmod-tun`; runtime pages never run `apk`.
-  The card uses the standard network-card Edit/Save/Cancel flow, with the card title `?` help; dependent controls are hidden while Tailscale is disabled, and when enabled the card offers a Restart control that restarts the Tailscale service rather than bouncing the interface.
+  The card uses the standard network-card Edit/Save/Cancel flow, with the card title `?` help; dependent controls are hidden while Tailscale is disabled, and when enabled the card offers a Restart control to the left of Firewall that restarts the Tailscale service rather than bouncing the interface.
   Enabling creates and manages the `tailscale` interface (`proto none`, device `tailscale0`), the `tailscale` firewall zone (input ACCEPT, output ACCEPT, forward REJECT, no masquerade), and EZUI-owned forwardings.
   Disabling stops and disables the service only; it keeps the interface, zone, forwardings, and login state so re-enabling reconnects without signing in again unless the login expired or was revoked.
   EZUI never asks for or stores an auth key; when sign-in is needed it shows the Tailscale auth URL link from status, and the service is started with the router hostname, `--accept-dns=false`, `--accept-routes=false`, and `--ssh=false`.
   SSH over Tailscale follows the existing Settings "Allow SSH access" switch and Tailscale ACLs, with no Tailscale SSH server and no separate SSH control.
-  The card's Status section is hidden while Tailscale is disabled. When enabled it shows Connected, Waiting for sign-in, Starting..., or Disconnected (Tailscale backend stopped, reporting the node offline for example when the WAN or coordination server is unreachable, or waiting for admin approval via NeedsMachineAuth) with a connected plug only when the backend is running and online, otherwise a disconnected plug; when connected it shows the router name, MagicDNS name, Tailscale IP, and a read-only list of other tailnet devices (not the router) with name, MagicDNS name, Tailscale IP, and online/offline state. Warning rows with their own warning icon cover unapproved advertised routes while connected (one row for the exit node when unapproved and one row for each unapproved subnet route), an expired node key, a node key expiring within 7 days, and pending machine approval; when any warning needs the admin console, an Open Tailscale admin console link opens the router's machine page using its Tailscale IPv4 (falling back to the machines list when no IP is known). It does not show a port field or address field.
+  The card's Status section is hidden while Tailscale is disabled. When enabled it shows Connected, Waiting for sign-in, Starting..., or Disconnected (Tailscale backend stopped, reporting the node offline for example when the WAN or coordination server is unreachable, or waiting for admin approval via NeedsMachineAuth) with a connected plug only when the backend is running and online, otherwise a disconnected plug; when connected it shows the router name, MagicDNS name, Tailscale IP, and a read-only list of other tailnet devices (not the router) with name, MagicDNS name, Tailscale IP, and online/offline state. Warning rows with their own warning icon cover unapproved advertised routes while connected (one row for the exit node when unapproved and one row for each unapproved subnet route), an expired node key, a node key expiring within 7 days, and pending machine approval; when any warning needs the admin console, a Tailscale Admin button with a cog icon at the right of the Status heading opens the router's machine page using its Tailscale IPv4 (falling back to the machines list when no IP is known). It does not show a port field or address field.
   `Allow internet access` is the same forwarding setting as the Tailscale zone card's WAN reach switch: it adds/removes the `tailscale` to WAN forwarding and controls `--advertise-exit-node`; it defaults on for first enable. Existing WAN-zone masquerade handles exit-node NAT; the Tailscale zone is never masqueraded.
   Home-network sharing advertises all local non-WAN EZUI IPv4 subnets, with default forwardings both ways between Tailscale and each local network; new local networks get those default forwardings while the Tailscale zone exists. Route and exit-node approval remains in the Tailscale admin console.
   The Tailscale zone is treated as a normal network everywhere else in EZUI: its Firewall zone card appears directly after the WAN zone card, matching the Networks page, and reach toggles, zone rules, and global rule network selectors include it normally.
   It is excluded from network cards/add-network pickers, local device lists, and Cast & discovery reflection.
   The Dashboard shows a Tailscale card like the WAN card in the Networks box only when Tailscale is enabled: port chip `tailscale0` with connected/disconnected plug, up time, Automatic address, Tailscale IP, MAC (or `-` when absent), and received/sent counters; its Restart control restarts the Tailscale service rather than bouncing the interface.
+  The Tailscale devices table gives the Status column enough room for the desktop Online/Offline entries by keeping the IP address column about 10% narrower than the device and MagicDNS columns; mobile stacks the rows and uses the status dot after the device name.
   Backups include `/etc/config/tailscale` and `/etc/tailscale/tailscaled.state`; the state file is sensitive (mode 600) and backup/restore keeps node identity/login state and reapplies service enablement; no auth key is ever stored.
 - Adblock is a core installed component.
   Setup and image construction install it; runtime has no install/uninstall state or package probe.
@@ -186,12 +191,12 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
 
 ## Adblock feed descriptions
 
-- AI feed description controls live on the Ad blocking page in the Global settings card's Advanced section: a "Use AI to describe block lists" toggle with `?` help explaining what it does and what it needs, and an "AI API key" field with `?` help linking to how to get a key from the current provider.
+- AI feed description controls live on the Ad blocking page in the Global settings card's plain Advanced section: a "Use AI to describe block lists" toggle with `?` help explaining what it does and what it needs, and an "AI API key" field with its `?` help and explanation inside a toggle card shown only while AI descriptions are on, linking to how to get a key from the current provider. The API key input fills the remaining row width after its label.
 - Turning AI descriptions on requires a valid key, either already saved or entered in the same save. A missing key is rejected without changing settings or the saved key.
 - A newly entered key is checked with the AI provider on save. A rejected or uncheckable key reports an error toast without changing settings or the saved key.
 - Turning AI descriptions off stops new AI text while keeping already saved feed names, help text, and tags, and deletes the saved key.
 - Show only a short prefix of a saved key or `<not set>` outside edit. Editing never shows the saved key: the input starts blank with a masked placeholder, is plain text while editing with no show-password control, and saving a blank field while AI descriptions are on keeps the stored key unchanged. A syntactically invalid replacement is rejected without changing settings or the saved key.
-- The Block lists card's Advanced title tools include Refresh descriptions. It is an immediate action that regenerates generated feed labels, help text, and tags while keeping existing generated text visible until replacements are stored; when AI descriptions are off or no API key is set, it reports an error toast and changes nothing. No extra warning or hint copy accompanies the action.
+- The Block lists card's Advanced title tools include Refresh descriptions to the left of the Advanced toggle. It is an immediate action that regenerates generated feed labels, help text, and tags while keeping existing generated text visible until replacements are stored; when AI descriptions are off or no API key is set, it reports an error toast and changes nothing. No extra warning or hint copy accompanies the action.
 
 ## Text and identifiers
 
@@ -226,6 +231,7 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   Editing that list shows its table, header, rows, and add/draft controls even when it has no rows.
   Cancelling restores the empty-state sentence.
   Apply this to every list, including pinned IPs, firewall rules, port forwards, domain lists, SSH keys, and parental devices.
+- Tables share one cell typography, size, color, and wrapping style across the app; do not shrink or mute individual data columns. Action cells right-align their controls, inline form controls keep their own sizing, and narrow screens use the shared stacked label and action layout.
 - Known devices on Dashboard and Devices seen on network cards support clickable column-header sorting.
   Dashboard sorts by Device, Address, Down, and Up; network Devices seen sorts by Name, MAC, and Address.
   First click on a header sorts ascending; clicking the active header toggles descending and back.
@@ -238,12 +244,28 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   Adblock editing stays available; Save is refused with a toast until the state is confirmed.
   Adblock loading alone does not lock editing or Save.
   A disabled control must visibly appear disabled.
-- Setting switches share one label style and row layout: 16px ink label text, vertically centered switch, native label click toggling, wrapping labels on narrow screens, and static labels that name the setting instead of changing with on/off state.
-  Static toggle labels are "Get settings from ISP automatically (DHCP)", "Allow internet access", "Assign IPv6 addresses", "Assign addresses automatically (DHCP)", "Use VLAN", "Allow local DNS domains", "Allow SSH access", "Allow SSH password login", "Enable Tailscale", "Block ads", and "Automatically update router software".
+- Setting switches share one label style and row layout: 16px ink label text, switch vertically centered with its label and any adjacent help `?` on all screens, native label click toggling, wrapping labels, and static labels that name the setting instead of changing with on/off state.
+  Static toggle labels are "Get settings from ISP automatically (DHCP)", "Allow internet access", "Assign IPv6 addresses", "Assign IP addresses automatically (DHCP)", "Use VLAN", "Allow local DNS domains", "Allow SSH access", "Allow SSH password login", "Enable Tailscale", "Block ads", "Allow access to the router", "Allow the router to connect to this network", "Allow the router to use the internet", and "Automatically update router software".
   Help `?` buttons sit outside the switch label; revealed help text appears below the toggle row, left-aligned with the switch, with one sentence per line (short related sentences may share a line with a semicolon).
+  Narrow screens align each switch label with field labels at the card's left edge and keep any existing help `?` and the switch as one trailing cluster with `?` immediately left of the switch; clicking help never toggles the setting.
   Exceptions: Advanced and Show IoT are checkbox chips; SSH key enable switches have no visible label; compact TCP/UDP protocol switches keep tighter spacing; section-heading `?` help stays in the heading.
+- Narrow screens stack setting fields with the label above a full-width control using the same 16px ink label text as switches; existing field help stays beside its label text even when the label wraps instead of clipping or aligning to the card edge. Network card Port, Ports, and Network fields put their label on its own line above all controls, with port choices and address inputs staying side by side beneath it like on desktop.
+  Stacked tables and data lists on narrow screens use that same 16px ink label style for column labels, including draft, staged and editing rows; values wrap with no marquee animation. Table action buttons (save, cancel, delete, edit and add) and SSH temporary-access/add-key action controls show the tooltip text beside the icon in the regular quiet button style and occupy the final row aligned to the right, except the dashboard and Tailscale device rows described below.
+  Adblock feed list names wrap on narrow screens instead of clipping or marqueeing.
+  Section headings, including Tailscale Status/Devices on your Tailscale network and Devices seen on this network, have the shared bottom rule on desktop and mobile.
+  Dashboard gauges keep the desktop value/subtext proportion on narrow screens; gauge subtext is 30% larger than the desktop baseline and gauge values round to whole numbers with no decimals.
+  Padding and margins are reduced by a quarter across the interface on desktop and mobile for denser spacing, except desktop cards and panels keep the original 1rem outer bottom margin while narrow screens use the reduced 0.75rem margin.
+  Page content keeps the reduced desktop and mobile outer padding; only card and panel outer margins differ by viewport size.
+- Controls that reveal dependent options in place put only the dependent options inside an inset toggle card within their owning card, leaving the revealing inline switch or button outside it. This covers the Adblock AI API key, WAN static fields while ISP DHCP is off, network VLAN and DHCP fields (including the IPv6 switch at the end of the DHCP card), Settings auto-update schedule, SSH password login and keys under Allow SSH access, and the SSH temporary-access panel and add-key form. Advanced sections and Settings cards themselves stay plain, not inset cards.
+  Help text belonging to a field inside a toggle card appears inside that card. Toggle cards wipe down when shown and wipe up when hidden. Toggling only shows or hides the card and does not enable or disable controls inside it; edit-mode locking stays separate.
+- Buttons in a shared toolbar or action group have the same height on desktop and mobile whether their labels, icon-only contents, or aria-label tooltip text are shown; the Settings gear uses the standard action icon size.
+- Buttons in the armed two-click confirmation state keep their labels and flash slowly between full and half opacity while armed; the confirmation toast explains the second click, and disarming on confirmation, timeout, or cancellation returns full opacity (unless the user prefers reduced motion).
+- The login page keeps Sign in right-aligned in its form card and shows failed-login and field-validation messages as separate warning boxes with warning icons under the form card, outside the field grid, so errors have spacing and never squeeze the input fields.
 - Dashboard pin/unpin stays on the dashboard and locks only the clicked or queued row.
+  On narrow screens the device kind/kid chips sit at the right of the Device row, vertically centered against the combined "Device" label and device name block rather than only the name line; the Pin/Unpin IP control sits at the right of the IP address row; Unpin IP uses a bobby-pin icon with a diagonal strikethrough on desktop and mobile.
+  Tailscale device rows show the status dot immediately after the device name on narrow screens and hide the Online/Offline text there.
   A browser-side queue is a responsiveness optimization, not state ownership.
+- Desktop navigation uses compact horizontal spacing and shows a straight faded green underline on hover across links and controls including language and logout, matching the current-page underline, so the destination is clear before clicking. The collapsed mobile menu shows the same current-page and hover underline.
 - Frontend controls send explicit desired state.
   Backend does not invert stored state when the request omits a desired value.
   Reject missing or invalid required state without mutation.
@@ -263,21 +285,24 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
 - The warning-desc control is a yellow triangle `!` with dark-red explainer text and the same interaction as the existing `?` help control.
   Use it wherever a warning applies, and show the warning wherever the state is visible, including before save.
   Random-MAC devices show their MAC and warning in the device list both before and after saving.
-- Trusted common DNS domains toggle lives in Settings General Advanced and defaults off in `/etc/ezui/config.yaml`.
+- Trusted common DNS domains toggle lives directly in Settings General and defaults off in `/etc/ezui/config.yaml`.
   It manages `sslip.io` and `nip.io` in both dnsmasq `rebind_domain` and the adblock allowlist, preserving unrelated expert values, comments, and lines.
   Turning it on adds missing managed entries; turning it off removes only managed entries.
   Saving applies dnsmasq reload and adblock restart only when corresponding entries changed; retry application reconciles derived entries from the saved toggle.
   Startup reconciles managed entries to the saved toggle, so configs without the setting start without the managed domains.
   Help explains these domains are usually used for development and attackers can also use them to reach devices on the LAN, so users should keep the switch off unless they need it.
   Cancel restores the switch to the edit-start value.
-- Settings General keeps hostname and its edit tools visible by default.
-  SSH access, SSH password login, and SSH keys live inside the General card's local Advanced section.
-  Each SSH option and the SSH Keys heading have `?` help explaining its effect and safe default.
+- Settings General removes its Advanced control and keeps hostname, its edit tools, and all general toggles visible directly.
+  "Allow SSH access" reveals a toggle card containing "Allow SSH password login" and SSH keys only while SSH access is on.
+  Each SSH option and the SSH Keys heading have `?` help inside that card explaining its effect and safe default.
+  "Automatically update router software" reveals its schedule fields in a toggle card only while enabled.
   The shared General save applies SSH access, password login, and keys together.
   SSH password login is one switch writing both Dropbear `PasswordAuth` and `RootPasswordAuth` `on` or `off` and restarting Dropbear.
   Turning password login off requires a second confirming click within the five-second armed window; disabling stays allowed even with no authorized keys because EZUI and LuCI remain available on the LAN.
   Cancel restores the SSH password login switch to the edit-start state.
-- SSH keys use the row UI with a disclosure toggle for the full key blob, enable switch, clock button with live countdown, click-to-edit inline comment, type/options chips, add-key button with textarea form, and disabled rows dimmed.
+- SSH keys use the row UI with a disclosure toggle for the full key blob, enable switch, clock button with live countdown, click-to-edit inline comment, type/options chips, add-key button with textarea form, and disabled rows dimmed. The revealed full-key text and temporary-access panel are full-width toggle cards beneath the key row rather than indented under the disclosure control.
+  On narrow screens the temporary-access panel puts Days and Hours labels above their option groups rather than trailing after the option buttons, and its save/cancel controls sit on the final row aligned right with the same labeled quiet action-button style as table row actions.
+  On narrow screens the add-key form stacks its textarea above the save/cancel controls on the final row aligned right with that same labeled quiet action-button style; the add-key button is labeled and right-aligned, and the SSH key allow/timer/delete controls align right within the row.
   Enable switches and the clock/timer controls work both without entering Edit (immediate actions that save and update the row without reload, with success/error toasts) and while editing General (part of the shared draft).
   A key without a comment shows its type and short fingerprint. Each key has an enabled switch and can be given a temporary-access timer using day presets 0 through 7 and hour presets 0, 1, 2, 4, 8, and 12; Dropbear does not enforce expiry, so EZUI stores a deadline token at the end of the key comment and disables due keys at startup and on a periodic five-second scan.
   The clock opens an inline timer panel; setting a timer enables the key; deleting an active timer requires a second armed click; disabling a key or removing its timer clears its deadline token, and a saved timer must be removed before another timer is set.
@@ -285,13 +310,11 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   The SSH keys section shows a warning when the only enabled login key has a timer or when no login key is enabled; keys with `@cert-authority` or `@revoked` options are preserved and do not count as login keys; invalid key-file lines are counted in a hint and left unchanged.
   Disabled keys are stored as commented `# ` lines in `/etc/dropbear/authorized_keys`; EZUI preserves comments, options, unrelated comment or invalid external lines, and untouched key lines.
   While the General card is being edited, adding, deleting, enabling, disabling, renaming, timing, and comments remain part of the shared draft and Save; Cancel restores the edit-start key list, switches, timers, and comments. When the General card is not being edited, enabling or disabling an existing key and setting or removing its timer apply immediately, including the last-key confirmations and warnings, and update the row in place. Key changes reject a stale page after the keys file changed.
-- Settings General and Backup and restart Advanced controls remember their open state independently in cookies.
-- Settings Backup and restart shows backup and machine restart by default.
-  Service restart stays inside the Backup and restart Advanced control.
+- Settings Backup and restart has no Advanced control and shows Download backup, Restore backup, Restart, and Restart services centered in one wrapping row.
   Service restart and machine reboot remain separate actions and recovery contracts.
 - The current-password row is always visible in Settings.
   Show a mask when a password is set and an explicit `<empty>` marker when it is not.
-- Every password input has a show-password eye control.
+- Every password input has a show-password eye control inside the input at its right edge.
 - The parental device pool is live.
   Removing a device from a kid, or deleting a kid with assigned devices, returns those devices to "Other known devices" immediately without a page reload.
 - Child names are UTF-8 and up to 32 Unicode code points.
@@ -299,13 +322,15 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   Generated firewall labels may truncate only the name portion to stay within the nft comment budget; UCI rule keys remain child-ID based.
 - Parental child state is one temporary mode: Schedule, Allow, or Block.
   The all-children control is a bulk action over those child modes; mixed modes are shown as individual, with no separate global block state.
-- Parental Schedule/Allow/Block tri-state controls are always immediate actions, including while a child card is being edited.
+- Parental Schedule/Allow/Block tri-state controls are immediate actions that match regular buttons in height and font; color distinguishes the selected option (white when unselected, colored when selected).
   This is mandatory product behavior, like adblock Pause/Restart; entering Edit never changes action semantics.
+  On narrow screens the tri-state controls show their icons only while keeping accessible labels and are hidden while a child card is being edited.
   Individual and all-children mode actions persist and apply the requested mode immediately without saving unrelated card drafts.
   Mode is never an editable draft field and never belongs in an edit-start snapshot.
   Card Save preserves the current saved mode; Cancel discards editable details without reverting an individual or bulk mode action.
-  Unsaved new-child cards cannot stage mode changes; a child must exist before mode actions can run.
+  Unsaved new-child cards do not show a tri-state control and cannot stage mode changes; a child must exist before mode actions can run.
   Pending actions lock only controls sharing the affected state until the outcome is known.
+  Child card editing keeps the name input, Save, Cancel, and Delete controls on one row on desktop and mobile; the name input fills the remaining width with a minimum of 8rem (half the previous 16rem cap).
 - Each child with resolved devices keeps one block rule and its allowed-time rules.
   The block rule is active for Schedule and Block and disabled for Allow; allow rules are active for Schedule and Allow and disabled for Block.
   Allow rules precede the block rule; traffic inside an allowed window is accepted before the block rule is reached.
@@ -322,7 +347,11 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   Include when to keep a setting on or off and when to flip it where changing the default can surprise users.
   Do not spend help text on orthogonal controls or on what the setting does not do; phrase per-card copy from the edited item's point of view, such as "devices on this network".
 - Use "pinned IP" consistently in user-facing copy for DHCP host reservations, matching the Pin IP action.
-- UI labels allow/block/ignore store `ACCEPT`/`REJECT`/`DROP`, while readouts use the option labels.
+- Firewall zone policy switches and rule Allow toggles store `ACCEPT` when on and `REJECT` when off.
+  Existing stored `DROP`/Ignore values display as off (blocked) and are normalized to `REJECT` when the card or row is saved; users choose only allow or block.
+  Rule tables label the action column "Allow?" and each rule toggle "Allow".
+  The WAN card's description is hidden behind a `?` help control on its title, and all firewall help text describes the toggle/switches rather than an Allow/Block/Ignore dropdown.
+  The WAN zone card can also allow access to the router through its Allow access to the router switch.
 
 ## Saves and recovery
 
@@ -404,8 +433,9 @@ Coding rules live in [CODING.md](CODING.md); repository operations live in [AGEN
   New networks use forward `REJECT`; LAN stays `ACCEPT`; WAN stays `REJECT` with masquerade enabled.
   Home/WAN cards have no Forward control; an omitted forward leaves the stored value unchanged.
 - Access to another network is one forwarding; presence means allowed.
-  Advanced hides Input, Output, and masquerade; reach and WAN warning remain visible.
+  Advanced contains Input, Output, and masquerade switches; reach remains visible. The WAN description is title help.
 - Zone input means access to the router; output means router access to the network.
+  Both use on = allow (`ACCEPT`) and off = block (`REJECT`) switches.
 - `<any network>` stores `*`; only `<this router>` leaves destination unset.
   Both ends set, including `*`, without a device address means a global network rule.
   Any device on a side is `*` for that side.

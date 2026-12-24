@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect
@@ -85,6 +86,7 @@ def _unpin(ezui: EzuiBrowser) -> None:
     else:
         button.evaluate("el => el.click()")
     expect(button).to_have_attribute("data-pinned", "0", timeout=E2E_NETWORK_TIMEOUT_MS)
+    expect(button.locator("svg use")).to_have_attribute("href", re.compile(r"#pin$"))
     _assert_pinned(ezui, ezui._pin_ip, False)
 
 
@@ -107,6 +109,7 @@ def pin_dashboard_device(ezui: EzuiBrowser) -> None:
     if other.count():
         expect(other).to_be_enabled()
     expect(button).to_have_attribute("data-pinned", "1", timeout=E2E_NETWORK_TIMEOUT_MS)
+    expect(button.locator("svg use")).to_have_attribute("href", re.compile(r"#pin-off$"))
     _assert_pinned(ezui, ip, True)
 
 
@@ -241,21 +244,27 @@ def network_actions_icon_only(ezui: EzuiBrowser) -> None:
     for i in range(tools.count()):
         label = tools.nth(i).locator(".btn-label")
         assert label.count() == 0 or not label.is_visible()
+    heights = tools.evaluate_all("els => els.map(el => el.getBoundingClientRect().height)")
+    assert max(heights) - min(heights) <= 1
 
 
 @then("boxes with settings should show Settings before Hide")
 def settings_before_hide(ezui: EzuiBrowser) -> None:
-    tools = ezui.page.locator('section[data-box="networks"] .box-tools')
-    order = tools.evaluate(
-        """el => [...el.querySelectorAll('button')].map((b) => {
-          if (b.getAttribute('data-go')) return 'settings';
-          if (b.hasAttribute('data-fold')) return 'hide';
-          return 'other';
-        })"""
-    )
-    settings_at = next((i for i, v in enumerate(order) if v == "settings"), -1)
-    hide_at = next((i for i, v in enumerate(order) if v == "hide"), -1)
-    assert settings_at >= 0 and hide_at >= 0 and settings_at < hide_at
+    for selector in (
+        'section[data-box="overview"] .box-tools',
+        'section[data-box="networks"] .box-tools',
+    ):
+        tools = ezui.page.locator(selector)
+        order = tools.evaluate(
+            """el => [...el.querySelectorAll('button')].map((b) => {
+              if (b.getAttribute('data-go')) return 'settings';
+              if (b.hasAttribute('data-fold')) return 'hide';
+              return 'other';
+            })"""
+        )
+        settings_at = next((i for i, v in enumerate(order) if v == "settings"), -1)
+        hide_at = next((i for i, v in enumerate(order) if v == "hide"), -1)
+        assert settings_at >= 0 and hide_at >= 0 and settings_at < hide_at
 
 
 @then("the Overview box should stay hidden")

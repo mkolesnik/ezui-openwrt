@@ -13,7 +13,7 @@ Feature: Add, update, and delete networks
 
   Scenario: Custom networks default IPv6 off and can enable IPv6 addressing
     When I open the network page
-    Then the LAN network should have no IPv6 addressing switch
+    Then the LAN network should have IPv6 addressing on
     When I create a disposable IPv6 test network
     Then the custom network should have IPv6 addressing off with no active global address
     When I enable IPv6 addressing on the custom network and save

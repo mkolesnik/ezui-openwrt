@@ -214,7 +214,7 @@ def pool_less_dhcp_off(ezui: EzuiBrowser) -> None:
     card = _pool_less_card(ezui)
     card.locator("[data-net-edit]").click()
     card.locator("input[data-mode]").first.click()
-    box = card.locator("[data-k='dhcp']")
+    box = card.locator("[data-dhcp-toggle]")
     box.wait_for(state="visible")
     assert not box.is_checked()
 
@@ -272,11 +272,12 @@ def click_delete_extra(ezui: EzuiBrowser) -> None:
     btn.click()
 
 
-@then("the label should become Confirm and a confirmation toast should appear")
+@then("Delete should arm with its label unchanged and a confirmation toast should appear")
 def delete_confirm_toast(ezui: EzuiBrowser) -> None:
     btn = _extra_delete_button(ezui)
     label = btn.locator(".btn-label")
-    assert label.inner_text().strip() == "Confirm"
+    assert label.inner_text().strip() == "Delete"
+    assert "armed" in (btn.get_attribute("class") or "")
     toast = ezui.page.locator(".toast").filter(has_text="Click Delete again")
     toast.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
 
@@ -287,6 +288,7 @@ def delete_confirm_expires(ezui: EzuiBrowser) -> None:
     label = btn.locator(".btn-label")
     ezui.page.clock.fast_forward(6000)
     assert label.inner_text().strip() == "Delete"
+    assert "armed" not in (btn.get_attribute("class") or "")
 
 
 def _invoke_submit_new_net(form) -> None:
@@ -535,7 +537,7 @@ def _custom_network_editing(ezui: EzuiBrowser):
 
 
 def _visible_picker_range(card) -> str:
-    return card.locator("[data-picker] [data-k='range-view']").inner_text().strip()
+    return card.locator("[data-k='range-view']").inner_text().strip()
 
 
 def _select_pool(card, start: int, end: int) -> None:
@@ -691,11 +693,16 @@ def disable_custom_network_ipv6(ezui: EzuiBrowser) -> None:
     )
 
 
-@then("the LAN network should have no IPv6 addressing switch")
-def lan_has_no_ipv6_switch(ezui: EzuiBrowser) -> None:
+@then("the LAN network should have IPv6 addressing on")
+def lan_has_ipv6_switch(ezui: EzuiBrowser) -> None:
     card = ezui.page.locator("form.card#lan")
     assert card.count() == 1
-    assert card.locator('input[name="ipv6"]').count() == 0
+    card.locator("[data-net-edit]").click()
+    network_env.open_advanced(card)
+    box = card.locator('[data-dhcp-fields] input[name="ipv6"]')
+    assert box.count() == 1 and box.is_checked()
+    _assert_ipv6_label(card)
+    card.locator("[data-net-cancel]").click()
 
 
 @then("the custom network should have IPv6 addressing off with no active global address")

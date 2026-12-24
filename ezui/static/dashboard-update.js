@@ -3,11 +3,14 @@
 (function () {
   const root = document.querySelector("[data-software-update]");
   if (!root) return;
+  const routerVersionEl = root.querySelector("[data-software-router-version]");
+  const ezuiVersionEl = root.querySelector("[data-software-ezui-version]");
+  const routerIndicatorEl = root.querySelector("[data-software-router-indicator]");
+  const ezuiIndicatorEl = root.querySelector("[data-software-ezui-indicator]");
   const statusEl = root.querySelector("[data-software-status]");
   const checkBtn = root.querySelector("[data-update-check]");
   const updateBtn = root.querySelector("[data-update-now]");
   const checkLabel = checkBtn?.querySelector(".btn-label");
-  const updateLabel = updateBtn?.querySelector(".btn-label");
   let state = null;
   let optimisticUpdate = false;
   let manualCheckPending = false;
@@ -17,11 +20,8 @@
   let trackedCapability = "";
   let tracker = null;
 
-  const tr = (key, vars) =>
-    typeof window.t === "function" ? window.t(key, vars) : key;
-  const toastMessage = (message) => {
-    if (typeof window.toast === "function") window.toast(message);
-  };
+  const tr = (key, vars) => window.t(key, vars);
+  const toastMessage = (message) => window.toast(message);
   const routerTimezone = () => window._ezuiDashboardTimezone || undefined;
   const locale = () => (document.documentElement.lang === "ru" ? "ru-RU" : "en-US");
 
@@ -66,43 +66,46 @@
     return tr("update.update_failed_message");
   }
 
-  function versionParts(view, last) {
-    const parts = [];
-    const routerVersion = view.current_version || "";
-    let routerText = tr("update.router_os", { version: routerVersion });
-    if (last?.router?.available) {
-      if (
-        last.router.release_update &&
-        last.router.target_version &&
-        last.router.target_version !== routerVersion
-      ) {
-        routerText = tr("update.router_os_available", {
-          version: routerVersion,
-          target: last.router.target_version,
-        });
-      } else if (last.router.package_updates > 0) {
-        routerText = tr("update.router_os_packages", {
-          version: routerVersion,
-          count: last.router.package_updates,
-        });
-      }
+  function setIndicator(el, state, tooltip) {
+    if (!el) return;
+    el.classList.remove("ok", "warning");
+    if (!state) {
+      el.textContent = "";
+      el.classList.add("hidden");
+      el.removeAttribute("title");
+      el.removeAttribute("aria-label");
+      el.removeAttribute("role");
+      return;
     }
-    parts.push(routerText);
+    el.classList.remove("hidden");
+    el.classList.add(state);
+    el.innerHTML = svgIcon(state === "ok" ? "ok" : "warning");
+    el.title = tooltip;
+    el.setAttribute("aria-label", tooltip);
+    el.setAttribute("role", "img");
+  }
 
-    const ezuiVersion = view.ezui_version || "";
-    let ezuiText = tr("update.ezui_version", { version: ezuiVersion });
-    if (
-      last?.ezui?.available &&
-      last.ezui.target_version &&
-      last.ezui.target_version !== ezuiVersion
-    ) {
-      ezuiText = tr("update.ezui_version_available", {
-        version: ezuiVersion,
-        target: last.ezui.target_version,
-      });
+  function versionState(info, current, kind) {
+    if (!info) return null;
+    if (!info.available) return { state: "ok", tooltip: tr("update.up_to_date") };
+    const hints = [];
+    const targetAvailable = Boolean(
+      info.target_version && info.target_version !== current,
+    );
+    const releaseAvailable =
+      kind === "ezui"
+        ? targetAvailable
+        : info.release_update && targetAvailable;
+    if (releaseAvailable) {
+      hints.push(tr("update.version_available", { version: info.target_version }));
     }
-    parts.push(ezuiText);
-    return parts;
+    if (kind === "router" && Number(info.package_updates) > 0) {
+      hints.push(tr("update.packages_available", { count: info.package_updates }));
+    }
+    return {
+      state: "warning",
+      tooltip: hints.length ? hints.join("; ") : tr("update.update_available"),
+    };
   }
 
   function describe(view) {
@@ -113,7 +116,7 @@
     const autoEnabled = !!view.auto_update?.enabled;
     const nextMs = autoEnabled ? view.auto_update?.next_run_ms : null;
     const retryTime = view.check_retry_at_ms || view.schedule_retry_at_ms;
-    const parts = versionParts(view, last);
+    const messages = [];
     let warning = false;
 
     if (updateState === "updating") {
@@ -125,65 +128,71 @@
       ) {
         text = tr("update.updating_ezui");
       }
-      parts.push(text);
+      messages.push(text);
     } else if (view.checking) {
-      parts.push(tr("update.checking"));
+      messages.push(tr("update.checking"));
     } else if (view.check_error) {
       warning = true;
-      let text = tr("update.check_failed");
+      messages.push(tr("update.check_failed"));
       if (retryTime) {
-        text += ` · ${tr("update.retrying_at", { time: formatRetry(retryTime) })}`;
+        messages.push(tr("update.retrying_at", { time: formatRetry(retryTime) }));
       }
-      parts.push(text);
     } else if (last) {
       if (last.available) {
         if (updateState === "failed") {
           warning = true;
-          let text = updateErrorText(updateError);
+          messages.push(updateErrorText(updateError));
           if (view.schedule_retry_at_ms) {
-            text += ` · ${tr("update.retrying_at", {
-              time: formatRetry(view.schedule_retry_at_ms),
-            })}`;
+            messages.push(
+              tr("update.retrying_at", {
+                time: formatRetry(view.schedule_retry_at_ms),
+              }),
+            );
           }
-          parts.push(text);
         } else {
-          parts.push(
-            last.router?.available
-              ? tr("update.consequence_router")
-              : tr("update.consequence_ezui"),
-          );
+          if (!last.router?.available && last.ezui?.available) {
+            messages.push(tr("update.consequence_ezui"));
+          }
           if (nextMs) {
-            parts.push(tr("update.auto_update_at", { time: formatSchedule(nextMs) }));
+            messages.push(tr("update.auto_update_at", { time: formatSchedule(nextMs) }));
           } else if (!autoEnabled) {
-            parts.push(tr("update.auto_updates_off"));
+            messages.push(tr("update.auto_updates_off"));
           }
         }
-      } else {
-        if (updateState === "failed") {
-          warning = true;
-          parts.push(updateErrorText(updateError));
-        } else {
-          parts.push(tr("update.up_to_date"));
-          if (nextMs) {
-            parts.push(tr("update.next_auto_check", { time: formatSchedule(nextMs) }));
-          } else if (!autoEnabled) {
-            parts.push(tr("update.auto_updates_off"));
-          }
-        }
-      }
-    } else {
-      if (updateState === "failed") {
+      } else if (updateState === "failed") {
         warning = true;
-        parts.push(updateErrorText(updateError));
-      } else if (updateState === "complete") {
-        parts.push(tr("update.up_to_date"));
-      } else if (nextMs) {
-        parts.push(tr("update.next_auto_check", { time: formatSchedule(nextMs) }));
+        messages.push(updateErrorText(updateError));
       } else {
-        parts.push(tr("update.checking"));
+        messages.push(tr("update.up_to_date"));
+        if (nextMs) {
+          messages.push(tr("update.next_auto_check", { time: formatSchedule(nextMs) }));
+        } else if (!autoEnabled) {
+          messages.push(tr("update.auto_updates_off"));
+        }
       }
+    } else if (updateState === "failed") {
+      warning = true;
+      messages.push(updateErrorText(updateError));
+    } else if (updateState === "complete") {
+      messages.push(tr("update.up_to_date"));
+    } else if (nextMs) {
+      messages.push(tr("update.next_auto_check", { time: formatSchedule(nextMs) }));
+    } else {
+      messages.push(tr("update.checking"));
     }
-    return { text: parts.join(" · "), warning };
+    return { messages, warning };
+  }
+
+  function paintStatus(messages, warning) {
+    if (!statusEl) return;
+    statusEl.replaceChildren(
+      ...messages.map((text) => {
+        const line = document.createElement("span");
+        line.textContent = text;
+        return line;
+      }),
+    );
+    statusEl.classList.toggle("warning-text", !!warning);
   }
 
   function trackSnapshot(snapshot) {
@@ -269,11 +278,27 @@
     }
     if (!view) return;
     notifyFinal(view);
-    const display = describe(view);
-    if (statusEl) {
-      statusEl.textContent = display.text;
-      statusEl.classList.toggle("warning-text", display.warning);
+    if (routerVersionEl) {
+      routerVersionEl.textContent = tr("update.router_os", {
+        version: view.current_version || "",
+      });
     }
+    if (ezuiVersionEl) {
+      ezuiVersionEl.textContent = tr("update.ezui_version", {
+        version: view.ezui_version || "",
+      });
+    }
+    const last = view.last_check;
+    const routerState = versionState(
+      last?.router,
+      view.current_version || "",
+      "router",
+    );
+    const ezuiState = versionState(last?.ezui, view.ezui_version || "", "ezui");
+    setIndicator(routerIndicatorEl, routerState?.state, routerState?.tooltip);
+    setIndicator(ezuiIndicatorEl, ezuiState?.state, ezuiState?.tooltip);
+    const display = describe(view);
+    paintStatus(display.messages, display.warning);
     const updating = view.update?.state === "updating";
     const checking = !!view.checking;
     if (checkBtn) {
@@ -281,7 +306,7 @@
       if (checkLabel) {
         checkLabel.textContent = checking
           ? tr("update.checking_label")
-          : tr("update.check");
+          : tr("update.check_label");
       }
     }
     if (updateBtn) {
@@ -324,20 +349,13 @@
       render(data);
       scheduleNext();
     } catch {
-      if (statusEl && !state) {
-        const router = root.dataset.currentVersion || "";
-        const ezui = root.dataset.ezuiVersion || "";
-        statusEl.textContent = `${tr("update.router_os", { version: router })} · ${tr("update.ezui_version", { version: ezui })} · ${tr("update.check_failed")}`;
-        statusEl.classList.add("warning-text");
+      if (!state) {
+        paintStatus([tr("update.check_failed")], true);
       }
       scheduleNext();
     } finally {
       fetching = false;
     }
-  }
-
-  function resetUpdateLabel() {
-    if (updateLabel) updateLabel.textContent = tr("update.now");
   }
 
   function confirmMessage() {
@@ -352,10 +370,7 @@
     manualCheckPending = true;
     render(state);
     const body = new FormData();
-    body.set(
-      "csrf",
-      typeof csrfFromMeta === "function" ? csrfFromMeta() : "",
-    );
+    body.set("csrf", csrfFromMeta());
     try {
       const response = await fetch("/dashboard/update/check", {
         method: "POST",
@@ -386,14 +401,10 @@
     confirmDelete(
       updateBtn,
       async () => {
-        resetUpdateLabel();
         optimisticUpdate = true;
         render(state);
         const body = new FormData();
-        body.set(
-          "csrf",
-          typeof csrfFromMeta === "function" ? csrfFromMeta() : "",
-        );
+        body.set("csrf", csrfFromMeta());
         try {
           const response = await fetch("/dashboard/update", {
             method: "POST",

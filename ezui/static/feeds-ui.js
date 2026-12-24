@@ -101,9 +101,7 @@ if (feedRoot) {
       } catch {}
       if (!res || !res.ok || !data?.ok) {
         refresh.disabled = false;
-        if (typeof window.toast === "function") {
-          window.toast(data?.error || t("adblock.refresh_failed"));
-        }
+        window.toast(data?.error || t("adblock.refresh_failed"));
         return;
       }
       window.location.reload();
@@ -113,10 +111,9 @@ if (feedRoot) {
   syncBundles();
   syncShowAdvanced();
   layoutAllFeedGrids();
-  if (typeof syncEmptyLists === "function") syncEmptyLists();
+  syncEmptyLists();
 
   const fitFeedNames = () => {
-    if (typeof fitMarquee !== "function") return;
     feedRoot.querySelectorAll(".feed-name .marquee").forEach(fitMarquee);
   };
   fitFeedNames();
@@ -172,7 +169,7 @@ if (feedRoot) {
         syncShowAdvanced();
         syncBundles();
         layoutAllFeedGrids();
-        if (typeof syncEmptyLists === "function") syncEmptyLists();
+        syncEmptyLists();
       }
       fitFeedNames();
     };
@@ -188,7 +185,7 @@ if (feedRoot) {
         if (data.error) {
           if (refresh) refresh.disabled = false;
           reveal();
-          if (note) note.textContent = typeof trMsg === "function" ? trMsg(data.error) : data.error;
+          if (note) note.textContent = trMsg(data.error);
           clearInterval(timer);
           return;
         }

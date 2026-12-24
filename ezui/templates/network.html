@@ -24,30 +24,35 @@
       <span>{{ t('network.port') }}</span>
       <div class="checks">
         {% for port in page.ports %}
-        <label><input type="radio" name="wan-port" value="{{ port.name }}"{% if port.name in card.member_ports %} checked{% endif %} data-keep-disabled="1"> {{ m.port_label(port, card.name) }}{{ m.port_plug(port.link) }}</label>
+        <label><input type="radio" name="wan-port" value="{{ port.name }}"{% if port.name in card.member_ports %} checked{% endif %}> {{ m.port_label(port, card.name) }}{{ m.port_plug(port.link) }}</label>
         {% endfor %}
       </div>
-      {{ m.port_chips(page.ports, card.member_ports, card.name) }}
     </div>
     <input type="hidden" name="proto" id="wan-proto-field" value="{{ card.proto }}">
-    <label class="mode"><span class="switch"><input type="checkbox" id="wan-proto" {% if card.proto == 'dhcp' %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('network.automatic_isp') }}</span></label>
-    <label>
-      <span>{{ t('dashboard.address') }}</span>
-      <span class="addr wan-cidr">
-        <input name="ipaddr" value="{{ card.ipaddr }}" data-wan-live inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)">
-        <b>/</b>
-        <select name="prefix" data-wan-live>{% for p in range(16, 33) %}<option value="{{ p }}"{% if card.prefix == p %} selected{% endif %}>{{ p }}</option>{% endfor %}</select>
-        <b class="readout">{{ card.ipaddr }}/{{ card.prefix }}</b>
-      </span>
-    </label>
-    <label><span>{{ t('network.gateway') }}</span><input name="gateway" value="{{ card.gateway }}" data-wan-live inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"><b class="readout">{{ card.gateway or "-" }}</b></label>
-    <div data-k="advanced" class="hidden">
-      <div class="dns-pair">
-        <label><span class="with-help"><span class="lab">{{ t('network.dns_primary') }}</span>{{ m.help_note('wan-dns-note', t('network.about_dns')) }}</span><input name="dns" value="{{ card.dns[0] if card.dns else '' }}" data-wan-dns inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"></label>
-        <label><span class="with-help"><span class="lab">{{ t('network.dns_secondary') }}</span>{{ m.help_note('wan-dns-note-2', t('network.about_dns')) }}</span><input name="dns2" value="{{ card.dns[1] if card.dns|length > 1 else '' }}" data-wan-dns inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"></label>
+    <div class="hidden" data-k="advanced">
+      <div class="toggle">
+        <div class="toggle-head">
+          <label class="mode"><span class="switch"><input type="checkbox" id="wan-proto" {% if card.proto == 'dhcp' %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('network.automatic_isp') }}</span></label>
+        </div>
       </div>
-      <p class="hint hidden" id="wan-dns-note">{{ t('network.dns_blank') }}</p>
-      <p class="hint hidden" id="wan-dns-note-2">{{ t('network.dns_blank') }}</p>
+      <div class="toggle-card{% if card.proto == 'dhcp' %} hidden{% endif %}" data-wan-static>
+        <label>
+          <span>{{ t('dashboard.address') }}</span>
+          <span class="addr wan-cidr">
+            <input name="ipaddr" value="{{ card.ipaddr }}" data-wan-live inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)">
+            <b>/</b>
+            <select name="prefix" data-wan-live>{% for p in range(16, 33) %}<option value="{{ p }}"{% if card.prefix == p %} selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+            <b class="readout">{{ card.ipaddr }}/{{ card.prefix }}</b>
+          </span>
+        </label>
+        <label><span>{{ t('network.gateway') }}</span><input name="gateway" value="{{ card.gateway }}" data-wan-live inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"><b class="readout">{{ card.gateway or "-" }}</b></label>
+        <div class="dns-pair">
+          <label><span class="with-help"><span class="lab">{{ t('network.dns_primary') }}</span>{{ m.help_note('wan-dns-note', t('network.about_dns')) }}</span><input name="dns" value="{{ card.dns[0] if card.dns else '' }}" data-wan-dns inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"></label>
+          <label><span class="with-help"><span class="lab">{{ t('network.dns_secondary') }}</span>{{ m.help_note('wan-dns-note-2', t('network.about_dns')) }}</span><input name="dns2" value="{{ card.dns[1] if card.dns|length > 1 else '' }}" data-wan-dns inputmode="decimal" maxlength="15" pattern="(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"></label>
+        </div>
+        <p class="hint hidden" id="wan-dns-note">{{ t('network.dns_blank') }}</p>
+        <p class="hint hidden" id="wan-dns-note-2">{{ t('network.dns_blank') }}</p>
+      </div>
     </div>
   </fieldset>
 </form>
@@ -62,7 +67,6 @@
   'hosts': [], 'pool_ips': [], 'seen': [], 'ignore': false,
   'ipaddr': '', 'prefix': '', 'start': 100, 'limit': 155, 'leasetime': '12h',
 } %}
-<script type="application/json" id="net-defaults">{{ page.defaults | tojson }}</script>
 <template id="net-blank">{% with card=blank_card %}{% include "_net_card.html" %}{% endwith %}</template>
 <section class="card add-box"><button type="button" id="show-add">{{ t('network.add_network') }}</button></section>
 {% endblock %}

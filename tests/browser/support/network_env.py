@@ -18,11 +18,40 @@ def blank_form(page: Page) -> Locator:
     return page.locator("form.card[data-net-new]").first
 
 
+def wait_fold(page: Page, selector: str) -> None:
+    page.wait_for_function(
+        """selector => {
+          const card = document.querySelector(selector);
+          const fold = card?.parentElement;
+          return !!card &&
+            (!fold?.classList.contains("fold") || fold.style.maxHeight === "none");
+        }""",
+        arg=selector,
+    )
+
+
 def open_advanced(form: Locator) -> None:
     toggle = form.locator("input[data-mode]").first
     if not toggle.is_checked():
         toggle.check()
     assert form.locator("[data-k='advanced']").first.is_visible()
+
+
+def ipv6_is_last(root: Locator) -> bool:
+    return root.evaluate(
+        """root => {
+          const card = root.querySelector('[data-dhcp-fields]');
+          const box = card?.querySelector('input[name="ipv6"]');
+          const heading = [...root.querySelectorAll('h2')].find(
+            (item) => item.textContent.includes('Automatic IP addresses'),
+          );
+          const range = card?.querySelector('[data-k="range"]');
+          if (!box || !heading || !range) return false;
+          return !!(
+            heading.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING
+          ) && !!(range.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }"""
+    )
 
 
 def address_fields(form: Locator, spec: CustomNetwork) -> None:
@@ -42,6 +71,7 @@ def fill_network(form: Locator, spec: CustomNetwork, *, tag_ports: bool = False)
     else:
         if not vlan.is_checked():
             vlan.click()
+        wait_fold(form.page, "form.card[data-net-new] [data-vlan-on]")
         field = form.locator("[data-vlan-id]")
         field.wait_for(state="visible")
         field.fill(str(spec.vlan_id))
@@ -154,7 +184,7 @@ def remove_fixed_host(page: Page, name: str, hostname: str) -> None:
 def toggle_dhcp(page: Page, name: str, on: bool) -> None:
     card = _ensure_editing(page, name)
     card.locator("input[data-mode]").first.click()
-    box = card.locator("[data-k='dhcp']")
+    box = card.locator("[data-dhcp-toggle]")
     box.wait_for(state="visible")
     if box.is_checked() != on:
         box.click()
@@ -164,7 +194,7 @@ def toggle_dhcp(page: Page, name: str, on: bool) -> None:
 def dhcp_enabled(page: Page, name: str) -> bool:
     card = _ensure_editing(page, name)
     card.locator("input[data-mode]").first.click()
-    box = card.locator("[data-k='dhcp']")
+    box = card.locator("[data-dhcp-toggle]")
     box.wait_for(state="visible")
     enabled = box.is_checked()
     card.locator("[data-net-cancel]").click()

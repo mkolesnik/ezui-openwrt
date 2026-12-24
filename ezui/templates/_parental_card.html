@@ -6,7 +6,7 @@
     <h2 data-kid-name>{% if not blank %}{{ card.child.name }}{% endif %}</h2>
     <input class="kid-name-input" data-kid-name-input value="{% if not blank %}{{ card.child.name }}{% endif %}"{% if blank %} placeholder="{{ t('parental.name') }}"{% endif %} aria-label="{{ t('parental.name') }}" spellcheck="false">
     <div class="card-tools">
-      {{ m.tri_control('schedule' if blank else card.mode, None if blank else '/parental/mode') }}
+      {% if not blank %}{{ m.tri_control(card.mode, '/parental/mode') }}{% endif %}
       {{ m.edit_tools('kid') }}
       <button type="button" class="quiet with-ico trash-text" data-kid-delete{% if not blank %} data-kid-delete-action="/parental/{{ card.child.id }}/delete"{% endif %} aria-label="{{ t('common.delete') }}">{{ i.trash() }}<span class="btn-label">{{ t('common.delete') }}</span></button>
     </div>
@@ -58,7 +58,7 @@
         <tr><th>{{ t('common.name') }}</th><th>{{ t('dashboard.mac') }}</th><th></th></tr>
         {% for row in pool %}
         <tr data-ago="{{ row.ago }}" data-last-seen="{{ row.last_seen | default(0) }}" data-name="{{ row.hostname }}" data-mac="{{ row.mac }}" data-ip="{{ row.ip }}"{% if row.iot %} data-iot="1"{% endif %}{% if row.randomized %} data-randomized="1"{% endif %}>
-          <td class="who">{{ m.device_name(row) }}{{ m.kind_tag(row.category) }}</td>
+          <td class="who">{{ m.device_name(row) }}<span class="device-tags">{{ m.kind_tag(row.category) }}</span></td>
           <td>{{ row.mac }}{% if row.randomized %} {{ m.warning_note('known-random-' ~ entity_id ~ '-' ~ loop.index, t('parental.random_mac_about')) }}<p class="hint warning-text hidden" id="known-random-{{ entity_id }}-{{ loop.index }}">{{ t('parental.random_mac_note') }}</p>{% endif %}</td>
           <td class="act"><span class="act-v"><button type="button" class="icon icon-ok" data-device-add aria-label="{{ t('common.add') }}">{{ i.save() }}</button></span><span class="act-pin"></span></td>
         </tr>

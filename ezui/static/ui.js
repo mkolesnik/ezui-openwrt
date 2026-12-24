@@ -16,7 +16,7 @@ function toast(text) {
   clearTimeout(toast._hide);
   clearTimeout(toast._remove);
   const seq = ++toastSeq;
-  el.textContent = typeof trMsg === "function" ? trMsg(text) : text;
+  el.textContent = trMsg(text);
   toast._hide = window.setTimeout(() => {
     if (seq !== toastSeq) return;
     el.classList.add("hide");
@@ -167,7 +167,7 @@ function gauge(label, value, sub, pct, heat) {
     <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="${color}" stroke-width="16" stroke-linecap="round"/>
     ${needle(pct, true)}
     <text class="gauge-value" x="100" y="82" text-anchor="middle">${value}</text>
-    <text class="gauge-sub" x="100" y="104" text-anchor="middle">${sub}</text>
+    <text class="gauge-sub" x="100" y="111" text-anchor="middle">${sub}</text>
   </svg><div class="gauge-label">${label}</div></div>`;
 }
 
@@ -187,18 +187,18 @@ function speedOne(bps) {
   return { value: String(Math.round(bps / div)), unit };
 }
 
-function bytesText(value) {
+function bytesText(value, digits = 1) {
   let size = Number(value) || 0;
   for (const unit of ["B", "KB", "MB", "GB", "TB"]) {
-    if (size < 1024 || unit === "TB") return `${size.toFixed(1)} ${unit}`;
+    if (size < 1024 || unit === "TB") return `${size.toFixed(digits)} ${unit}`;
     size /= 1024;
   }
   return `${value} B`;
 }
 
 function bytesPairText(used, total) {
-  const usedText = bytesText(used);
-  const totalText = bytesText(total);
+  const usedText = bytesText(used, 0);
+  const totalText = bytesText(total, 0);
   const usedParts = usedText.split(" ");
   const totalParts = totalText.split(" ");
   if (usedParts[1] === totalParts[1]) {
@@ -299,11 +299,16 @@ function paintOverview(observation, timezone) {
   if (!line || !observation) return;
   if (timezone) window._ezuiDashboardTimezone = timezone;
   const connections = observation.connections || {};
-  line.textContent =
-    `${formatClockText(new Date(observation.now), window._ezuiDashboardTimezone)} · ` +
-    `${t("dashboard.uptime", { value: formatUptime(observation.uptime) })} · ` +
-    `${t("dashboard.wan_ip", { value: observation.wan || t("dashboard.none") })} · ` +
-    `${t("dashboard.active_connections", { value: connections.count ?? "-" })}`;
+  const values = {
+    clock: formatClockText(new Date(observation.now), window._ezuiDashboardTimezone),
+    uptime: t("dashboard.uptime", { value: formatUptime(observation.uptime) }),
+    wan: t("dashboard.wan_ip", { value: observation.wan || t("dashboard.none") }),
+    connections: t("dashboard.active_connections", { value: connections.count ?? "-" }),
+  };
+  Object.entries(values).forEach(([key, value]) => {
+    const cell = line.querySelector(`[data-overview-${key}]`);
+    if (cell) cell.textContent = value;
+  });
 }
 
 function paintUptimes(uptimes) {
@@ -347,9 +352,7 @@ function lockActionButtons(card) {
 
 function unlockActionButtons(card) {
   if (card?.dataset.pending === "1") return;
-  const newChild = card?.hasAttribute("data-kid-new");
   actionButtons(card).forEach((button) => {
-    if (newChild && button.matches("[data-kid-mode] button[data-mode]")) return;
     button.disabled = false;
   });
   card?.dispatchEvent(new Event("change", { bubbles: true }));
@@ -360,11 +363,9 @@ window.unlockActionButtons = unlockActionButtons;
 
 function lockCard(form) {
   const locked = !form.classList.contains("editing");
-  const wanDhcp = document.querySelector("#wan-proto")?.checked;
   const fieldset = form.querySelector("fieldset.net-fields");
   const netPage = document.body.classList.contains("net");
   const scope = netPage && fieldset ? fieldset : fieldset || form;
-  const vlanOff = form.querySelector("[data-vlan]") && !form.querySelector("[data-vlan]").checked;
   scope.querySelectorAll("input, select, textarea").forEach((el) => {
     if (
       el.type === "hidden" ||
@@ -379,14 +380,6 @@ function lockCard(form) {
       el.matches("[data-key-enabled], .ssh-expiry-panel input[type='radio']")
     )
       return;
-    if (vlanOff && el.closest("[data-vlan-on]")) {
-      el.disabled = true;
-      return;
-    }
-    if (fieldset && el.matches("[data-wan-live], [data-wan-dns]")) {
-      el.disabled = locked || !!wanDhcp;
-      return;
-    }
     if (fieldset && el.closest(".checks") && !locked) return;
     el.disabled = locked;
   });
@@ -421,13 +414,9 @@ function confirmDelete(button, done, detail, message) {
   }
   button.dataset.armed = String(now);
   button.classList.add("armed");
-  const text = button.querySelector(".btn-label");
-  const previous = text ? text.textContent : "";
-  if (text) text.textContent = t("common.confirm");
   window.setTimeout(() => {
     if (!button.isConnected || button.dataset.armed !== String(now)) return;
     button.classList.remove("armed");
-    if (text) text.textContent = previous;
     delete button.dataset.armed;
   }, 5000);
   toast(message || t("common.delete_confirm", {
@@ -800,9 +789,11 @@ const syncReadouts = () => {
 syncReadouts();
 
 const sshBox = document.querySelector("#ssh-on");
-const sshKeys = document.querySelector("#ssh-keys");
+const sshDependent = document.querySelector("[data-ssh-dependent]");
 const syncSsh = () => {
-  if (sshKeys) setShown(sshKeys, !!sshBox?.checked, sshBox?.dataset.shown === "1");
+  if (sshDependent) {
+    setShown(sshDependent, !!sshBox?.checked, sshBox?.dataset.shown === "1");
+  }
   if (sshBox && sshBox.dataset.shown !== "1") sshBox.dataset.shown = "1";
 };
 if (sshBox) {
@@ -880,7 +871,7 @@ function showRestoreInspection(message, retry) {
   notice.className = "flash";
   notice.dataset.restoreOutcome = "1";
   const text = document.createElement("p");
-  text.textContent = typeof trMsg === "function" ? trMsg(message) : message;
+  text.textContent = trMsg(message);
   notice.append(text);
   if (retry) {
     const form = document.createElement("form");
@@ -1002,7 +993,6 @@ function syncAdblockPause(paused) {
     button.innerHTML = `${icon}<span class="btn-label">${text}</span>`;
   });
 }
-window.syncAdblockPause = syncAdblockPause;
 
 document.querySelectorAll("button[data-toast]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -1208,7 +1198,7 @@ function writeBasic(form) {
 
 function advPanels(form) {
   if (!form) return [];
-  return [...form.querySelectorAll("#wan-advanced, [data-k='advanced']")];
+  return [...form.querySelectorAll("[data-k='advanced']")];
 }
 
 function syncAdvPanels(form, open, animate) {

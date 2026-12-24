@@ -75,7 +75,7 @@ def test_zone_rule_dest_is_router_or_every_device():
     router = zone_rule_fields("wan", {"name": "ping", "target": "ACCEPT", "proto": "icmp"})
     assert "dest" not in router
     every = zone_rule_fields(
-        "wan", {"name": "block", "dest": "*", "target": "DROP", "proto": "tcp"}
+        "wan", {"name": "block", "dest": "*", "target": "REJECT", "proto": "tcp"}
     )
     assert every["dest"] == "*"
     assert every["dest_ip"] == ""
@@ -83,7 +83,7 @@ def test_zone_rule_dest_is_router_or_every_device():
     assert one["dest"] == "*"
     assert one["dest_ip"] == "10.0.0.5"
     with pytest.raises(ValueError):
-        zone_rule_fields("lan", {"dest": "wan", "target": "DROP"})
+        zone_rule_fields("lan", {"dest": "wan", "target": "REJECT"})
 
 
 def test_rule_validation():
@@ -94,6 +94,8 @@ def test_rule_validation():
     validate_rule({"proto": "tcp", "target": "REJECT", "enabled": False})
     with pytest.raises(ValueError):
         validate_rule({"proto": "sctp", "target": "REJECT"})
+    with pytest.raises(ValueError):
+        validate_rule({"proto": "tcp", "target": "DROP"})
     with pytest.raises(ValueError):
         validate_rule({"proto": "tcp", "target": "REJECT", "enabled": "yes"})
     with pytest.raises(ValueError):
@@ -106,7 +108,7 @@ def test_rule_validation():
 
 def test_firewall_fields_reject_controls_before_stripping():
     with pytest.raises(ValueError, match="bad zone"):
-        global_rule_fields({"name": "wide", "src": "lan\n", "target": "DROP"})
+        global_rule_fields({"name": "wide", "src": "lan\n", "target": "REJECT"})
     with pytest.raises(ValueError, match="bad port"):
         zone_rule_fields("lan", {"name": "bad", "dest_port": "80\n", "target": "ACCEPT"})
     with pytest.raises(ValueError, match="bad protocol"):
@@ -148,7 +150,7 @@ def test_port_list_and_proto():
     filled = zone_rule_fields("lan", {"name": "share", "dest_port": "445, 139", "target": "ACCEPT"})
     assert filled["dest_port"] == "445 139"
     assert filled["proto"] == "tcp udp"
-    ranged = zone_rule_fields("lan", {"name": "span", "dest_port": "8000-8010", "target": "DROP"})
+    ranged = zone_rule_fields("lan", {"name": "span", "dest_port": "8000-8010", "target": "REJECT"})
     assert ranged["dest_port"] == "8000-8010"
     assert ranged["proto"] == "tcp udp"
     empty = zone_rule_fields("lan", {"name": "all", "target": "REJECT"})
@@ -156,7 +158,7 @@ def test_port_list_and_proto():
     assert empty["proto"] == "tcp udp icmp"
     for bad in ("0", "65536", "10-5", "445,,139", "abc", "   "):
         with pytest.raises(ValueError, match="bad port"):
-            zone_rule_fields("lan", {"name": "n", "dest_port": bad, "target": "DROP"})
+            zone_rule_fields("lan", {"name": "n", "dest_port": bad, "target": "REJECT"})
 
 
 def test_device_rule_uses_device_networks_and_a_real_port(monkeypatch):
@@ -201,16 +203,16 @@ def test_global_any_network_is_star(monkeypatch):
     monkeypatch.setattr("ezui.core.uci.set_option", lambda *args: writes.append(args))
     monkeypatch.setattr("ezui.core.uci.delete", lambda *args: writes.append(("delete", *args)))
     monkeypatch.setattr("ezui.core.uci.write", lambda *args: writes.append(("add", *args)))
-    aimed = global_rule_fields({"name": "wide", "src": "lan", "dest": "", "target": "DROP"})
+    aimed = global_rule_fields({"name": "wide", "src": "lan", "dest": "", "target": "REJECT"})
     assert aimed["src"] == "lan"
     assert aimed["dest"] == "*"
-    both = global_rule_fields({"name": "wide", "src": "", "dest": "", "target": "DROP"})
+    both = global_rule_fields({"name": "wide", "src": "", "dest": "", "target": "REJECT"})
     assert both["src"] == "*"
     assert both["dest"] == "*"
     kept = global_rule_fields({"name": "out", "src": "", "dest": "wan", "target": "REJECT"})
     assert kept["dest"] == "wan"
     assert kept["src"] == "*"
-    star_src = global_rule_fields({"name": "any", "src": "*", "dest": "wan", "target": "DROP"})
+    star_src = global_rule_fields({"name": "any", "src": "*", "dest": "wan", "target": "REJECT"})
     assert star_src["src"] == "*"
     assert star_src["dest"] == "wan"
     assert writes == []
@@ -223,7 +225,7 @@ def test_rule_write_replaces_the_owned_body(monkeypatch):
             "ezui_type": "rule",
             "name": "old",
             "src": "wan",
-            "target": "DROP",
+            "target": "REJECT",
             "comment": "remove me",
         }
     }
@@ -386,7 +388,7 @@ def test_firewall_primitive_updates_and_reference_query(monkeypatch):
             "name": "old",
             "src": "guest",
             "dest": "wan",
-            "target": "DROP",
+            "target": "REJECT",
         },
         "f": {".type": "forwarding", "name": "old", "src": "guest", "dest": "wan"},
         "d": {
@@ -445,7 +447,7 @@ def test_firewall_primitive_updates_and_reference_query(monkeypatch):
     rules.update("r", name="new", src="visitors")
     assert state["r"]["name"] == "new"
     assert state["r"]["src"] == "visitors"
-    assert state["r"]["target"] == "DROP"
+    assert state["r"]["target"] == "REJECT"
 
     forwardings.update("f", name="new", src="visitors")
     assert state["f"]["name"] == "new"
@@ -508,7 +510,7 @@ def test_rule_and_redirect_writers_read_only_the_written_section(monkeypatch):
         ezui_type=EzuiType.RULE,
         src="kids",
         dest="*",
-        target="DROP",
+        target="REJECT",
         ezui_section="zone",
     )
     redirects.write(
@@ -522,7 +524,7 @@ def test_rule_and_redirect_writers_read_only_the_written_section(monkeypatch):
 
 def test_listen_zone_input_stays_accept():
     assert protects_listen(["lan"], ["lan"], "REJECT")
-    assert protects_listen(["lan", "iot"], ["lan"], "DROP")
+    assert protects_listen(["lan", "iot"], ["lan"], "REJECT")
     assert not protects_listen(["lan"], ["lan"], "ACCEPT")
     assert not protects_listen(["wan"], ["lan"], "REJECT")
 

@@ -90,10 +90,17 @@ def test_tailscale_enable_waiting_firewall_dashboard_and_disable(ezui, tailscale
     wait_for_post_save(page, card.locator("[data-net-save]"))
 
     card = page.locator("form#tailscale")
+    assert card.locator("[data-ts-dependent]").count() == 0
     assert card.locator("[data-ts-status-section]").is_visible()
     assert card.locator("[data-ts-status]").inner_text() == "Waiting for sign-in"
     assert card.locator('[data-go="/firewall#tailscale"]').count() == 1
     assert card.locator("[data-tailscale-restart]").count() == 1
+    assert card.locator("[data-tailscale-restart]").evaluate(
+        """el => {
+          const other = document.querySelector('form#tailscale [data-go="/firewall#tailscale"]');
+          return !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }"""
+    )
     assert card.locator("[data-ts-waiting]").is_visible()
     href = card.locator("[data-ts-signin]").get_attribute("href") or ""
     assert href.startswith("https://login.tailscale.com/")
@@ -111,7 +118,14 @@ def test_tailscale_enable_waiting_firewall_dashboard_and_disable(ezui, tailscale
         "name": "OpenWrt",
         "dns_name": "openwrt.tail.ts.net",
         "ip": "100.64.0.1",
-        "devices": [],
+        "devices": [
+            {
+                "name": "laptop",
+                "dns_name": "laptop.tail.ts.net",
+                "ip": "100.64.0.2",
+                "online": True,
+            }
+        ],
         "admin_url": "https://console.tailscale.com/admin/machines/100.64.0.1",
         "warnings": [
             {"kind": "exit_node"},
@@ -146,13 +160,53 @@ def test_tailscale_enable_waiting_firewall_dashboard_and_disable(ezui, tailscale
         assert warnings.nth(index).locator("svg").count() == 1
     admin_link = card.locator("[data-ts-admin-link]")
     assert admin_link.is_visible()
-    assert admin_link.locator("a").inner_text() == "Open Tailscale admin console"
+    assert admin_link.locator("a").inner_text() == "Tailscale Admin"
+    assert admin_link.locator("a svg").count() == 1
+    assert admin_link.locator("xpath=ancestor::div[contains(@class,'split-head-row')]").count() == 1
     assert (
         admin_link.locator("a").get_attribute("href")
         == "https://console.tailscale.com/admin/machines/100.64.0.1"
     )
     assert card.locator("[data-ts-plug] .ts-plug-on .plug-icon.on").is_visible()
     assert card.locator("[data-ts-plug] .ts-plug-off .plug-icon.off").is_hidden()
+
+    devices_heading = card.locator(".ts-devices h2.split-head")
+    assert devices_heading.inner_text() == "Devices on your Tailscale network"
+    assert devices_heading.evaluate("h2 => getComputedStyle(h2).borderBottomWidth") == "2px"
+    device_row = card.locator("[data-ts-devices-table] tr", has_text="laptop")
+    assert device_row.is_visible()
+    assert "Online" in device_row.locator("td").last.inner_text()
+    cell_styles = device_row.locator("td").evaluate_all(
+        """els => els.map(el => {
+          const cs = getComputedStyle(el);
+          return [cs.fontFamily, cs.fontSize, cs.fontWeight, cs.color, cs.lineHeight];
+        })"""
+    )
+    assert cell_styles and all(style == cell_styles[0] for style in cell_styles)
+    device_width = (
+        card.locator("[data-ts-devices-table] tr:first-child th").nth(0).bounding_box()["width"]
+    )
+    ip_width = (
+        card.locator("[data-ts-devices-table] tr:first-child th").nth(2).bounding_box()["width"]
+    )
+    status_head = card.locator("[data-ts-devices-table] tr:first-child th").nth(3)
+    status_width = status_head.bounding_box()["width"]
+    assert ip_width < device_width * 0.95
+    assert status_width > 90
+    assert (
+        card.locator("[data-ts-devices-table] tr", has_text="laptop")
+        .locator("td")
+        .last.evaluate("td => td.scrollWidth <= td.clientWidth + 1")
+    )
+    assert not device_row.locator(".ts-mobile-dot").is_visible()
+    original_viewport = page.viewport_size or {"width": 1280, "height": 800}
+    page.set_viewport_size({"width": 300, "height": 700})
+    mobile_dot = device_row.locator(".ts-mobile-dot")
+    assert mobile_dot.is_visible()
+    assert mobile_dot.get_attribute("aria-label") == "Online"
+    assert device_row.locator("td").last.is_hidden()
+    assert devices_heading.evaluate("h2 => getComputedStyle(h2).borderBottomWidth") == "2px"
+    page.set_viewport_size(original_viewport)
     page.unroute("**/network/tailscale/status.json")
 
     goto(page, ezui.config, "/firewall")

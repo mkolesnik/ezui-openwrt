@@ -19,6 +19,7 @@ import urllib.request
 import pytest
 from ezui.core.lan_transition import CONFIRM_SECONDS, RECOVERY_SECONDS
 from tests.browser.support import lab_router
+from tests.lab_env import lan_ipv6_enabled
 
 pytestmark = [
     pytest.mark.lan_recovery,
@@ -61,6 +62,7 @@ def _lan_values() -> dict:
         "limit": str(pool.get("limit") or "150"),
         "leasetime": str(pool.get("leasetime") or "12h"),
         "ignore": ignore,
+        "ipv6": lan_ipv6_enabled(lan, pool),
         "network": network,
         "dhcp": dhcp,
         "firewall": lab_router.uci_sections("firewall"),
@@ -311,6 +313,7 @@ START = "@START@"
 LIMIT = "@LIMIT@"
 LEASE = "@LEASE@"
 IGNORE = @IGNORE@
+IPV6_ENABLED = @IPV6_ENABLED@
 OWNER = "@OWNER@"
 ORIGIN = "@ORIGIN@"
 OUT = Path("/tmp/ezui-lan-trigger.json")
@@ -330,6 +333,7 @@ try:
         limit=int(LIMIT),
         leasetime=LEASE,
         dhcp_enabled=not IGNORE,
+        ipv6_enabled=IPV6_ENABLED,
         internet=None,
         hosts=None,
         origin=ORIGIN,
@@ -416,6 +420,7 @@ def test_controlled_lan_address_rollback():
             .replace("@LIMIT@", values["limit"])
             .replace("@LEASE@", values["leasetime"])
             .replace("@IGNORE@", repr(values["ignore"]))
+            .replace("@IPV6_ENABLED@", repr(values["ipv6"]))
             .replace("@OWNER@", "lan-recovery-test")
             .replace("@ORIGIN@", f"http://{old_ip}")
         )

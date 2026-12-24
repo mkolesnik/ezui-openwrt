@@ -27,29 +27,26 @@ function domainProblem(value) {
 }
 
 function showRowToast(message) {
-  if (typeof window.toast === "function") window.toast(message);
-  else window.alert(message);
+  window.toast(message);
 }
 
 function htmlPortOk(input) {
   const raw = String(input?.value ?? "");
-  if (!raw.trim()) return raw === "";
-  if (typeof portOk === "function") return portOk(raw.trim());
-  if (!/^[0-9]+$/.test(raw.trim())) return false;
-  const n = Number(raw.trim());
-  return n >= 1 && n <= 65535;
+  return raw.trim() ? portOk(raw.trim()) : raw === "";
 }
 
 function draftCells(draft, optional) {
   return [...draft.querySelectorAll("td")].slice(0, -1).map((cell, index) => {
     const fields = [...cell.querySelectorAll("input, select")];
     if (!fields.length) return cell.textContent.trim();
+    const targetToggle = cell.querySelector('input[data-f="target"]');
+    if (targetToggle) return targetToggle.checked ? "ACCEPT" : "REJECT";
     const ip = fields.find((field) => field.dataset.ip);
     const port = fields.find((field) => field.dataset.port);
     if (cell.querySelector(".pair")) {
       const host = ip ? ip.value.trim() : fields[0]?.value.trim() || "";
       const num = port ? port.value.trim() : fields[1]?.value.trim() || "";
-      if (num && typeof portOk === "function" && !portOk(num)) return "";
+      if (num && !portOk(num)) return "";
       if (!host && !num) return "";
       if (!host) return `:${num}`;
       if (!num) return host;
@@ -92,7 +89,6 @@ function hostPortSplit(text) {
   }
   return { host: raw.slice(0, idx).split(" ")[0], port: raw.slice(idx + 1) };
 }
-window.fwSplitHostPort = hostPortSplit;
 
 const ZONE_ROUTER_EN = "<this router>";
 const ZONE_DEVICES_EN = "<any device>";
@@ -150,33 +146,33 @@ function portColumn(table) {
   return table?.dataset.portCol === "1";
 }
 
-function policyLabel(value) {
-  return { ACCEPT: t("common.allow"), REJECT: t("common.block"), DROP: t("policy.ignore") }[String(value || "").toUpperCase()] || value;
+function targetValue(value) {
+  return String(value || "").trim().toUpperCase() === "ACCEPT" ? "ACCEPT" : "REJECT";
 }
 
-function policyValue(label) {
-  const text = String(label || "").trim().toLowerCase();
-  const values = {
-    [t("common.allow").toLowerCase()]: "ACCEPT",
-    allow: "ACCEPT",
-    accept: "ACCEPT",
-    [t("common.block").toLowerCase()]: "REJECT",
-    block: "REJECT",
-    reject: "REJECT",
-    [t("policy.ignore").toLowerCase()]: "DROP",
-    ignore: "DROP",
-    drop: "DROP",
-  };
-  return values[text] || String(label || "").trim();
+function allowToggleHtml(allow, draft = false) {
+  const live = draft ? "" : " data-live disabled";
+  return `<span class="proto allow-toggle"><label class="mode"><span class="switch"><input type="checkbox" data-f="target"${live}${allow ? " checked" : ""}><i></i></span><span class="toggle-label">${t("common.allow")}</span></label></span>`;
 }
-window.policyValue = policyValue;
+
+function setAllowCell(cell, target) {
+  cell.innerHTML = allowToggleHtml(targetValue(target) === "ACCEPT");
+}
+
+function cellTarget(cell) {
+  return cell?.querySelector('input[data-f="target"]')?.checked ? "ACCEPT" : "REJECT";
+}
+
+function setCellTarget(cell, target) {
+  const box = cell?.querySelector('input[data-f="target"]');
+  if (box) box.checked = targetValue(target) === "ACCEPT";
+}
 
 function showZoneRow(table, shown) {
   if (isWanRuleTable(table)) {
     const to = zoneToFields(shown[1]);
     shown[1] = to.label;
     if (!shown[2] || shown[2] === "any") shown[2] = "";
-    shown[3] = policyLabel(policyValue(shown[3]));
     return shown;
   }
   shown[1] = zoneFromFields(shown[1]).label;
@@ -184,23 +180,18 @@ function showZoneRow(table, shown) {
   if (portColumn(table)) {
     shown[2] = to.label;
     if (!shown[3] || shown[3] === "any") shown[3] = "";
-    shown[4] = policyLabel(policyValue(shown[4]));
     return shown;
   }
   shown[2] = to.port ? `${to.label}:${to.port}` : to.label;
-  shown[3] = policyLabel(policyValue(shown[3]));
   return shown;
 }
-
-window.zoneToFields = zoneToFields;
-window.zoneFromFields = zoneFromFields;
 
 function stampZoneRuleRow(row, table, shown) {
   row.dataset.ruleName = shown[0];
   if (isWanRuleTable(table)) {
     const to = zoneToFields(shown[1]);
     const port = String(shown[2] || "").trim();
-    row.dataset.target = policyValue(shown[3]);
+    row.dataset.target = targetValue(shown[3]);
     row.dataset.srcIp = "";
     row.dataset.destIp = to.destIp;
     row.dataset.ruleDest = to.dest;
@@ -210,7 +201,7 @@ function stampZoneRuleRow(row, table, shown) {
   const to = zoneToFields(shown[2]);
   const ported = portColumn(table);
   const port = ported ? String(shown[3] || "").trim() : to.port;
-  row.dataset.target = policyValue(ported ? shown[4] : shown[shown.length - 1]);
+  row.dataset.target = targetValue(ported ? shown[4] : shown[shown.length - 1]);
   row.dataset.srcIp = zoneFromFields(shown[1]).srcIp;
   row.dataset.destIp = to.destIp;
   row.dataset.ruleDest = to.dest;
@@ -230,7 +221,6 @@ function anyNetwork(value) {
 function storedNetwork(value) {
   return anyNetwork(value) ? "*" : value;
 }
-window.storedNetwork = storedNetwork;
 
 function anyDevice(value) {
   return (
@@ -253,14 +243,12 @@ function showGlobalRow(shown, table) {
   shown[1] = networkOptionLabel(table, 1, shown[1]);
   shown[2] = networkOptionLabel(table, 2, shown[2]);
   shown[3] = !shown[3] || shown[3] === "any" ? "" : shown[3];
-  shown[4] = policyLabel(policyValue(shown[4]));
 }
 
 function showDeviceRow(shown) {
   shown[1] = anyDevice(shown[1]) ? t("common.any_device") : shown[1];
   shown[2] = anyDevice(shown[2]) ? t("common.any_device") : shown[2];
   shown[3] = !shown[3] || shown[3] === "any" ? "" : shown[3];
-  shown[4] = policyLabel(policyValue(shown[4]));
 }
 
 function stampGlobalRuleRow(row, shown) {
@@ -268,12 +256,11 @@ function stampGlobalRuleRow(row, shown) {
   row.dataset.ruleSrc = storedNetwork(shown[1]);
   row.dataset.ruleDest = storedNetwork(shown[2]);
   row.dataset.destPort = !shown[3] || shown[3] === "any" ? "" : shown[3];
-  row.dataset.target = policyValue(shown[4] || "");
+  row.dataset.target = targetValue(shown[4] || "");
 }
 
 function deviceZoneFor(ip) {
-  if (!ip || typeof window.zoneForIp !== "function") return "";
-  return window.zoneForIp(ip) || "";
+  return ip ? window.zoneForIp(ip) || "" : "";
 }
 
 function stampDeviceRuleRow(row, shown) {
@@ -285,7 +272,14 @@ function stampDeviceRuleRow(row, shown) {
   row.dataset.destIp = toIp;
   row.dataset.ruleDest = toIp ? deviceZoneFor(toIp) : "*";
   row.dataset.destPort = !shown[3] || shown[3] === "any" ? "" : shown[3];
-  row.dataset.target = policyValue(shown[4] || "");
+  row.dataset.target = targetValue(shown[4] || "");
+}
+
+function ruleTargetIndex(table) {
+  if (table?.dataset.rules === "net") {
+    return isWanRuleTable(table) || !portColumn(table) ? 3 : 4;
+  }
+  return 4;
 }
 
 function paintRuleRow(table, shown) {
@@ -298,17 +292,24 @@ function paintRuleRow(table, shown) {
   else if (formId === "device-rules") showDeviceRow(display);
   const act = table.dataset.rules === "net" || formId === "device-rules" ? ruleRowButtons() : ruleTrashButton();
   row.innerHTML = `${display.map(() => "<td></td>").join("")}<td class="act">${act}</td>`;
+  const targetIndex = ruleTargetIndex(table);
   display.forEach((value, index) => {
-    row.children[index].textContent = value;
+    if (index === targetIndex) setAllowCell(row.children[index], value);
+    else row.children[index].textContent = value;
   });
   if (table.dataset.rules === "net") stampZoneRuleRow(row, table, shown);
   else if (formId === "device-rules") stampDeviceRuleRow(row, shown);
   else if (formId === "global-rules") stampGlobalRuleRow(row, shown);
   const draft = table.querySelector("tr[data-draft], tr[data-more]");
   draft?.before(row);
-  if (typeof markMarquees === "function") markMarquees(row);
+  labelHeads(table);
+  markMarquees(row);
   if (draft) {
     draft.querySelectorAll("input").forEach((input) => {
+      if (input.type === "checkbox") {
+        input.checked = false;
+        return;
+      }
       input.value = "";
       delete input.dataset.edited;
     });
@@ -329,7 +330,7 @@ function snapNetRuleRow(row) {
   row.dataset.snapRuleDest = row.dataset.ruleDest || "";
   row.dataset.snapDestPort = row.dataset.destPort || "";
   const actionIndex = portColumn(row.closest("table")) ? 4 : 3;
-  row.dataset.snapTarget = row.dataset.target || policyValue(row.children[actionIndex]?.textContent) || "";
+  row.dataset.snapTarget = row.dataset.target || cellTarget(row.children[actionIndex]);
 }
 
 function restoreNetRuleRow(row, table) {
@@ -343,7 +344,7 @@ function restoreNetRuleRow(row, table) {
   if (isWanRuleTable(table)) {
     row.children[1].textContent = zoneToText(row.dataset.ruleDest, row.dataset.destIp, "");
     row.children[2].textContent = row.dataset.destPort || "";
-    row.children[3].textContent = policyLabel(row.dataset.snapTarget || "");
+    setAllowCell(row.children[3], row.dataset.snapTarget);
     delete row.dataset.editing;
     row.lastElementChild.innerHTML = ruleRowButtons();
     return;
@@ -358,9 +359,9 @@ function restoreNetRuleRow(row, table) {
   row.children[2].textContent = toText;
   if (ported) {
     row.children[3].textContent = row.dataset.destPort || "";
-    row.children[4].textContent = policyLabel(row.dataset.snapTarget || "");
+    setAllowCell(row.children[4], row.dataset.snapTarget);
   } else {
-    row.children[3].textContent = policyLabel(row.dataset.snapTarget || "");
+    setAllowCell(row.children[3], row.dataset.snapTarget);
   }
   delete row.dataset.editing;
   row.lastElementChild.innerHTML = ruleRowButtons();
@@ -381,8 +382,7 @@ function beginNetRuleEdit(row, table) {
     if (sel) sel.value = zoneSelectValue(row);
     const port = row.children[2].querySelector("[data-port]");
     if (port) port.value = row.dataset.snapDestPort || "";
-    const target = row.children[3].querySelector("select");
-    if (target) target.value = row.dataset.snapTarget || "REJECT";
+    setCellTarget(row.children[3], row.dataset.snapTarget);
   } else if (portColumn(table)) {
     row.children[1].innerHTML = draft.children[1].innerHTML;
     row.children[2].innerHTML = draft.children[2].innerHTML;
@@ -394,8 +394,7 @@ function beginNetRuleEdit(row, table) {
     if (destSel) destSel.value = zoneSelectValue(row);
     const port = row.children[3].querySelector("[data-port]");
     if (port) port.value = row.dataset.snapDestPort || "";
-    const target = row.children[4].querySelector("select");
-    if (target) target.value = row.dataset.snapTarget || "REJECT";
+    setCellTarget(row.children[4], row.dataset.snapTarget);
   } else {
     row.children[1].innerHTML = draft.children[1].innerHTML;
     row.children[2].innerHTML = draft.children[2].innerHTML;
@@ -408,15 +407,14 @@ function beginNetRuleEdit(row, table) {
   }
   if (!portColumn(table) && !isWanRuleTable(table)) {
     row.children[3].innerHTML = draft.children[3].innerHTML;
-    const target = row.children[3].querySelector("select");
-    if (target) target.value = row.dataset.snapTarget || "REJECT";
+    setCellTarget(row.children[3], row.dataset.snapTarget);
   }
   row.lastElementChild.innerHTML = rowEditButtons();
   row.querySelectorAll("select[data-ip]").forEach((select) => {
     const toCell = select.closest("td") === row.children[isWanRuleTable(table) ? 1 : 2];
     select.dataset.keep = toCell ? zoneSelectValue(row) : row.dataset.snapSrcIp || "";
   });
-  if (typeof fillRuleDevices === "function") fillRuleDevices();
+  fillRuleDevices();
 }
 
 function firewallEditKind(table) {
@@ -437,7 +435,7 @@ function beginGlobalRuleEdit(row, table) {
   row.dataset.snapSrcLabel = row.children[1].textContent.trim();
   row.dataset.snapDestLabel = row.children[2].textContent.trim();
   row.dataset.snapPort = row.dataset.destPort || "";
-  row.dataset.snapTarget = row.dataset.target || row.children[4]?.textContent?.trim() || "";
+  row.dataset.snapTarget = row.dataset.target || cellTarget(row.children[4]);
   row.dataset.editing = "";
   for (let index = 0; index < 5; index += 1) row.children[index].innerHTML = draft.children[index].innerHTML;
   row.children[0].querySelector("input").value = row.dataset.snapName;
@@ -447,8 +445,7 @@ function beginGlobalRuleEdit(row, table) {
   keepSelect(dest, row.dataset.snapDest || "");
   const port = row.children[3].querySelector("input");
   if (port) port.value = row.dataset.snapPort;
-  const target = row.children[4].querySelector("select");
-  if (target) target.value = row.dataset.snapTarget || "REJECT";
+  setCellTarget(row.children[4], row.dataset.snapTarget);
   row.lastElementChild.innerHTML = rowEditButtons();
 }
 
@@ -462,7 +459,7 @@ function restoreGlobalRuleEdit(row) {
   row.children[1].textContent = row.dataset.snapSrcLabel || row.dataset.snapSrc || t("common.any_network");
   row.children[2].textContent = row.dataset.snapDestLabel || row.dataset.snapDest || t("common.any_network");
   row.children[3].textContent = row.dataset.snapPort || "";
-  row.children[4].textContent = policyLabel(row.dataset.snapTarget || "");
+  setAllowCell(row.children[4], row.dataset.snapTarget);
   delete row.dataset.editing;
   row.lastElementChild.innerHTML = ruleRowButtons();
 }
@@ -484,7 +481,7 @@ function commitGlobalRuleEdit(row) {
   const src = storedNetwork(srcSel?.value || "");
   const dest = storedNetwork(destSel?.value || "");
   const port = portInput?.value.trim() || "";
-  const target = row.children[4].querySelector("select")?.value || "REJECT";
+  const target = cellTarget(row.children[4]);
   row.dataset.ruleName = name;
   row.dataset.ruleSrc = src;
   row.dataset.ruleDest = dest;
@@ -494,7 +491,7 @@ function commitGlobalRuleEdit(row) {
   row.children[1].textContent = src === "*" ? t("common.any_network") : srcSel.selectedOptions[0]?.textContent.trim() || src;
   row.children[2].textContent = dest === "*" ? t("common.any_network") : destSel.selectedOptions[0]?.textContent.trim() || dest;
   row.children[3].textContent = port;
-  row.children[4].textContent = policyLabel(target);
+  setAllowCell(row.children[4], target);
   delete row.dataset.editing;
   row.lastElementChild.innerHTML = ruleRowButtons();
   return true;
@@ -545,7 +542,7 @@ function beginPortEdit(row, table) {
     delete field.dataset.portBound;
     delete field.dataset.allow;
   });
-  if (typeof window.bindFieldRules === "function") window.bindFieldRules(row);
+  bindFieldRules(row);
   const device = row.children[1].querySelector("select");
   if (device) {
     const ip = row.dataset.snapDestIp;
@@ -654,7 +651,7 @@ function beginDeviceRuleEdit(row, table) {
   row.dataset.snapDestIp = row.dataset.destIp || "";
   row.dataset.snapDest = row.dataset.ruleDest || "";
   row.dataset.snapPort = row.dataset.destPort || "";
-  row.dataset.snapTarget = row.dataset.target || policyValue(row.children[4]?.textContent) || "";
+  row.dataset.snapTarget = row.dataset.target || cellTarget(row.children[4]);
   row.dataset.snapFromLabel = row.children[1].textContent.trim();
   row.dataset.snapToLabel = row.children[2].textContent.trim();
   row.dataset.editing = "";
@@ -666,10 +663,9 @@ function beginDeviceRuleEdit(row, table) {
   if (toIp) toIp.dataset.keep = row.dataset.snapDestIp || "";
   const port = row.children[3].querySelector("[data-port]");
   if (port) port.value = row.dataset.snapPort || "";
-  const target = row.children[4].querySelector("select");
-  if (target) target.value = row.dataset.snapTarget || "REJECT";
+  setCellTarget(row.children[4], row.dataset.snapTarget);
   row.lastElementChild.innerHTML = rowEditButtons();
-  if (typeof fillRuleDevices === "function") fillRuleDevices();
+  fillRuleDevices();
 }
 
 function restoreDeviceRuleEdit(row) {
@@ -684,7 +680,7 @@ function restoreDeviceRuleEdit(row) {
   row.children[1].textContent = row.dataset.snapFromLabel || t("common.any_device");
   row.children[2].textContent = row.dataset.snapToLabel || t("common.any_device");
   row.children[3].textContent = row.dataset.snapPort || "";
-  row.children[4].textContent = policyLabel(row.dataset.snapTarget || "");
+  setAllowCell(row.children[4], row.dataset.snapTarget);
   delete row.dataset.editing;
   row.lastElementChild.innerHTML = ruleRowButtons();
 }
@@ -712,7 +708,7 @@ function commitDeviceRuleEdit(row) {
   const src = srcIp ? fromIp.selectedOptions[0]?.dataset.zone || deviceZoneFor(srcIp) : "*";
   const dest = destIp ? toIp.selectedOptions[0]?.dataset.zone || deviceZoneFor(destIp) : "*";
   const port = portInput?.value.trim() || "";
-  const target = row.children[4].querySelector("select")?.value || "REJECT";
+  const target = cellTarget(row.children[4]);
   row.dataset.ruleName = name;
   row.dataset.srcIp = srcIp;
   row.dataset.ruleSrc = src;
@@ -724,7 +720,7 @@ function commitDeviceRuleEdit(row) {
   row.children[1].textContent = deviceChoiceLabel(fromIp);
   row.children[2].textContent = deviceChoiceLabel(toIp);
   row.children[3].textContent = port;
-  row.children[4].textContent = policyLabel(target);
+  setAllowCell(row.children[4], target);
   delete row.dataset.editing;
   row.lastElementChild.innerHTML = ruleRowButtons();
   return true;
@@ -766,7 +762,7 @@ function commitNetRuleEdit(row, table) {
     return false;
   }
   const targetCell = wan || !ported ? row.children[3] : row.children[4];
-  const target = targetCell.querySelector("select")?.value || "REJECT";
+  const target = cellTarget(targetCell);
   let srcIp = "";
   let destIp = "";
   let destPort = "";
@@ -793,16 +789,16 @@ function commitNetRuleEdit(row, table) {
   if (wan) {
     row.children[1].textContent = zoneToText(to.dest, to.destIp, "");
     row.children[2].textContent = destPort;
-    row.children[3].textContent = policyLabel(target);
+    setAllowCell(row.children[3], target);
   } else {
-  row.children[1].textContent = srcIp || ZONE_DEVICES;
-  row.children[2].textContent = zoneToText(to.dest, to.destIp, ported ? "" : destPort);
-  if (ported) {
-    row.children[3].textContent = destPort;
-    row.children[4].textContent = policyLabel(target);
-  } else {
-    row.children[3].textContent = policyLabel(target);
-  }
+    row.children[1].textContent = srcIp || ZONE_DEVICES;
+    row.children[2].textContent = zoneToText(to.dest, to.destIp, ported ? "" : destPort);
+    if (ported) {
+      row.children[3].textContent = destPort;
+      setAllowCell(row.children[4], target);
+    } else {
+      setAllowCell(row.children[3], target);
+    }
   }
   delete row.dataset.editing;
   row.lastElementChild.innerHTML = ruleRowButtons();
@@ -944,11 +940,7 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       const remove = event.target.closest("[data-row-del]");
       if (remove) {
         const row = remove.closest("tr");
-        if (typeof confirmDelete === "function") {
-          confirmDelete(remove, () => row.remove(), row.children[0].textContent.trim() || t("common.this_item"));
-        } else {
-          row.remove();
-        }
+        confirmDelete(remove, () => row.remove(), row.children[0].textContent.trim() || t("common.this_item"));
         return;
       }
       const add = event.target.closest("[data-row-add]");
@@ -1104,7 +1096,8 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       made.children[3].textContent = inField.value.trim();
       made.children[4].innerHTML = protoCell(!!tcp?.checked, !!udp?.checked);
       row.before(made);
-      if (typeof markMarquees === "function") markMarquees(made);
+      labelHeads(table);
+      markMarquees(made);
       if (nameInput) {
         nameInput.value = "";
         nameInput.classList.add("hidden");
@@ -1171,15 +1164,11 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       const row = remove.closest("tr");
       if (!row || row.hasAttribute("data-draft") || row.hasAttribute("data-more")) return;
       const detail = row.children[0]?.textContent.trim() || t("common.this_item");
-      if (typeof confirmDelete === "function") {
-        confirmDelete(remove, () => row.remove(), detail);
-      } else {
-        row.remove();
-      }
+      confirmDelete(remove, () => row.remove(), detail);
     }
   });
 });
 
 document.querySelectorAll('table[data-kind="domain"]').forEach((table) => {
-  if (typeof markMarquees === "function") markMarquees(table);
+  markMarquees(table);
 });

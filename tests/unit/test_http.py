@@ -296,6 +296,25 @@ def test_parental_policy_failure_exposes_saved_state(
             assert payload["recovery_incomplete"] is True
 
 
+def test_login_errors_are_warnings_below_the_form(client: TestClient, tmp_path: Path):
+    hashed = auth._crypt("secret", "$6$testsalt")
+    (tmp_path / "etc/shadow").write_text(f"root:{hashed}:19000:0:99999:7:::\n", encoding="utf-8")
+    page = client.get("/login")
+    token = _csrf(page.text)
+    for form in (
+        {"username": "", "password": ""},
+        {"username": "root", "password": "wrong"},
+    ):
+        response = client.post("/login", data={**form, "csrf": token})
+        assert response.status_code == 400
+        text = response.text
+        assert text.count("login-warning") == 1
+        assert '<small class="err"' not in text
+        assert text.index("</form>") < text.index("login-warning")
+        warning = text[text.index("login-warning") :]
+        assert "#warning" in warning
+
+
 def test_login_cookie_and_rate_limit(client: TestClient, tmp_path: Path):
     hashed = auth._crypt("secret", "$6$testsalt")
     (tmp_path / "etc/shadow").write_text(f"root:{hashed}:19000:0:99999:7:::\n", encoding="utf-8")

@@ -79,6 +79,19 @@ DUMMY_CLIENT_MAC = "52:54:00:de:ad:01"
 E2E_PAIR_PREFIXED = CustomNetwork("e2evl_a_b", "10.88.2.1", 24, vlan_id=2021, tagged_port="eth0")
 
 
+def lan_ipv6_enabled(lan: dict, pool: dict) -> bool:
+    assigned = str(lan.get("ip6assign") or "").strip()
+    inactive = {"", "0", "off", "disabled", "no"}
+    return (
+        assigned.isdigit()
+        and int(assigned) > 0
+        and all(
+            str(pool.get(option) or "").strip().lower() not in inactive
+            for option in ("ra", "dhcpv6")
+        )
+    )
+
+
 def _check_namespace(name: str) -> None:
     if not _NAMESPACE.fullmatch(name):
         raise ValueError(f"bad dummy-client namespace: {name!r}")

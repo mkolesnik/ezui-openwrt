@@ -61,6 +61,11 @@
   <symbol id="pin" viewBox="0 0 24 24">
     <path fill="currentColor" d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6h2v-6h5v-2z"/>
   </symbol>
+  <symbol id="pin-off" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6h2v-6h5v-2z"/>
+    <path fill="none" stroke="#e7eef5" stroke-width="4.2" stroke-linecap="round" d="M4 4l16 16"/>
+    <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 4l16 16"/>
+  </symbol>
   <symbol id="trash" viewBox="0 0 18 18">
     <g fill="currentColor"><path d="M7.15 1.55h3.7c.5 0 .9.4.9.9v.55H6.25v-.55c0-.5.4-.9.9-.9z"/><path d="M3.2 4h11.6c.45 0 .8.35.8.8s-.35.8-.8.8H3.2c-.45 0-.8-.35-.8-.8s.35-.8.8-.8z"/><path d="M4.55 6.35h8.9c.4 0 .72.33.7.73l-.5 8.05A1.45 1.45 0 0 1 12.22 16.5H5.78a1.45 1.45 0 0 1-1.43-1.37l-.5-8.05a.72.72 0 0 1 .7-.73zm1.95 2.05c-.36 0-.65.29-.65.65v5.1c0 .36.29.65.65.65s.65-.29.65-.65v-5.1c0-.36-.29-.65-.65-.65zm2.5 0c-.36 0-.65.29-.65.65v5.1c0 .36.29.65.65.65s.65-.29.65-.65v-5.1c0-.36-.29-.65-.65-.65zm2.5 0c-.36 0-.65.29-.65.65v5.1c0 .36.29.65.65.65s.65-.29.65-.65v-5.1c0-.36-.29-.65-.65-.65z"/></g>
   </symbol>

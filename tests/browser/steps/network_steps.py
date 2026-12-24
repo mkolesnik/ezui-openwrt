@@ -8,6 +8,7 @@ import secrets
 import shlex
 from urllib.parse import urlsplit
 
+from playwright.sync_api import expect
 from pytest_bdd import given, then, when
 from tests.browser.support import lab_router, network_env
 from tests.browser.support.navigation import goto
@@ -93,6 +94,13 @@ def _delete_fixed_host(ip: str, hostname: str | None) -> None:
             return
 
 
+def _open_wan_advanced(wan) -> None:
+    panel = wan.locator("[data-k='advanced']").first
+    if panel.evaluate("el => el.classList.contains('hidden')"):
+        wan.locator("input[data-mode]").first.click()
+    assert not panel.evaluate("el => el.classList.contains('hidden')")
+
+
 @when("I open the network page")
 def open_network_page(ezui: EzuiBrowser) -> None:
     goto(ezui.page, ezui.config, "/network")
@@ -104,6 +112,14 @@ def wan_dhcp_mode(ezui: EzuiBrowser) -> None:
     open_network_page(ezui)
     box = ezui.page.locator(_WAN).locator("#wan-proto")
     assert box.is_checked(), "lab WAN is not in DHCP mode"
+
+
+@then("the WAN static field card should be hidden while DHCP is on")
+def wan_static_hidden(ezui: EzuiBrowser) -> None:
+    wan = ezui.page.locator(_WAN)
+    assert wan.locator("#wan-proto").is_checked()
+    _open_wan_advanced(wan)
+    expect(wan.locator("[data-wan-static]")).to_be_hidden()
 
 
 @when("I edit the WAN network card")
@@ -179,10 +195,17 @@ def lan_seen_filter_stays(ezui: EzuiBrowser) -> None:
 @when("I set WAN to static address mode")
 def wan_static_mode(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
+    _open_wan_advanced(wan)
     proto = wan.locator("#wan-proto")
     if proto.is_checked():
         proto.click()
     assert not proto.is_checked()
+    card = wan.locator("[data-wan-static]")
+    expect(card).to_be_visible()
+    assert "fold" in (card.evaluate("el => el.parentElement?.className || ''"))
+    assert "max-height" in card.evaluate(
+        "el => getComputedStyle(el.parentElement).transitionProperty"
+    )
 
 
 @then("WAN should appear before LAN")
@@ -226,13 +249,21 @@ def wan_static_label(ezui: EzuiBrowser) -> None:
 @then('blank WAN DNS readouts should say "Default"')
 def wan_dns_default(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
-    wan.locator("input[data-mode]").click()
-    panel = wan.locator("[data-k='advanced']")
-    assert not panel.evaluate("el => el.classList.contains('hidden')")
-    readouts = panel.locator("label:has(input[data-wan-dns]) .readout")
+    _open_wan_advanced(wan)
+    card = wan.locator("[data-wan-static]")
+    expect(card).to_be_visible()
+    readouts = card.locator("label:has(input[data-wan-dns]) .readout")
     assert readouts.count() >= 2
     for i in range(readouts.count()):
         assert readouts.nth(i).inner_text().strip() == "Default"
+
+
+@then("the WAN DNS help should live inside the static field card")
+def wan_dns_help_inside_card(ezui: EzuiBrowser) -> None:
+    card = ezui.page.locator(_WAN).locator("[data-wan-static]")
+    assert card.locator('[data-note="wan-dns-note"]').count() == 1
+    assert card.locator("#wan-dns-note").count() == 1
+    assert card.locator("#wan-dns-note-2").count() == 1
 
 
 def _wan_uci() -> dict:
@@ -244,6 +275,7 @@ def _wan_prefix(mask: str) -> str:
 
 
 def _set_wan_proto(form, static: bool) -> None:
+    _open_wan_advanced(form)
     box = form.locator("#wan-proto")
     wanted = not static
     if box.is_checked() != wanted:
@@ -253,12 +285,12 @@ def _set_wan_proto(form, static: bool) -> None:
 
 def _fill_wan_static(form, values: dict) -> None:
     _set_wan_proto(form, static=True)
+    card = form.locator("[data-wan-static]")
+    expect(card).to_be_visible()
+    network_env.wait_fold(form.page, "#wan [data-wan-static]")
     form.locator("input[name='ipaddr']").fill(values["ipaddr"])
     form.locator("select[name='prefix']").select_option(values["prefix"])
     form.locator("input[name='gateway']").fill(values["gateway"])
-    panel = form.locator("[data-k='advanced']")
-    if panel.evaluate("el => el.classList.contains('hidden')"):
-        form.locator("input[data-mode]").first.click()
     form.locator("input[name='dns']").fill(values["dns"][0] if values["dns"] else "")
     form.locator("input[name='dns2']").fill(values["dns"][1] if len(values["dns"]) > 1 else "")
 
@@ -350,27 +382,28 @@ def wan_stored_dhcp(ezui: EzuiBrowser) -> None:
 @then("WAN IP gateway and DNS fields should be editable")
 def wan_fields_editable(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
-    wan.locator("input[data-mode]").click()
+    _open_wan_advanced(wan)
+    card = wan.locator("[data-wan-static]")
+    expect(card).to_be_visible()
     for sel in ("input[name='ipaddr']", "input[name='gateway']", "input[data-wan-dns]"):
-        field = wan.locator(sel).first
+        field = card.locator(sel).first
         assert field.count() > 0
         assert not field.is_disabled()
 
 
 @then("network port labels should show plug icons")
 def network_port_labels_show_plug_icons(ezui: EzuiBrowser) -> None:
-    chips = ezui.page.locator("form.card .port-chips .port-chip:visible")
-    assert chips.count() >= 1
-    for index in range(chips.count()):
-        chip = chips.nth(index)
-        link = chip.locator(".port-link")
+    labels = ezui.page.locator(
+        "form.card:not(.editing) fieldset.net-fields [data-net-ports] .checks label:visible"
+    )
+    assert labels.count() >= 1
+    for index in range(labels.count()):
+        label = labels.nth(index)
+        assert label.locator("input").is_disabled()
+        link = label.locator(".port-link")
         assert link.locator("svg.plug-icon").count() == 1
         assert link.get_attribute("aria-label") in {"Connected", "No cable"}
-    assert (
-        ezui.page.locator("form.card:not(.editing) fieldset.net-fields .checks:visible").count()
-        == 0
-    )
-    assert ezui.page.locator("form.card .port-chip .port-link svg.plug-icon").count() >= 1
+    assert ezui.page.locator("form.card fieldset.net-fields .port-chips").count() == 0
 
 
 @then('physical port labels should not include bridge names such as "br-lan"')
@@ -397,9 +430,7 @@ def lan_port_selectable_on_wan(ezui: EzuiBrowser) -> None:
     assert not radio.is_disabled()
     assert f"{lan_port} · LAN" in (radio.locator("..").text_content() or "")
     assert ezui.page.locator(f"{_WAN} fieldset.net-fields .checks").is_visible()
-    wan_chips = ezui.page.locator(f"{_WAN} fieldset.net-fields .port-chips")
-    if wan_chips.count():
-        assert not wan_chips.first.is_visible()
+    assert ezui.page.locator(f"{_WAN} fieldset.net-fields .port-chips").count() == 0
 
 
 @then("Lease time should offer 1h, 2h, 4h, 8h, 12h, 1d, 3d, 1w, 2w, and 1m")
@@ -410,6 +441,17 @@ def lease_time_options(ezui: EzuiBrowser) -> None:
     ).first
     opts = [t.strip() for t in lease.locator("option").all_inner_texts()]
     assert opts == want
+
+
+@then("the LAN IPv6 switch should be last in the DHCP card")
+def lan_ipv6_last_in_dhcp_card(ezui: EzuiBrowser) -> None:
+    panel = ezui.page.locator(_LAN).locator("[data-k='advanced']").first
+    card = panel.locator("[data-dhcp-fields]")
+    expect(card).to_be_visible()
+    assert card.evaluate("el => getComputedStyle(el).borderTopStyle") == "solid"
+    ipv6 = card.locator('input[name="ipv6"]')
+    assert ipv6.count() == 1 and ipv6.is_checked()
+    assert network_env.ipv6_is_last(panel)
 
 
 @then("the LAN Advanced section should not include VLAN controls")

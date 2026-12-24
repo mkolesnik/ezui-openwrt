@@ -10,28 +10,13 @@ Feature: Settings actions
     And Backup and restart actions should show icons and visible labels
     When I edit the General settings card
     Then hostname should enforce the OpenWrt hostname limit
-    And the General card should hide SSH controls until Advanced
-    When I open the General Advanced section
-    Then SSH options should have help controls
+    And the General card should show its controls without an Advanced control
+    And SSH options should have help controls
     And SSH should use the common dimmed-or-editable switch
     And SSH Keys should appear only when SSH is on
 
-  Scenario: Settings Advanced open states persist independently
-    When I open the settings page
-    Then the General and Backup and restart Advanced sections should be closed
-    When I open the General Advanced section
-    And I reload the settings page
-    Then the General Advanced section should be open
-    And the Backup and restart Advanced section should be closed
-    When I open the Backup and restart Advanced section
-    And I close the General Advanced section
-    And I reload the settings page
-    Then the General Advanced section should be closed
-    And the Backup and restart Advanced section should be open
-
   Scenario: Trusted local DNS domains toggle saves dnsmasq and adblock entries
     When I edit the General settings card
-    And I open the General Advanced section
     Then trusted local DNS domains should be off
     And the trusted DNS domains help should explain development use and LAN risk
     When I turn on trusted local DNS domains
@@ -39,13 +24,11 @@ Feature: Settings actions
     When I cancel the General settings card
     Then trusted local DNS domains should be off
     When I edit the General settings card
-    And I open the General Advanced section
     And I turn on trusted local DNS domains
     And I save the General settings card
     Then trusted local DNS domains should be on
     And trusted DNS domains should be present in dnsmasq and adblock
     When I edit the General settings card
-    And I open the General Advanced section
     And I turn off trusted local DNS domains
     And I save the General settings card
     Then trusted local DNS domains should be off
@@ -53,14 +36,12 @@ Feature: Settings actions
 
   Scenario: SSH password login switch confirms disabling and saves both Dropbear options
     When I edit the General settings card
-    And I open the General Advanced section
     Then SSH password login should be on
     When I click the SSH password login switch
     Then SSH password login should stay on with a confirmation toast
     When I cancel the General settings card
     Then SSH password login should be on
     When I edit the General settings card
-    And I open the General Advanced section
     And I click the SSH password login switch
     And I click the SSH password login switch again
     Then SSH password login should be off
@@ -77,7 +58,7 @@ Feature: Settings actions
     Then the hostname should match UCI
     And the disposable SSH key should be listed
 
-  Scenario: Hostname save with Advanced closed preserves SSH settings
+  Scenario: Hostname save preserves SSH settings
     When I edit the General settings card
     And I add a disposable SSH key
     And I change the hostname without saving
@@ -125,7 +106,7 @@ Feature: Settings actions
   Scenario: Restart requires deliberate confirmation
     When I open the settings page
     And I click Restart on the settings page
-    Then the Restart label should become Confirm
+    Then Restart should arm with its label unchanged
     And Restart should restore after confirm expiry
 
   Scenario: Sync then cancel restores time settings

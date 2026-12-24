@@ -1,3 +1,10 @@
+document.querySelectorAll("[data-policy-toggle]").forEach((box) => {
+  const value = box.closest(".toggle").querySelector("[data-policy-value]");
+  box.addEventListener("change", () => {
+    value.value = box.checked ? "ACCEPT" : "REJECT";
+  });
+});
+
 function pinnedZones() {
   const node = document.getElementById("firewall-pinned");
   if (!node) return {};
@@ -87,7 +94,7 @@ function bindFirewallEditHints() {
       table.addEventListener("click", (event) => {
         if (form.classList.contains("editing")) return;
         if (!event.target.closest("tr[data-draft], tr[data-more], [data-rule-submit], [data-form-submit]")) return;
-        if (typeof window.toast === "function") window.toast(t("firewall.tap_edit"));
+        window.toast(t("firewall.tap_edit"));
       });
     });
   });
@@ -138,7 +145,7 @@ function makeFirewallRow(table, record) {
         "",
       );
       row.children[2].textContent = record.dataset.destPort || "";
-      row.children[3].textContent = policyLabel(record.dataset.target || "");
+      setAllowCell(row.children[3], record.dataset.target || "");
     } else {
       row.children[1].textContent = record.dataset.srcIp || ZONE_DEVICES;
       row.children[2].textContent = zoneToText(
@@ -148,9 +155,9 @@ function makeFirewallRow(table, record) {
       );
       if (portColumn(table)) {
         row.children[3].textContent = record.dataset.destPort || "";
-        row.children[4].textContent = policyLabel(record.dataset.target || "");
+        setAllowCell(row.children[4], record.dataset.target || "");
       } else {
-        row.children[3].textContent = policyLabel(record.dataset.target || "");
+        setAllowCell(row.children[3], record.dataset.target || "");
       }
     }
   } else if (kind === "global") {
@@ -158,13 +165,13 @@ function makeFirewallRow(table, record) {
     row.children[1].textContent = networkOptionLabel(table, 1, record.dataset.ruleSrc || "*");
     row.children[2].textContent = networkOptionLabel(table, 2, record.dataset.ruleDest || "*");
     row.children[3].textContent = record.dataset.destPort || "";
-    row.children[4].textContent = policyLabel(record.dataset.target || "");
+    setAllowCell(row.children[4], record.dataset.target || "");
   } else if (kind === "device") {
     row.children[0].textContent = record.dataset.ruleName || "";
     row.children[1].textContent = record.dataset.srcIp || record.dataset.srcMac || ZONE_DEVICES;
     row.children[2].textContent = record.dataset.destIp || ZONE_DEVICES;
     row.children[3].textContent = record.dataset.destPort || "";
-    row.children[4].textContent = policyLabel(record.dataset.target || "");
+    setAllowCell(row.children[4], record.dataset.target || "");
   } else if (kind === "port") {
     const bits = protoBits(record.proto || record.dataset.proto || "");
     row.children[0].textContent = record.dataset.name || "";
@@ -173,21 +180,23 @@ function makeFirewallRow(table, record) {
     row.children[3].textContent = record.dataset.destPort || "";
     row.children[4].innerHTML = protoCell(bits.tcp, bits.udp);
   }
-  if (typeof markMarquees === "function") markMarquees(row);
+  markMarquees(row);
   return row;
 }
 
 function resetFirewallDraft(table) {
   table.querySelectorAll("tr[data-draft], tr[data-more]").forEach((draft) => {
     draft.querySelectorAll("input").forEach((field) => {
+      if (field.type === "checkbox") {
+        field.checked = false;
+        return;
+      }
       field.value = "";
-      field.classList.remove("bad");
       delete field.dataset.edited;
     });
     draft.querySelectorAll("select").forEach((select) => {
       const reject = [...select.options].find((option) => option.value === "REJECT");
       select.selectedIndex = reject ? reject.index : 0;
-      select.classList.remove("bad");
       delete select.dataset.keep;
     });
     draft.querySelectorAll(".bad").forEach((field) => field.classList.remove("bad"));
@@ -220,10 +229,10 @@ function renderFirewallCard(form, state) {
     table.querySelectorAll("tr[data-set]").forEach((row) => row.remove());
     rows.forEach((record) => draft?.before(makeFirewallRow(table, record)));
     resetFirewallDraft(table);
-    if (typeof labelHeads === "function") labelHeads(table);
-    if (typeof markMarquees === "function") markMarquees(table);
+    labelHeads(table);
+    markMarquees(table);
   });
-  if (typeof fillRuleDevices === "function") fillRuleDevices();
+  fillRuleDevices();
 }
 
 document.querySelectorAll("form.card").forEach((form) => {
@@ -231,9 +240,9 @@ document.querySelectorAll("form.card").forEach((form) => {
   window.bindEditableCard(form, {
     capture: captureFirewallCard,
     render: renderFirewallCard,
-    prepare: (card) => window.commitOpenFirewallRows?.(card) ?? true,
-    pack: (card) => window.packFirewallCard?.(card),
-    afterCancel: (card) => window.packFirewallCard?.(card),
+    prepare: (card) => window.commitOpenFirewallRows(card),
+    pack: (card) => window.packFirewallCard(card),
+    afterCancel: (card) => window.packFirewallCard(card),
   });
 });
 

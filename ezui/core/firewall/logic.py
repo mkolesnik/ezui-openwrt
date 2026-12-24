@@ -434,8 +434,6 @@ def save_firewall_zone(
 
         section, current = zones.find(zone_id)
         cfg = config_module.load()
-        if zone_id == cfg.wan_zone and input_ == "ACCEPT":
-            raise ValueError("WAN input is reject or drop")
         if protects_listen(
             uci.as_list(current.get("network")), list(cfg.listen_interfaces), input_
         ):

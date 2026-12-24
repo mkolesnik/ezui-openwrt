@@ -7,17 +7,29 @@
 <section class="panel box" data-box="overview">
   <header class="box-head">
     <h2>{{ t('dashboard.overview') }}</h2>
-    {{ m.box_tools() }}
+    {{ m.box_tools('/settings#general-form') }}
   </header>
   <div class="box-body" data-live data-dashboard-live>
-    <div data-overview></div>
-    <div class="row update-line" data-software-update data-current-version="{{ software_version }}" data-ezui-version="{{ ezui_version }}">
-      <div class="grow"><span data-software-status>{{ t('update.router_os', version=software_version) }} · {{ t('update.ezui_version', version=ezui_version) }} · {{ t('update.checking') }}</span></div>
-      <span class="actions">
-        <button type="button" class="quiet gear with-ico" data-go="/settings#general-form" aria-label="{{ t('update.settings') }}">{{ i.gear() }}<span class="btn-label">{{ t('update.settings') }}</span></button>
-        <button type="button" class="quiet with-ico" data-update-check aria-label="{{ t('update.check') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('update.check') }}</span></button>
+    <div class="info-row overview-info" data-overview>
+      <span class="info-cell" data-overview-clock></span>
+      <span class="info-cell" data-overview-uptime></span>
+      <span class="info-cell" data-overview-wan></span>
+      <span class="info-cell" data-overview-connections></span>
+    </div>
+    <div class="info-row update-line" data-software-update>
+      <div class="info-cell software-component">
+        <span data-software-router-version>{{ t('update.router_os', version=software_version) }}</span>
+        <span class="version-indicator hidden" data-software-router-indicator></span>
+      </div>
+      <div class="info-cell software-component">
+        <span data-software-ezui-version>{{ t('update.ezui_version', version=ezui_version) }}</span>
+        <span class="version-indicator hidden" data-software-ezui-indicator></span>
+      </div>
+      <div class="info-cell software-status" data-software-status>{{ t('update.checking') }}</div>
+      <div class="info-cell actions">
         <button type="button" class="quiet with-ico hidden" data-update-now aria-label="{{ t('update.now') }}" title="{{ t('update.now_hint') }}">{{ i.backup_down() }}<span class="btn-label">{{ t('update.now') }}</span></button>
-      </span>
+        <button type="button" class="quiet with-ico" data-update-check aria-label="{{ t('update.check') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('update.check_label') }}</span></button>
+      </div>
     </div>
   </div>
 </section>
@@ -75,10 +87,10 @@
       <tr><th aria-sort="none"><button type="button" class="sort-btn" data-sort="name">{{ t('dashboard.device') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th aria-sort="none"><button type="button" class="sort-btn" data-sort="ip">{{ t('dashboard.address') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th aria-sort="none"><button type="button" class="sort-btn" data-sort="down">{{ t('dashboard.down') }}<span class="sort-arrow" aria-hidden="true"></span></button> / <button type="button" class="sort-btn" data-sort="up">{{ t('dashboard.up') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th></th></tr>
       {% for row in seen %}
       <tr data-ago="{{ row.ago }}" data-last-seen="{{ row.last_seen }}" data-name="{{ row.hostname }}" data-mac="{{ row.mac }}" data-ip="{{ row.ip }}"{% if row.iot %} data-iot="1"{% endif %}{% if not row.in_range %} data-outside="1"{% endif %}>
-        <td class="who">{{ m.device_name(row) }}{{ m.kind_tag(row.category) }}{% if row.kid_id %}{{ m.kid_tag(row.kid, row.kid_id) }}{% endif %}</td>
+        <td class="who">{{ m.device_name(row) }}<span class="device-tags">{{ m.kind_tag(row.category) }}{% if row.kid_id %}{{ m.kid_tag(row.kid, row.kid_id) }}{% endif %}</span></td>
         <td>{{ row.ip }}</td>
         <td data-device-speed data-down-bps="{{ row.down_bps }}" data-up-bps="{{ row.up_bps }}"></td>
-        <td class="act">{% if row.pinnable %}<span class="act-pin"><button type="button" class="quiet with-ico pin{% if row.pinned %} on{% endif %}" data-pin="{{ row.ip }}" data-pinned="{{ '1' if row.pinned else '0' }}" aria-label="{{ t('dashboard.unpin_ip') if row.pinned else t('dashboard.pin_ip') }}">{{ i.pin() }}<span class="btn-label">{{ t('dashboard.unpin_ip') if row.pinned else t('dashboard.pin_ip') }}</span></button></span>{% endif %}</td>
+        <td class="act">{% if row.pinnable %}<span class="act-pin"><button type="button" class="quiet with-ico pin{% if row.pinned %} on{% endif %}" data-pin="{{ row.ip }}" data-pinned="{{ '1' if row.pinned else '0' }}" aria-label="{{ t('dashboard.unpin_ip') if row.pinned else t('dashboard.pin_ip') }}">{{ i.pin_off() if row.pinned else i.pin() }}<span class="btn-label">{{ t('dashboard.unpin_ip') if row.pinned else t('dashboard.pin_ip') }}</span></button></span>{% endif %}</td>
       </tr>
       {% endfor %}
     </table>

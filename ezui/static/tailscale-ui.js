@@ -66,16 +66,18 @@
     [...devicesTable.querySelectorAll("tr")].slice(1).forEach((row) => row.remove());
     devices.forEach((device) => {
       const row = document.createElement("tr");
-      if (!device.online) row.className = "ts-offline";
       const name = document.createElement("td");
       name.dataset.h = t("dashboard.device");
       name.textContent = device.name || "";
+      const mobileDot = document.createElement("span");
+      mobileDot.className = "ts-dot ts-mobile-dot " + (device.online ? "on" : "off");
+      mobileDot.setAttribute("role", "img");
+      mobileDot.setAttribute("aria-label", device.online ? t("tailscale.online") : t("tailscale.offline"));
+      name.append(mobileDot);
       const dns = document.createElement("td");
-      dns.className = "ts-dns";
       dns.dataset.h = t("tailscale.magicdns");
       dns.textContent = device.dns_name || "";
       const address = document.createElement("td");
-      address.className = "ts-addr";
       address.dataset.h = t("dashboard.address");
       address.textContent = device.ip || "";
       const status = document.createElement("td");
