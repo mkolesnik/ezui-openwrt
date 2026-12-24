@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from tests.timeouts import BROWSER_TIMEOUT_MS
+
 
 def _env_bool(name: str, default: bool) -> bool:
     raw = os.environ.get(name)
@@ -43,6 +45,6 @@ def load_config() -> BrowserConfig:
         viewport_width=_env_int("EZUI_VIEWPORT_WIDTH", 1280),
         viewport_height=_env_int("EZUI_VIEWPORT_HEIGHT", 800),
         headless=_env_bool("EZUI_BROWSER_HEADLESS", True),
-        timeout_ms=_env_int("EZUI_BROWSER_TIMEOUT_MS", 30_000),
+        timeout_ms=BROWSER_TIMEOUT_MS,
         cache_bust=_env_bool("EZUI_CACHE_BUST", True),
     )

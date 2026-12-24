@@ -5,6 +5,7 @@ from __future__ import annotations
 from playwright.sync_api import Locator, Page
 from tests.browser.support.waits import wait_for_post_save
 from tests.lab_env import CustomNetwork
+from tests.timeouts import E2E_NETWORK_TIMEOUT_MS
 
 
 def add_network(page: Page) -> None:
@@ -62,7 +63,7 @@ def create_network(page: Page, spec: CustomNetwork, *, tag_ports: bool = False) 
     form = blank_form(page)
     fill_network(form, spec, tag_ports=tag_ports)
     save_form(page, form)
-    page.locator(f"form.card#{spec.name}").wait_for(state="visible", timeout=30_000)
+    page.locator(f"form.card#{spec.name}").wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 def ensure_network(page: Page, spec: CustomNetwork) -> None:
@@ -78,7 +79,7 @@ def delete_network(page: Page, name: str) -> None:
     button = card.locator("button[data-confirm-del]")
     button.click()
     button.click()
-    card.wait_for(state="detached", timeout=30_000)
+    card.wait_for(state="detached", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 def _ensure_editing(page: Page, name: str) -> Locator:
@@ -93,7 +94,7 @@ def rename_network(page: Page, old: str, new: str) -> None:
     card = _ensure_editing(page, old)
     card.locator("[data-net-name-input]").fill(new)
     save_form(page, card)
-    page.locator(f"form.card#{new}").wait_for(state="visible", timeout=30_000)
+    page.locator(f"form.card#{new}").wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 def set_address(page: Page, name: str, spec: CustomNetwork) -> None:
@@ -102,7 +103,7 @@ def set_address(page: Page, name: str, spec: CustomNetwork) -> None:
     for key, value in values.items():
         card.locator(f"select[data-k={key}]").select_option(value)
     save_form(page, card)
-    page.locator(f"form.card#{name}").wait_for(state="visible", timeout=30_000)
+    page.locator(f"form.card#{name}").wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 def add_fixed_host(page: Page, name: str, hostname: str, mac: str) -> str:

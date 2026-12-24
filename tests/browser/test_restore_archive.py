@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.integration import restore_probe
+from tests.timeouts import E2E_SERVICE_TIMEOUT_MS, E2E_SERVICE_TIMEOUT_S
 
 _RESTORE_EVIDENCE = Path(".local/browser-restore")
 
@@ -249,7 +250,7 @@ def test_single_unused_package_restore_restarts_then_cleans_only_owned_file(ezui
         ),
         # Cold restore applies bounded network/DNS/firewall/UHTTPD and adblock
         # work synchronously; normal lab latency has exceeded 120 seconds.
-        timeout=600_000,
+        timeout=E2E_SERVICE_TIMEOUT_MS * 3,
     ) as response:
         ezui.console.diagnostic_stage("posting", ezui.config.base_url)
         state.attempted = True
@@ -260,7 +261,7 @@ def test_single_unused_package_restore_restarts_then_cleans_only_owned_file(ezui
     assert body["ok"] is True and body["pending"] is True
     ezui.console.diagnostic_stage("restart_wait", ezui.config.base_url)
     expect(ezui.page.locator("[data-restore-outcome]")).to_contain_text("requested")
-    deadline = time.monotonic() + 90
+    deadline = time.monotonic() + E2E_SERVICE_TIMEOUT_S
     ready = None
     while time.monotonic() < deadline:
         process = restore_probe.remote("process_state", state.spec)

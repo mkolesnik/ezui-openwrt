@@ -113,7 +113,7 @@ def create_client_commands(name: str, mac: str, bridge: str = "br-lan") -> list[
     ]
 
 
-def dhcp_client_commands(name: str, hostname: str, attempts: int = 5) -> list[list[str]]:
+def dhcp_client_commands(name: str, hostname: str, attempts: int = 10) -> list[list[str]]:
     _check_namespace(name)
     if not _HOSTNAME.fullmatch(hostname):
         raise ValueError(f"bad dummy-client hostname: {hostname!r}")

@@ -11,6 +11,7 @@ from tests.browser.support import lab_router, network_env
 from tests.browser.support.navigation import goto
 from tests.browser.support.waits import wait_for_post_save
 from tests.lab_env import VLAN_TEST
+from tests.timeouts import E2E_NETWORK_TIMEOUT_MS
 
 FEATURE = Path(__file__).resolve().parent / "features" / "network_lifecycle_vlan.feature"
 
@@ -38,7 +39,9 @@ def test_vlan_id_edit_and_off_on_round_trip(ezui, sweep_lab_resources) -> None:
     expect(card.locator("p[id^='vlan-note-']")).to_be_visible()
     card.locator("[data-vlan-id]").fill("43")
     wait_for_post_save(ezui.page, card.locator("[data-net-save]"))
-    ezui.page.locator(f"form.card#{VLAN_TEST.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{VLAN_TEST.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
     assert lab_router.uci_section_by_name("network", "eth0.42")[0] is None
     assert lab_router.uci_section_by_name("network", "eth0.43")[0]

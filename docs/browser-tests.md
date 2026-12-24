@@ -29,6 +29,16 @@ The QEMU harness owns each VM, deploys the current bundle, provisions test-only
 config and mock clients, forwards management ports, and removes the overlay on
 exit. Do not point these variables at the staging VM or a real router.
 
+Timeout budgets are in seconds, default tightly for local runs, and overridden
+higher in the CI `e2e` job for slower VM runners:
+
+| Variable | Default | Scope |
+|----------|---------|-------|
+| `BROWSER_TIMEOUT` | `30` | Playwright actions and expectations |
+| `E2E_NETWORK_TIMEOUT` | `60` | DHCP/ARP, bridges, DNS, health, cleanup |
+| `E2E_SERVICE_TIMEOUT` | `180` | Adblock, service restart, restore/upgrade waits |
+| `E2E_VM_TIMEOUT` | `240` | VM boot, provisioning, and SSH scripts |
+
 ## Suites
 
 `make test-browser` runs the main suite sharded across parallel disposable VMs

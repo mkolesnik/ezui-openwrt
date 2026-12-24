@@ -13,6 +13,7 @@ from tests.browser.support import lab_router, network_env
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
 from tests.browser.support.waits import wait_for_post_save
+from tests.timeouts import BROWSER_TIMEOUT_MS
 
 _WAN = "form.card#wan"
 _LAN = "form.card#lan"
@@ -38,7 +39,7 @@ def _ensure_lan_advanced(card):
         card.locator("input[data-mode]").first.click()
     assert not panel.evaluate("el => el.classList.contains('hidden')")
     lease = card.locator("select[data-k='lease'], select[name='leasetime']").first
-    lease.wait_for(state="visible", timeout=5000)
+    lease.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
     return lease
 
 
@@ -152,7 +153,7 @@ def open_lan_advanced(ezui: EzuiBrowser) -> None:
     assert not panel.evaluate("el => el.classList.contains('hidden')")
     # Picker-backed LAN injects Lease time as select[data-k=lease].
     lease = lan.locator("select[data-k='lease'], select[name='leasetime']").first
-    lease.wait_for(state="visible", timeout=5000)
+    lease.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
 
 
 @when("I set the LAN seen filter to 6")

@@ -6,7 +6,7 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright, expect, sync_playwright
 from tests.browser.support.config import BrowserConfig
 from tests.browser.support.console import ConsoleErrorCollector
 from tests.e2e.vm import (
@@ -59,6 +59,7 @@ class EzuiBrowser:
 def start_browser(cfg: BrowserConfig) -> BrowserRuntime:
     tag = os.environ.get("EZUI_E2E_BROWSER_TAG", "").strip() or f"pid-{os.getpid()}"
     marker = new_browser_marker(tag)
+    expect.set_options(timeout=cfg.timeout_ms)
     pw = sync_playwright().start()
     browser: Browser | None = None
     try:

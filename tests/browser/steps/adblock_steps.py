@@ -10,9 +10,10 @@ from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
 from tests.browser.support.waits import wait_for_post_save
+from tests.timeouts import E2E_SERVICE_TIMEOUT_MS
 
 
-def _wait_adblock_settled(ezui: EzuiBrowser, timeout: int = 180_000) -> None:
+def _wait_adblock_settled(ezui: EzuiBrowser, timeout: int = E2E_SERVICE_TIMEOUT_MS) -> None:
     """Wait until controls are enabled and a fresh status reports idle/non-loading."""
     deadline = time.monotonic() + timeout / 1000
     last: dict[str, object] = {}
@@ -128,7 +129,7 @@ def pause_adblock(ezui: EzuiBrowser) -> None:
             response.request.method == "POST"
             and response.url.split("?")[0].endswith("/adblock/pause")
         ),
-        timeout=70_000,
+        timeout=E2E_SERVICE_TIMEOUT_MS,
     ) as pending:
         button.click()
     response = pending.value
@@ -157,7 +158,7 @@ def adblock_settles_paused(ezui: EzuiBrowser) -> None:
         " const r=document.querySelector('[data-adblock-runtime]');"
         " return b && b.dataset.adblockPaused==='1' && !b.disabled"
         " && r && r.textContent==='paused'; }",
-        timeout=60_000,
+        timeout=E2E_SERVICE_TIMEOUT_MS,
     )
     assert "failed" not in ezui.page.locator("[data-adblock-card]").inner_text().lower()
 
@@ -205,7 +206,7 @@ def adblock_settles_running(ezui: EzuiBrowser) -> None:
         " const r=document.querySelector('[data-adblock-runtime]');"
         " return b && b.dataset.adblockPaused==='0' && !b.disabled"
         " && r && r.textContent==='running'; }",
-        timeout=180_000,
+        timeout=E2E_SERVICE_TIMEOUT_MS,
     )
     assert "failed" not in ezui.page.locator("[data-adblock-card]").inner_text().lower()
 
@@ -377,7 +378,7 @@ def adblock_after_return(ezui: EzuiBrowser) -> None:
           return button && runtime
             && ['running', 'paused', 'off', 'loading'].includes(runtime.textContent);
         }""",
-        timeout=180_000,
+        timeout=E2E_SERVICE_TIMEOUT_MS,
     )
     button = ezui.page.locator("[data-adblock-restart]").first
     pending = button.is_disabled()
@@ -436,7 +437,7 @@ def _wait_adblock_state(ezui: EzuiBrowser, on: bool) -> None:
             && runtime && runtime.textContent === values.state;
         }""",
         arg={"on": on, "state": state},
-        timeout=180_000,
+        timeout=E2E_SERVICE_TIMEOUT_MS,
     )
 
 

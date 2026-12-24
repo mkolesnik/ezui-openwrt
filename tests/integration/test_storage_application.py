@@ -10,6 +10,7 @@ import uuid
 from tests.browser.support import lab_router
 from tests.browser.support.lab_actions import _python
 from tests.integration.router import Client
+from tests.timeouts import E2E_SERVICE_TIMEOUT_S
 
 
 def _private_proof(source):
@@ -29,7 +30,7 @@ def _private_proof(source):
             text=True,
             capture_output=True,
             check=True,
-            timeout=120,
+            timeout=E2E_SERVICE_TIMEOUT_S,
         )
         return result.stdout
     except subprocess.CalledProcessError as exc:

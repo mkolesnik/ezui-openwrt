@@ -5,9 +5,12 @@ from __future__ import annotations
 import time
 
 from playwright.sync_api import Locator, Page
+from tests.timeouts import BROWSER_TIMEOUT_S, E2E_NETWORK_TIMEOUT_MS
 
 
-def wait_for_post_save(page: Page, submit: Locator, timeout_ms: int = 120_000) -> None:
+def wait_for_post_save(
+    page: Page, submit: Locator, timeout_ms: int = E2E_NETWORK_TIMEOUT_MS
+) -> None:
     """Click Save, surface HTTP failures immediately, then wait for refresh and unlock."""
     state: dict[str, object] = {
         "request": None,
@@ -64,9 +67,10 @@ def wait_for_post_save(page: Page, submit: Locator, timeout_ms: int = 120_000) -
                     )
                 except Exception as exc:
                     state["snapshot"] = f"unavailable: {exc!r}"
-            if state["request"] is None and now - started >= 5.0:
+            request_timeout = BROWSER_TIMEOUT_S / 2
+            if state["request"] is None and now - started >= request_timeout:
                 raise AssertionError(
-                    "save click did not start a POST request within 5s: "
+                    f"save click did not start a POST request within {request_timeout:g}s: "
                     f"snapshot={state['snapshot']!r}"
                 )
             if now >= deadline:

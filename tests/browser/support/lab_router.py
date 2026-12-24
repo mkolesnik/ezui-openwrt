@@ -35,6 +35,7 @@ from tests.lab_env import (
     VLAN_TEST,
     WIDE_NETWORK,
 )
+from tests.timeouts import E2E_NETWORK_TIMEOUT_S, E2E_VM_TIMEOUT_S
 
 _LOCK = "/tmp/ezui-test-run.lock"
 _PROTECTED_CONFIGS = ("network", "dhcp", "firewall", "dropbear", "uhttpd", "adblock", "system")
@@ -77,7 +78,7 @@ def _router() -> str:
     raise RuntimeError("EZUI_ROUTER is unset; run via make or export explicit lab target")
 
 
-def wait_health(cfg=None, timeout: float = 30) -> None:
+def wait_health(cfg=None, timeout: float = E2E_NETWORK_TIMEOUT_S) -> None:
     """Wait for EZUI after a baseline service restart."""
     if cfg is None:
         from tests.browser.support.config import load_config
@@ -194,7 +195,7 @@ def _start_ssh_master() -> None:
         process = subprocess.Popen(
             argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True
         )
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + E2E_NETWORK_TIMEOUT_S
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 break
@@ -281,7 +282,7 @@ def _close_ssh_master() -> None:
 
 def ssh_run(script: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        _ssh_argv(script), check=check, capture_output=True, text=True, timeout=120
+        _ssh_argv(script), check=check, capture_output=True, text=True, timeout=E2E_VM_TIMEOUT_S
     )
 
 
@@ -461,7 +462,7 @@ def uci_section(config: str, section: str) -> dict | None:
     return uci_sections(config).get(section)
 
 
-def resolve_ipv4(hostname: str, *, timeout: float = 15) -> str:
+def resolve_ipv4(hostname: str, *, timeout: float = E2E_NETWORK_TIMEOUT_S) -> str:
     """Wait for the lab resolver to return an IPv4 address for hostname."""
     script = (
         "import socket, time\n"
@@ -495,7 +496,7 @@ def interface_status(name: str) -> dict:
     return json.loads(ssh_run(f"ifstatus {shlex.quote(name)}").stdout)
 
 
-def wait_interface(name: str, proto: str, timeout: float = 90.0) -> dict:
+def wait_interface(name: str, proto: str, timeout: float = E2E_NETWORK_TIMEOUT_S) -> dict:
     deadline = time.monotonic() + timeout
     last: dict = {}
     while time.monotonic() < deadline:
@@ -772,7 +773,7 @@ def sweep_test_resources() -> None:
                 data=urllib.parse.urlencode({"csrf": "dev"}).encode(),
             )
             try:
-                with opener.open(request, timeout=30) as response:
+                with opener.open(request, timeout=E2E_NETWORK_TIMEOUT_S) as response:
                     response.read()
             except urllib.error.HTTPError as exc:
                 exc.read()

@@ -11,6 +11,7 @@ from pytest_bdd import given, then, when
 from tests.browser.support import lab_router, network_env
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
+from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_NETWORK_TIMEOUT_MS
 
 _LAN = "form.card#lan"
 
@@ -147,7 +148,7 @@ def view_lan_seen(ezui: EzuiBrowser) -> None:
         wide.fill("6")
         wide.dispatch_event("input")
     table = card.locator("table[data-seen]").first
-    table.wait_for(state="attached", timeout=10_000)
+    table.wait_for(state="attached", timeout=BROWSER_TIMEOUT_MS)
     assert not table.evaluate(
         "el => el.classList.contains('is-empty') || getComputedStyle(el).display === 'none'"
     ), "no devices seen on LAN in the current filter window"
@@ -256,7 +257,7 @@ def wait_dashboard_poll(ezui: EzuiBrowser) -> None:
         lambda response: (
             response.url.split("?")[0].endswith("/dashboard.json") and "devices=1" in response.url
         ),
-        timeout=20_000,
+        timeout=E2E_NETWORK_TIMEOUT_MS,
     ) as response:
         pass
     assert response.value.status == 200

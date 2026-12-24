@@ -14,6 +14,7 @@ from tests.browser.steps.adblock_steps import _wait_adblock_settled, open_adbloc
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.waits import wait_for_post_save
+from tests.timeouts import E2E_SERVICE_TIMEOUT_MS
 
 FEATURE = Path(__file__).resolve().parent / "features" / "adblock_status.feature"
 
@@ -440,17 +441,17 @@ def test_adblock_refresh_descriptions_rebuilds_feed_metadata(ezui):
         feeds_advanced.check()
     refresh = feeds_form.locator("[data-feed-refresh]")
     expect(refresh).to_be_visible()
-    expect(refresh).to_be_enabled(timeout=120_000)
+    expect(refresh).to_be_enabled(timeout=E2E_SERVICE_TIMEOUT_MS)
 
     with ezui.page.expect_response(
         lambda response: (
             response.request.method == "POST" and response.url.endswith("/adblock/feeds/refresh")
         ),
-        timeout=120_000,
+        timeout=E2E_SERVICE_TIMEOUT_MS,
     ) as started:
         refresh.click()
     assert started.value.status == 200
-    ezui.page.wait_for_selector("[data-feed-init]", timeout=30_000)
+    ezui.page.wait_for_selector("[data-feed-init]", timeout=E2E_SERVICE_TIMEOUT_MS)
     progress = ezui.page.locator("[data-feed-init] [role='progressbar']")
     expect(progress).to_be_visible()
     assert int(progress.get_attribute("aria-valuenow") or "100") < 100

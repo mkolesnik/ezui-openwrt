@@ -9,6 +9,7 @@ from tests.browser.support import lab_router, network_env
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
 from tests.lab_env import FIREWALL_TEST
+from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_NETWORK_TIMEOUT_MS, E2E_NETWORK_TIMEOUT_S
 
 _STATE: dict[str, str] = {}
 
@@ -59,19 +60,19 @@ def _click_save(ezui: EzuiBrowser, button) -> None:
     try:
         with page.expect_response(
             lambda response: response.request.method == "POST" and response.status < 500,
-            timeout=120_000,
+            timeout=E2E_NETWORK_TIMEOUT_MS,
         ):
             button.click()
         page.wait_for_load_state("load")
     except Exception:
         try:
-            page.wait_for_load_state("load", timeout=20_000)
+            page.wait_for_load_state("load", timeout=BROWSER_TIMEOUT_MS)
         except Exception:
             pass
     try:
         page.wait_for_function(
             "() => !document.querySelector('form[data-submitting=\"1\"]')",
-            timeout=120_000,
+            timeout=E2E_NETWORK_TIMEOUT_MS,
         )
     except Exception as exc:
         raise AssertionError("save stayed on the card without refreshing") from exc
@@ -1445,7 +1446,7 @@ def _restore_cast_discovery(ezui: EzuiBrowser) -> None:
 def create_cast_network(ezui: EzuiBrowser) -> None:
     _open(ezui, "/network")
     network_env.create_network(ezui.page, FIREWALL_TEST, tag_ports=True)
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + E2E_NETWORK_TIMEOUT_S
     while time.monotonic() < deadline:
         if lab_router.ssh_run("ip link show br_btestnet", check=False).returncode == 0:
             return

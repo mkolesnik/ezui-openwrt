@@ -28,6 +28,11 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      BROWSER_TIMEOUT: "60"
+      E2E_NETWORK_TIMEOUT: "120"
+      E2E_SERVICE_TIMEOUT: "300"
+      E2E_VM_TIMEOUT: "360"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v5

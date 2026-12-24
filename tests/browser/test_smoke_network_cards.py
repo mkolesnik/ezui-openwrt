@@ -14,6 +14,7 @@ from tests.browser.support import dummy_client, lab_router, network_env
 from tests.browser.support.navigation import goto
 from tests.browser.support.waits import wait_for_post_save
 from tests.lab_env import DUMMY_CLIENT_HOSTNAME, DUMMY_CLIENT_MAC, DUMMY_CLIENT_NAME, EDIT_TEST
+from tests.timeouts import BROWSER_TIMEOUT_S, E2E_NETWORK_TIMEOUT_MS, E2E_SERVICE_TIMEOUT_MS
 
 FEATURE = Path(__file__).resolve().parent / "features" / "network_cards.feature"
 
@@ -116,7 +117,7 @@ def test_cancel_returns_pinned_seen_device(ezui, sweep_lab_resources) -> None:
     goto(ezui.page, ezui.config, "/network")
     card = ezui.page.locator(f"form.card#{EDIT_TEST.name}")
     row = card.locator("table[data-seen] tr[data-ago]", has_text=DUMMY_CLIENT_HOSTNAME)
-    row.first.wait_for(state="attached", timeout=30_000)
+    row.first.wait_for(state="attached", timeout=E2E_NETWORK_TIMEOUT_MS)
     assert row.count() == 1, "dummy client did not appear in the custom network device list"
 
     card.locator("[data-net-edit]").click()
@@ -182,7 +183,7 @@ def test_pin_services_adds_editable_drafts(ezui, sweep_lab_resources) -> None:
     goto(ezui.page, ezui.config, "/network")
     card = ezui.page.locator("form.card#lan")
     row = card.locator(f"table[data-seen] tr[data-ago][data-mac='{PIN_MAC}']")
-    row.first.wait_for(state="visible", timeout=30_000)
+    row.first.wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
     assert row.count() == 1 and row.first.is_visible(), "dummy service client not seen on LAN"
     lease_ip = (row.first.get_attribute("data-ip") or "").strip()
     assert lease_ip
@@ -199,7 +200,7 @@ def test_pin_services_adds_editable_drafts(ezui, sweep_lab_resources) -> None:
                 response.request.method == "POST"
                 and urlsplit(response.url).path == "/network/hosts/pin-services"
             ),
-            timeout=120_000,
+            timeout=E2E_SERVICE_TIMEOUT_MS,
         ) as response:
             pin.click()
         assert response.value.ok
@@ -219,13 +220,13 @@ def test_pin_services_adds_editable_drafts(ezui, sweep_lab_resources) -> None:
                 response.request.method == "POST"
                 and urlsplit(response.url).path == "/network/hosts/pin-services"
             ),
-            timeout=120_000,
+            timeout=E2E_SERVICE_TIMEOUT_MS,
         ) as response:
             pin.click()
             expect(pin).to_be_disabled()
             expect(pin.locator(".btn-label")).to_have_text("Pin services")
             expect(ezui.page.locator(".toast")).to_have_text("Scanning services...")
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + BROWSER_TIMEOUT_S
             while not held and time.monotonic() < deadline:
                 ezui.page.wait_for_timeout(50)
             assert held, "scan request did not start"

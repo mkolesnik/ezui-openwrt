@@ -10,6 +10,7 @@ from pytest_bdd import then, when
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
+from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_NETWORK_TIMEOUT_MS
 
 
 @when("I open the parental controls page")
@@ -57,7 +58,7 @@ def told_save_cancel_child(ezui: EzuiBrowser) -> None:
     assert ezui.page.locator("article.card[data-kid-new]").count() == 1
     msg = ezui.page.get_by_text("Save or cancel the new child first", exact=False)
     try:
-        msg.wait_for(state="visible", timeout=2500)
+        msg.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
     except Exception:
         raise AssertionError("expected second-add child toast")
 
@@ -113,7 +114,7 @@ def _create_child(ezui: EzuiBrowser):
     )
     with ezui.page.expect_response(
         lambda r: r.request.method == "POST" and r.url.split("?")[0].endswith("/parental"),
-        timeout=30_000,
+        timeout=E2E_NETWORK_TIMEOUT_MS,
     ) as response:
         draft.locator("[data-kid-save]").click()
     child_id = (
@@ -182,12 +183,12 @@ def create_disposable_child(ezui: EzuiBrowser) -> None:
 
 def _save_child(ezui: EzuiBrowser, card) -> None:
     child_id = card.get_attribute("id")
-    with ezui.page.expect_navigation(wait_until="load", timeout=30_000):
+    with ezui.page.expect_navigation(wait_until="load", timeout=E2E_NETWORK_TIMEOUT_MS):
         with ezui.page.expect_response(
             lambda r: (
                 r.request.method == "POST" and r.url.split("?")[0].endswith(f"/parental/{child_id}")
             ),
-            timeout=30_000,
+            timeout=E2E_NETWORK_TIMEOUT_MS,
         ) as response:
             card.locator("[data-kid-save]").click()
     assert response.value.status == 303
@@ -515,7 +516,7 @@ def _set_child_mode(ezui: EzuiBrowser, ui_mode: str, page: str = "parental") -> 
             response.request.method == "POST"
             and response.url.split("?")[0].endswith(f"/{page}/mode")
         ),
-        timeout=60_000,
+        timeout=E2E_NETWORK_TIMEOUT_MS,
     ) as response:
         _child_tri(ezui).locator(f"button[data-mode='{ui_mode}']").click()
     assert response.value.status < 400

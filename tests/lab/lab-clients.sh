@@ -2,6 +2,7 @@
 # E2E/staging mock helper: one DHCP client and one IoT client on the LAN bridge.
 # A client that already has a namespace, a DHCP process, and a lease is left up.
 set -eu
+network_timeout=${E2E_NETWORK_TIMEOUT:-60}
 lab_clients=""
 
 lan=$(uci -q get network.lan.device || true)
@@ -60,7 +61,7 @@ start_ping() {
 wait_lease() {
   mac=$1
   i=0
-  while [ "$i" -lt 8 ]; do
+  while [ "$i" -lt "$network_timeout" ]; do
     if lease_has "$mac"; then
       return 0
     fi
@@ -68,6 +69,7 @@ wait_lease() {
     sleep 1
   done
   echo "lab clients: no lease yet for $mac" >&2
+  return 1
 }
 
 link_up() {
@@ -138,19 +140,38 @@ ensure() {
 
 ensure ezui-kid 52:54:00:5b:b7:34 kids-laptop
 ensure ezui-iot 84:00:ec:aa:bb:01 shelly-plug
-sleep 1
 # Resolve each leased dummy client from the router so the seen baseline
 # includes both neighbors before tests start.
 for client_mac in 52:54:00:5b:b7:34 84:00:ec:aa:bb:01; do
-  client_ip=$(awk -v mac="$client_mac" 'tolower($2) == mac {print $3}' /tmp/dhcp.leases 2>/dev/null | head -n 1)
-  if [ -n "$client_ip" ]; then
-    ping -c 1 -W 1 "$client_ip" >/dev/null 2>&1 || true
+  client_ip=""
+  i=0
+  while [ "$i" -lt "$network_timeout" ]; do
+    client_ip=$(awk -v mac="$client_mac" 'tolower($2) == mac {print $3}' /tmp/dhcp.leases 2>/dev/null | head -n 1)
+    [ -n "$client_ip" ] && break
+    i=$((i + 1))
+    sleep 1
+  done
+  if [ -z "$client_ip" ]; then
+    echo "lab clients: no lease entry for $client_mac" >&2
+    exit 1
+  fi
+  i=0
+  while [ "$i" -lt "$network_timeout" ]; do
+    if ping -c 1 -W 1 "$client_ip" >/dev/null 2>&1; then
+      break
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+  if [ "$i" -ge "$network_timeout" ]; then
+    echo "lab clients: no ARP response from $client_mac" >&2
+    exit 1
   fi
 done
 # Definitions above contain only fixed MAC/hostname tokens.
 # shellcheck disable=SC2086
 PYTHONPATH=/usr/lib/ezui:/usr/lib/ezui/site python3 - $lab_clients <<'PY'
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 
 from ezui.core.leases import normalize_mac
@@ -160,16 +181,26 @@ values = sys.argv[1:]
 if len(values) % 2:
     raise SystemExit("lab clients: invalid definitions")
 path = Path("/etc/ezui-lab.json")
-data = {
-    "version": 1,
-    "clients": [
-        {"mac": normalize_mac(values[index]), "hostname": values[index + 1]}
-        for index in range(0, len(values), 2)
-    ],
-}
+clients = [
+    {"mac": normalize_mac(values[index]), "hostname": values[index + 1]}
+    for index in range(0, len(values), 2)
+]
+data = {"version": 1, "clients": clients}
 tmp = path.with_suffix(".tmp")
 tmp.write_text(json.dumps(data), encoding="utf-8")
 os.chmod(tmp, 0o600)
 os.replace(tmp, path)
-sample()
+deadline = time.monotonic() + float(os.environ.get("E2E_NETWORK_TIMEOUT", "60"))
+while True:
+    seen = sample()
+    missing = [
+        client["mac"]
+        for client in clients
+        if not (seen.get(client["mac"]) or {}).get("ip")
+    ]
+    if not missing:
+        break
+    if time.monotonic() >= deadline:
+        raise SystemExit(f"lab clients: seen baseline missing entries for {missing}")
+    time.sleep(0.5)
 PY

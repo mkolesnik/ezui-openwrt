@@ -35,6 +35,11 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts import openwrt_image as image  # noqa: E402
 from tests.e2e import helper_client, helper_server  # noqa: E402
+from tests.timeouts import (  # noqa: E402
+    E2E_NETWORK_TIMEOUT_S,
+    E2E_SERVICE_TIMEOUT_S,
+    E2E_VM_TIMEOUT_S,
+)
 
 TMP_E2E_ROOT = Path("/tmp/ezui-e2e")
 TEMPLATE_ROOT = TMP_E2E_ROOT / "templates"
@@ -54,9 +59,9 @@ TEMPLATE_PACKAGES = ("conntrack", "lm-sensors", "ip-full", "kmod-veth")
 LAN_IP = "192.168.1.1"
 HELPER_PORT = helper_server.PORT
 HELPER_REMOTE = "/tmp/e2e-helper.py"
-BOOT_TIMEOUT = 240
-SSH_TIMEOUT = 60
-PROVISION_TIMEOUT = 240
+BOOT_TIMEOUT = E2E_VM_TIMEOUT_S
+SSH_TIMEOUT = E2E_NETWORK_TIMEOUT_S
+PROVISION_TIMEOUT = E2E_VM_TIMEOUT_S
 
 
 @dataclass(frozen=True)
@@ -780,7 +785,7 @@ def _run(
     argv: list[str],
     *,
     input: bytes | None = None,
-    timeout: int = 120,
+    timeout: float = E2E_NETWORK_TIMEOUT_S,
     check: bool = True,
     capture: bool = True,
 ) -> subprocess.CompletedProcess[bytes]:
@@ -856,10 +861,10 @@ class E2EVM:
             script,
         ]
 
-    def ssh(self, script: str, *, timeout: int = SSH_TIMEOUT) -> bytes:
+    def ssh(self, script: str, *, timeout: float = SSH_TIMEOUT) -> bytes:
         return _run(self.ssh_argv(script), timeout=timeout).stdout or b""
 
-    def scp_stdin(self, data: bytes, remote: str, *, timeout: int = 120) -> None:
+    def scp_stdin(self, data: bytes, remote: str, *, timeout: float = E2E_VM_TIMEOUT_S) -> None:
         _run(
             self.ssh_argv(f"cat > {shlex.quote(remote)}"),
             input=data,
@@ -936,7 +941,7 @@ def _wait_ssh(vm: E2EVM, timeout: float = BOOT_TIMEOUT) -> None:
     raise SystemExit(f"timed out waiting for E2E SSH: {last}\n{vm.logs()}")
 
 
-def _wait_http(host: str, port: int, timeout: float = 30) -> None:
+def _wait_http(host: str, port: int, timeout: float = E2E_NETWORK_TIMEOUT_S) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -970,7 +975,7 @@ def _start_helper(vm: E2EVM) -> None:
     )
 
 
-def _wait_helper(host: str, port: int, timeout: float = 30) -> None:
+def _wait_helper(host: str, port: int, timeout: float = E2E_NETWORK_TIMEOUT_S) -> None:
     """Wait for the read-only browser helper health endpoint."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -984,10 +989,11 @@ def _wait_helper(host: str, port: int, timeout: float = 30) -> None:
     raise SystemExit("timed out waiting for the E2E read helper")
 
 
-def _wait_adblock_started(vm: E2EVM, timeout: int = 120) -> None:
+def _wait_adblock_started(vm: E2EVM, timeout: float = E2E_SERVICE_TIMEOUT_S) -> None:
     """Wait for adblock enabled runtime and its worker process to finish."""
+    attempts = max(1, int(timeout))
     vm.ssh(
-        'i=0; while [ "$i" -lt 90 ]; do '
+        f'i=0; while [ "$i" -lt {attempts} ]; do '
         'if grep -Eq \'"adblock_status"[[:space:]]*:[[:space:]]*"enabled"\' '
         "/var/run/adblock/adblock.runtime.json 2>/dev/null; then "
         'pid="$(cat /var/run/adblock/adblock.pid 2>/dev/null || true)"; '
@@ -999,7 +1005,7 @@ def _wait_adblock_started(vm: E2EVM, timeout: int = 120) -> None:
     )
 
 
-def _wait_feed_catalog(vm: E2EVM, timeout: float = 180) -> None:
+def _wait_feed_catalog(vm: E2EVM, timeout: float = E2E_SERVICE_TIMEOUT_S) -> None:
     deadline = time.monotonic() + timeout
     last: object = None
     url = f"http://{vm.host}:{vm.http_port}/adblock/feeds/progress.json"
@@ -1028,7 +1034,7 @@ def _password_baseline(profile: VMProfile) -> str:
 def _provision(vm: E2EVM, profile: VMProfile) -> None:
     if not BUNDLE.is_file():
         raise SystemExit(f"missing EZUI bundle: {BUNDLE} (run make dist)")
-    vm.scp_stdin(BUNDLE.read_bytes(), "/tmp/ezui.tar.gz", timeout=180)
+    vm.scp_stdin(BUNDLE.read_bytes(), "/tmp/ezui.tar.gz", timeout=E2E_VM_TIMEOUT_S)
     vm.ssh(
         "rm -rf /tmp/ezui.new && mkdir /tmp/ezui.new && "
         "tar -xzf /tmp/ezui.tar.gz -C /tmp/ezui.new && "
@@ -1054,7 +1060,7 @@ def _provision(vm: E2EVM, profile: VMProfile) -> None:
         + " && /etc/init.d/network reload && sleep 2"
         + _password_baseline(profile)
         + " && /etc/init.d/ezui start && sleep 2",
-        timeout=60,
+        timeout=E2E_VM_TIMEOUT_S,
     )
     vm.ssh(
         "uci -q set adblock.global.adb_dns='dnsmasq' && "
@@ -1070,11 +1076,14 @@ def _provision(vm: E2EVM, profile: VMProfile) -> None:
         "rm -f /etc/TZ && "
         "if [ -s /tmp/TZ ]; then cp /tmp/TZ /etc/TZ; else printf 'GMT0\\n' > /etc/TZ; fi && "
         "chmod 644 /etc/TZ",
-        timeout=30,
+        timeout=E2E_VM_TIMEOUT_S,
     )
     clients = REPO_ROOT / "tests" / "lab" / "lab-clients.sh"
     vm.scp_stdin(clients.read_bytes(), "/tmp/ezui-clients.sh")
-    vm.ssh("sh /tmp/ezui-clients.sh", timeout=120)
+    vm.ssh(
+        f"E2E_NETWORK_TIMEOUT={E2E_NETWORK_TIMEOUT_S} sh /tmp/ezui-clients.sh",
+        timeout=E2E_VM_TIMEOUT_S,
+    )
     _wait_http(vm.host, vm.http_port)
     if profile.devel_unauth:
         _wait_adblock_started(vm)
@@ -1450,9 +1459,12 @@ def run_integration() -> int:
         )
         _run(
             vm.ssh_argv(
-                "PYTHONPATH=/usr/lib/ezui:/usr/lib/ezui/site:/tmp python3 /tmp/ezui_integration.py"
+                f"E2E_NETWORK_TIMEOUT={E2E_NETWORK_TIMEOUT_S} "
+                f"E2E_SERVICE_TIMEOUT={E2E_SERVICE_TIMEOUT_S} "
+                "PYTHONPATH=/usr/lib/ezui:/usr/lib/ezui/site:/tmp "
+                "python3 /tmp/ezui_integration.py"
             ),
-            timeout=300,
+            timeout=E2E_SERVICE_TIMEOUT_S * 3,
             check=True,
             capture=False,
         )

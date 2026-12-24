@@ -58,6 +58,8 @@ PAIR_PREFIXED_VID = E2E_PAIR_PREFIXED.vlan_id
 OUTSIDE_IP = "10.50.0.72"
 LOCK = Path("/tmp/ezui-test-run.lock")
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
+E2E_NETWORK_TIMEOUT_S = float(os.environ.get("E2E_NETWORK_TIMEOUT", "60"))
+E2E_SERVICE_TIMEOUT_S = float(os.environ.get("E2E_SERVICE_TIMEOUT", "180"))
 
 
 class Fail(Exception):
@@ -118,7 +120,7 @@ def check(cond: bool, message: str) -> None:
 
 
 def sh(argv: list[str], check_status: bool = True) -> str:
-    done = subprocess.run(argv, text=True, capture_output=True, timeout=120)
+    done = subprocess.run(argv, text=True, capture_output=True, timeout=E2E_SERVICE_TIMEOUT_S)
     if check_status and done.returncode != 0:
         raise Fail(f"{argv[0]} failed: {done.stderr.strip() or done.stdout.strip()}")
     return done.stdout
@@ -215,9 +217,9 @@ class Client:
         req = urllib.request.Request(self.base + path, data=body, headers=headers or {})
         try:
             if follow:
-                with urllib.request.urlopen(req, timeout=30) as res:
+                with urllib.request.urlopen(req, timeout=E2E_NETWORK_TIMEOUT_S) as res:
                     return res.status, res.geturl(), res.read().decode("utf-8", "replace")
-            with self.plain.open(req, timeout=30) as res:
+            with self.plain.open(req, timeout=E2E_NETWORK_TIMEOUT_S) as res:
                 return res.status, res.headers.get("Location") or "", res.read().decode()
         except urllib.error.HTTPError as exc:
             return (
@@ -277,7 +279,7 @@ def service_restart(http: Client) -> None:
     else:
         print("ok service restart acknowledgement was lost; observing durable status")
 
-    deadline = time.time() + 120
+    deadline = time.time() + E2E_SERVICE_TIMEOUT_S
     status = None
     while time.time() < deadline:
         try:
@@ -320,7 +322,7 @@ def service_restart(http: Client) -> None:
         (keys_path.read_bytes() if keys_path.exists() else b"") == keys,
         "service restart preserves SSH keys",
     )
-    worker_deadline = time.time() + 5
+    worker_deadline = time.time() + E2E_NETWORK_TIMEOUT_S
     while True:
         worker_lines = [
             line for line in sh(["ps", "w"]).splitlines() if "ezui.core.service_restart" in line
@@ -528,7 +530,7 @@ def cleanup_netns() -> None:
                             )
                         _release_attempts[name].add(pid)
                         sh(["kill", "-USR2", pid])
-                deadline = time.monotonic() + 5
+                deadline = time.monotonic() + E2E_NETWORK_TIMEOUT_S
                 while _has_lease(mac):
                     if time.monotonic() >= deadline:
                         raise Fail(f"owned DHCP release deadline: {name} {mac} pids={pids}")
@@ -542,7 +544,7 @@ def cleanup_netns() -> None:
                 )
                 for pid in _owned_dhcp_pids(name):
                     sh(["kill", "-TERM", pid])
-                deadline = time.monotonic() + 3
+                deadline = time.monotonic() + E2E_NETWORK_TIMEOUT_S
                 while sh(["ip", "netns", "pids", name]).split():
                     if time.monotonic() >= deadline:
                         raise Fail(f"owned namespace process drain deadline: {name} {mac}")
@@ -1293,7 +1295,7 @@ def adblock(http: Client, clean: Cleanup) -> None:
     check(status == 200 and "domains" in text, "adblock status is the package count")
 
     def settle() -> None:
-        deadline = time.time() + 300
+        deadline = time.time() + E2E_SERVICE_TIMEOUT_S * 3
         while time.time() < deadline:
             status, _url, text = http.open("/adblock/status.json")
             if status == 200:

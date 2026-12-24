@@ -7,9 +7,10 @@ import time
 
 from tests.browser.support.lab_router import ssh_run
 from tests.lab_env import create_client_commands, delete_client_commands, dhcp_client_commands
+from tests.timeouts import E2E_NETWORK_TIMEOUT_S
 
 
-def wait_for_bridge(bridge: str, timeout: float = 30.0) -> None:
+def wait_for_bridge(bridge: str, timeout: float = E2E_NETWORK_TIMEOUT_S) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if ssh_run(f"ip link show {shlex.quote(bridge)}", check=False).returncode == 0:
@@ -60,7 +61,7 @@ def create_dummy_client(name: str, mac: str, hostname: str, bridge: str) -> None
         ssh_run(shlex.join(argv))
 
 
-def wait_for_lease(mac: str, timeout: float = 30.0) -> None:
+def wait_for_lease(mac: str, timeout: float = E2E_NETWORK_TIMEOUT_S) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if _lease_present(mac):
@@ -80,9 +81,8 @@ def delete_dummy_client(name: str, mac: str) -> None:
     pids = _client_pids(name)
     for pid in pids:
         ssh_run(f"kill -USR2 {shlex.quote(pid)}", check=False)
-    for _ in range(20):
-        if not _lease_present(mac):
-            break
+    deadline = time.monotonic() + E2E_NETWORK_TIMEOUT_S
+    while _lease_present(mac) and time.monotonic() < deadline:
         time.sleep(0.25)
     for pid in pids:
         ssh_run(f"kill -TERM {shlex.quote(pid)}", check=False)

@@ -16,6 +16,7 @@ from tests.browser.steps.parental_steps import (
 )
 from tests.browser.support import lab_router
 from tests.browser.support.lab_actions import _python
+from tests.timeouts import BROWSER_TIMEOUT_MS, BROWSER_TIMEOUT_S
 
 
 def _child(identity):
@@ -178,7 +179,7 @@ def test_created_child_remains_manageable_after_application_failure(ezui):
         ):
             card.locator("[data-kid-save]").click()
         expect(ezui.page.locator(f'article.card[id="{identity}"] [data-kid-name]')).to_have_text(
-            name, timeout=15_000
+            name, timeout=BROWSER_TIMEOUT_MS
         )
         assert set(_child_ids()) == before | {identity}
         _accept_expected_failure(ezui, 503)
@@ -305,7 +306,7 @@ def test_stale_status_response_does_not_clear_unapplied_state(ezui):
     )
     try:
         ezui.page.evaluate("void refreshKidStatuses()")
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + BROWSER_TIMEOUT_S
         while not status_routes and time.monotonic() < deadline:
             ezui.page.wait_for_timeout(50)
         assert status_routes

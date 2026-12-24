@@ -13,6 +13,7 @@ from tests.browser.steps.network_lifecycle_steps import (
 )
 from tests.browser.support import lab_router, network_env
 from tests.browser.support.navigation import goto
+from tests.timeouts import E2E_NETWORK_TIMEOUT_MS
 
 
 def _accept_failure(ezui, status):
@@ -95,7 +96,8 @@ def test_saved_network_failure_retains_draft_and_applies_without_duplicate_creat
         assert lab_router.uci_sections("network")["btestnet"][".type"] == "interface"
         _accept_failure(ezui, 503)
         with ezui.page.expect_response(
-            lambda r: urlsplit(r.url).path == "/network/actions/apply", timeout=90_000
+            lambda r: urlsplit(r.url).path == "/network/actions/apply",
+            timeout=E2E_NETWORK_TIMEOUT_MS,
         ) as applied:
             form.get_by_role("button", name="Retry application", exact=True).click()
         assert applied.value.status == 503
@@ -108,11 +110,12 @@ def test_saved_network_failure_retains_draft_and_applies_without_duplicate_creat
         assert creates == ["btestnet"]
         _accept_failure(ezui, 503)
         with ezui.page.expect_response(
-            lambda r: urlsplit(r.url).path == "/network/actions/apply", timeout=90_000
+            lambda r: urlsplit(r.url).path == "/network/actions/apply",
+            timeout=E2E_NETWORK_TIMEOUT_MS,
         ) as recovered:
             form.get_by_role("button", name="Retry application", exact=True).click()
         assert recovered.value.status == 200
-        expect(ezui.page.locator("form#btestnet")).to_be_visible(timeout=30_000)
+        expect(ezui.page.locator("form#btestnet")).to_be_visible(timeout=E2E_NETWORK_TIMEOUT_MS)
         assert retry_fields == [["csrf"], ["csrf"]] and creates == ["btestnet"]
         assert list(name for name in lab_router.uci_sections("network") if name == "btestnet") == [
             "btestnet"

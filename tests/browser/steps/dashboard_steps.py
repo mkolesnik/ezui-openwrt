@@ -10,6 +10,7 @@ from pytest_bdd import given, then, when
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
+from tests.timeouts import E2E_NETWORK_TIMEOUT_MS
 
 
 @when("I open the dashboard")
@@ -83,7 +84,7 @@ def _unpin(ezui: EzuiBrowser) -> None:
         button.click()
     else:
         button.evaluate("el => el.click()")
-    expect(button).to_have_attribute("data-pinned", "0", timeout=10_000)
+    expect(button).to_have_attribute("data-pinned", "0", timeout=E2E_NETWORK_TIMEOUT_MS)
     _assert_pinned(ezui, ezui._pin_ip, False)
 
 
@@ -105,7 +106,7 @@ def pin_dashboard_device(ezui: EzuiBrowser) -> None:
     other = ezui.page.locator(f"#clients [data-pin]:not([data-pin='{ip}'])").first
     if other.count():
         expect(other).to_be_enabled()
-    expect(button).to_have_attribute("data-pinned", "1", timeout=10_000)
+    expect(button).to_have_attribute("data-pinned", "1", timeout=E2E_NETWORK_TIMEOUT_MS)
     _assert_pinned(ezui, ip, True)
 
 
@@ -127,7 +128,7 @@ def _unpin_ips(ezui: EzuiBrowser, ips: list[str]) -> None:
             button.click()
         else:
             button.evaluate("el => el.click()")
-        expect(button).to_have_attribute("data-pinned", "0", timeout=30_000)
+        expect(button).to_have_attribute("data-pinned", "0", timeout=E2E_NETWORK_TIMEOUT_MS)
         _assert_pinned(ezui, ip, False)
 
 
@@ -168,7 +169,9 @@ def pin_two_dashboard_devices(ezui: EzuiBrowser) -> None:
 @then("both dashboard pins should become active")
 def both_dashboard_pins_active(ezui: EzuiBrowser) -> None:
     for ip in ezui._pin_ips:
-        expect(_pin_ip(ezui, ip)).to_have_attribute("data-pinned", "1", timeout=30_000)
+        expect(_pin_ip(ezui, ip)).to_have_attribute(
+            "data-pinned", "1", timeout=E2E_NETWORK_TIMEOUT_MS
+        )
     for ip, mac, name in ezui._pin_hosts:
         _assert_pinned(ezui, ip, True, mac, name)
 

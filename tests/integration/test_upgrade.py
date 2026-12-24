@@ -22,9 +22,12 @@ import urllib.request
 import pytest
 from ezui import __version__
 from tests.e2e import vm as e2e_vm
+from tests.timeouts import E2E_NETWORK_TIMEOUT_S, E2E_SERVICE_TIMEOUT_S
 
 
-def _ssh(script: str, *, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+def _ssh(
+    script: str, *, timeout: float = E2E_NETWORK_TIMEOUT_S
+) -> subprocess.CompletedProcess[str]:
     argv = [
         *shlex.split(os.environ["EZUI_LAB_SSH_COMMAND"]),
         "-o",
@@ -37,14 +40,14 @@ def _ssh(script: str, *, timeout: int = 30) -> subprocess.CompletedProcess[str]:
     return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
 
 
-def _ssh_ok(script: str, *, timeout: int = 30) -> str:
+def _ssh_ok(script: str, *, timeout: float = E2E_NETWORK_TIMEOUT_S) -> str:
     done = _ssh(script, timeout=timeout)
     assert done.returncode == 0, f"SSH command failed: {done.stderr or done.stdout}"
     return done.stdout
 
 
 def _release_version() -> str:
-    done = _ssh("cat /etc/openwrt_release", timeout=15)
+    done = _ssh("cat /etc/openwrt_release", timeout=E2E_NETWORK_TIMEOUT_S)
     if done.returncode != 0:
         return ""
     match = re.search(r"^DISTRIB_RELEASE=['\"]([^'\"]+)['\"]$", done.stdout, re.MULTILINE)
@@ -56,7 +59,7 @@ def _request(
     data: dict[str, str] | None = None,
     *,
     headers: dict[str, str] | None = None,
-    timeout: int = 30,
+    timeout: float = E2E_NETWORK_TIMEOUT_S,
 ) -> tuple[int, dict]:
     request = urllib.request.Request(
         os.environ["EZUI_BASE_URL"] + path,
@@ -74,11 +77,13 @@ def _status(operation: str = "", capability: str = "") -> dict:
             "X-EZUI-Update-Operation": operation,
             "X-EZUI-Update-Token": capability,
         }
-    _code, value = _request("/dashboard/update.json", headers=headers, timeout=15)
+    _code, value = _request(
+        "/dashboard/update.json", headers=headers, timeout=E2E_NETWORK_TIMEOUT_S
+    )
     return value
 
 
-def _wait_check_done(timeout: int = 180) -> dict:
+def _wait_check_done(timeout: float = E2E_SERVICE_TIMEOUT_S) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         value = _status()
@@ -95,7 +100,7 @@ def test_unified_updater_upgrades_openwrt_and_preserves_ezui():
         pytest.skip("pinned upgrade template is already the latest OpenWrt release")
 
     config_before = _ssh_ok("cat /etc/ezui/config.yaml")
-    _code, health_before = _request("/healthz", timeout=15)
+    _code, health_before = _request("/healthz", timeout=E2E_NETWORK_TIMEOUT_S)
     assert health_before["ok"] is True and health_before["ready"] is True
     assert health_before["service"] == "ezui"
     boot_before = health_before["boot"]
@@ -125,7 +130,7 @@ def test_unified_updater_upgrades_openwrt_and_preserves_ezui():
     operation = update["operation"]
     capability = update["capability"]
 
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + E2E_SERVICE_TIMEOUT_S
     saw_response = False
     while time.monotonic() < deadline:
         try:
@@ -154,11 +159,11 @@ def test_unified_updater_upgrades_openwrt_and_preserves_ezui():
         if current.get("stage") != "router_restart":
             pytest.skip(f"Attend Sysupgrade did not finish within the test wait: {current}")
 
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + E2E_SERVICE_TIMEOUT_S
     boot_after = ""
     while time.monotonic() < deadline:
         try:
-            _code, health_after = _request("/healthz", timeout=5)
+            _code, health_after = _request("/healthz", timeout=E2E_NETWORK_TIMEOUT_S)
         except (OSError, ValueError, urllib.error.URLError):
             time.sleep(3)
             continue

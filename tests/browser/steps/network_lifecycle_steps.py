@@ -21,6 +21,7 @@ from tests.lab_env import (
     VLAN_TEST,
     WIDE_NETWORK,
 )
+from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_NETWORK_TIMEOUT_MS, E2E_NETWORK_TIMEOUT_S
 
 _DUMMY_NAME = DUMMY_CLIENT_NAME
 _DUMMY_HOST = DUMMY_CLIENT_HOSTNAME
@@ -60,7 +61,7 @@ def blank_card_above_add(ezui: EzuiBrowser) -> None:
 def told_save_cancel(ezui: EzuiBrowser) -> None:
     assert ezui.page.locator("form.card[data-net-new]").count() == 1
     msg = ezui.page.get_by_text("Save or cancel the open network first", exact=False)
-    msg.wait_for(state="visible", timeout=5000)
+    msg.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
 
 
 @then("I cancel the open network draft")
@@ -174,7 +175,9 @@ def save_plain_name_only(ezui: EzuiBrowser) -> None:
 
 @then("I should see a network card for zzporttest1")
 def plain_card_zzporttest1(ezui: EzuiBrowser) -> None:
-    ezui.page.locator(f"form.card#{PORT_TEST.name}").wait_for(state="visible", timeout=20000)
+    ezui.page.locator(f"form.card#{PORT_TEST.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
 
 def _create_pool_less(ezui: EzuiBrowser, spec, expected: tuple[str, str]) -> None:
@@ -194,7 +197,7 @@ def _create_pool_less(ezui: EzuiBrowser, spec, expected: tuple[str, str]) -> Non
     ezui._pool_less_network = spec
     ezui._pool_less_expected = expected
     goto(ezui.page, ezui.config, "/network")
-    ezui.page.locator(f"form.card#{name}").wait_for(state="visible", timeout=20000)
+    ezui.page.locator(f"form.card#{name}").wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 @when("a disposable pool-less /15 network exists")
@@ -275,7 +278,7 @@ def delete_confirm_toast(ezui: EzuiBrowser) -> None:
     label = btn.locator(".btn-label")
     assert label.inner_text().strip() == "Confirm"
     toast = ezui.page.locator(".toast").filter(has_text="Click Delete again")
-    toast.wait_for(state="visible", timeout=5000)
+    toast.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
 
 
 @then("expiry should restore Delete")
@@ -302,7 +305,7 @@ def _ensure_vlan_blank_ready(ezui: EzuiBrowser):
 def _expect_bad_and_toast(ezui: EzuiBrowser, field, fragment: str) -> None:
     assert "bad" in (field.get_attribute("class") or "")
     toast = ezui.page.locator(".toast").filter(has_text=fragment)
-    toast.wait_for(state="visible", timeout=5000)
+    toast.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
 
 
 @when("I enter a duplicate VLAN id, an id outside 2 through 4094, or an invalid name")
@@ -328,7 +331,9 @@ def vlan_bad_identity_attempts(ezui: EzuiBrowser) -> None:
         vid.evaluate(f"el => {{ el.value = '{VLAN_TEST.vlan_id}'; el.classList.remove('bad'); }}")
         _fill_blank_address(form, VLAN_TEST)
         _save_blank_net(ezui, form)
-        ezui.page.locator(f"form.card#{VLAN_TEST.name}").wait_for(state="visible", timeout=30000)
+        ezui.page.locator(f"form.card#{VLAN_TEST.name}").wait_for(
+            state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+        )
         _click_add_network(ezui)
         form = _ensure_vlan_blank_ready(ezui)
         name = form.locator("[data-net-name-input]")
@@ -354,7 +359,9 @@ def create_disposable_custom_network(ezui: EzuiBrowser) -> None:
 
 @then("the custom network should have a network card")
 def custom_network_has_card(ezui: EzuiBrowser) -> None:
-    ezui.page.locator(f"form.card#{EDIT_TEST.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{EDIT_TEST.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
     body = lab_router.uci_section("network", EDIT_TEST.name) or {}
     assert body.get("ipaddr") == EDIT_TEST.address
     assert lab_router.uci_section("network", EDIT_TEST.name.lower()) is None
@@ -371,7 +378,9 @@ def rename_disposable_custom_network(ezui: EzuiBrowser) -> None:
 
 @then("the renamed custom network should have a network card")
 def renamed_custom_network_has_card(ezui: EzuiBrowser) -> None:
-    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
     assert lab_router.uci_section("network", EDIT_TEST.name) is None
     assert (lab_router.uci_section("network", EDIT_RENAMED.name) or {}).get(
         "ipaddr"
@@ -435,7 +444,7 @@ def attach_dummy_client(ezui: EzuiBrowser) -> None:
     ezui.page.locator(
         f"form.card#{EDIT_RENAMED.name} table[data-seen] tr[data-ago]",
         has_text=_DUMMY_HOST,
-    ).first.wait_for(state="attached", timeout=30_000)
+    ).first.wait_for(state="attached", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 @then("the dummy client should appear on the custom network")
@@ -468,7 +477,9 @@ def allow_custom_network_internet(ezui: EzuiBrowser) -> None:
     if not box.is_checked():
         box.check()
     network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
 
 @then("the custom network internet access should be allowed")
@@ -501,7 +512,9 @@ def change_custom_network_pool(ezui: EzuiBrowser) -> None:
     card.locator("select[data-k='de3']").select_option("10")
     card.locator("select[data-k='de4']").select_option("49")
     network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
 
 @then("the stored pool should match the visible range")
@@ -568,7 +581,9 @@ def save_custom_network_pool_after_cancel(ezui: EzuiBrowser) -> None:
     card = _custom_network_editing(ezui)
     _select_pool(card, 20, 59)
     network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
 
 @then("the stored pool should match 20 through 59")
@@ -603,7 +618,9 @@ def create_ipv6_test_network(ezui: EzuiBrowser) -> None:
     network_env.fill_network(form, IPV6_TEST, tag_ports=True)
     ezui.cleanup.append(lambda: _remove_ipv6_test_network(ezui))
     network_env.save_form(ezui.page, form)
-    ezui.page.locator(f"form.card#{IPV6_TEST.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{IPV6_TEST.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
 
 def _remove_ipv6_test_network(ezui: EzuiBrowser) -> None:
@@ -625,7 +642,7 @@ def _ipv6_globals() -> list[str]:
     ]
 
 
-def _wait_ipv6_globals(present: bool, timeout: float = 20.0) -> None:
+def _wait_ipv6_globals(present: bool, timeout: float = E2E_NETWORK_TIMEOUT_S) -> None:
     deadline = time.monotonic() + timeout
     found: list[str] = []
     while time.monotonic() < deadline:
@@ -639,7 +656,7 @@ def _wait_ipv6_globals(present: bool, timeout: float = 20.0) -> None:
 def _prepare_ipv6_editing(ezui: EzuiBrowser):
     goto(ezui.page, ezui.config, "/network")
     card = ezui.page.locator(f"form.card#{IPV6_TEST.name}")
-    card.wait_for(state="visible", timeout=30_000)
+    card.wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
     if "editing" not in (card.get_attribute("class") or ""):
         card.locator("[data-net-edit]").click()
     network_env.open_advanced(card)
@@ -655,7 +672,9 @@ def enable_custom_network_ipv6(ezui: EzuiBrowser) -> None:
     assert box.is_checked()
     _assert_ipv6_label(card)
     network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{IPV6_TEST.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{IPV6_TEST.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
 
 @when("I disable IPv6 addressing on the custom network and save")
@@ -667,7 +686,9 @@ def disable_custom_network_ipv6(ezui: EzuiBrowser) -> None:
     assert not box.is_checked()
     _assert_ipv6_label(card)
     network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{IPV6_TEST.name}").wait_for(state="visible", timeout=30_000)
+    ezui.page.locator(f"form.card#{IPV6_TEST.name}").wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
 
 @then("the LAN network should have no IPv6 addressing switch")

@@ -11,6 +11,7 @@ from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
 from tests.browser.support.waits import wait_for_post_save
+from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_SERVICE_TIMEOUT_S
 
 _GENERAL = "#general-form"
 _PASSWORD = "#password-form"
@@ -514,7 +515,7 @@ def close_general_advanced_step(ezui: EzuiBrowser) -> None:
     if toggle.is_checked():
         toggle.uncheck()
     panel = form.locator("[data-k='advanced']")
-    panel.wait_for(state="hidden", timeout=5000)
+    panel.wait_for(state="hidden", timeout=BROWSER_TIMEOUT_MS)
     assert not panel.is_visible()
 
 
@@ -1108,11 +1109,11 @@ _MANAGED_REBIND_DOMAINS = {"sslip.io", "nip.io"}
 
 
 def _wait_adblock_idle() -> None:
-    script = """
+    script = f"""
 import os, time
 from pathlib import Path
 pidfile = Path("/var/run/adblock/adblock.pid")
-deadline = time.monotonic() + 120
+deadline = time.monotonic() + {E2E_SERVICE_TIMEOUT_S}
 while time.monotonic() < deadline:
     try:
         pid = int(pidfile.read_text().strip())

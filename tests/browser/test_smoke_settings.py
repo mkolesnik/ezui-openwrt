@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 from pytest_bdd import scenario
 from tests.browser.steps import settings_steps
 from tests.browser.support.navigation import goto
+from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_SERVICE_TIMEOUT_MS
 
 FEATURE = Path(__file__).resolve().parent / "features" / "settings_cards.feature"
 
@@ -102,7 +103,7 @@ def test_real_service_restart_then_settings_save(ezui) -> None:
     ezui.console.begin_service_restart(ezui.config.base_url)
     button.click()
     expect(ezui.page.locator(".toast")).to_have_text(
-        "OpenWrt services restarted successfully.", timeout=180_000
+        "OpenWrt services restarted successfully.", timeout=E2E_SERVICE_TIMEOUT_MS
     )
     ezui.console.end_service_restart()
 
@@ -165,7 +166,7 @@ def test_reboot_waits_for_new_ready_boot_and_shows_one_toast(ezui) -> None:
         )
         expect(ezui.page.get_by_text("Router restarted successfully.", exact=True)).to_have_count(0)
         expect(ezui.page.locator(".toast")).to_have_text(
-            "Router restarted successfully.", timeout=10_000
+            "Router restarted successfully.", timeout=BROWSER_TIMEOUT_MS
         )
         expect(ezui.page.locator(".toast")).to_have_count(1)
         ezui.page.reload()
@@ -308,7 +309,7 @@ def test_service_restart_uses_distinct_control_and_waits_for_stack(ezui) -> None
             ezui.page.get_by_text("OpenWrt services restarted successfully.", exact=True)
         ).to_have_count(0)
         expect(ezui.page.locator(".toast")).to_have_text(
-            "OpenWrt services restarted successfully.", timeout=10_000
+            "OpenWrt services restarted successfully.", timeout=BROWSER_TIMEOUT_MS
         )
         expect(ezui.page.locator(".toast")).to_have_count(1)
         expect(ezui.page.locator("#reboot")).to_be_enabled()
