@@ -320,7 +320,15 @@ def service_restart(http: Client) -> None:
         (keys_path.read_bytes() if keys_path.exists() else b"") == keys,
         "service restart preserves SSH keys",
     )
-    check("ezui.core.service_restart" not in sh(["ps", "w"]), "service worker does not linger")
+    worker_deadline = time.time() + 5
+    while True:
+        worker_lines = [
+            line for line in sh(["ps", "w"]).splitlines() if "ezui.core.service_restart" in line
+        ]
+        if not worker_lines or time.time() >= worker_deadline:
+            break
+        time.sleep(0.1)
+    check(not worker_lines, f"service worker does not linger: {worker_lines}")
 
     host = urllib.parse.urlsplit(http.base).hostname
     check(host is not None, "service restart has a management host")

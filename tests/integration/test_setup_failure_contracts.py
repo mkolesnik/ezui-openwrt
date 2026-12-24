@@ -17,10 +17,12 @@ import pytest
 
 
 def _build_info(tmp_path: Path, python: str) -> Path:
+    from ezui import __version__
+
     bundle = tmp_path / "bundle-root"
     bundle.mkdir()
     (bundle / "build_info.json").write_text(
-        f'{{"python": "{python}", "version": "0.1.0"}}\n', encoding="utf-8"
+        f'{{"python": "{python}", "version": "{__version__}"}}\n', encoding="utf-8"
     )
     return bundle
 
