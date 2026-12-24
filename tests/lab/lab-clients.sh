@@ -139,6 +139,14 @@ ensure() {
 ensure ezui-kid 52:54:00:5b:b7:34 kids-laptop
 ensure ezui-iot 84:00:ec:aa:bb:01 shelly-plug
 sleep 1
+# Resolve each leased dummy client from the router so the seen baseline
+# includes both neighbors before tests start.
+for client_mac in 52:54:00:5b:b7:34 84:00:ec:aa:bb:01; do
+  client_ip=$(awk -v mac="$client_mac" 'tolower($2) == mac {print $3}' /tmp/dhcp.leases 2>/dev/null | head -n 1)
+  if [ -n "$client_ip" ]; then
+    ping -c 1 -W 1 "$client_ip" >/dev/null 2>&1 || true
+  fi
+done
 # Definitions above contain only fixed MAC/hostname tokens.
 # shellcheck disable=SC2086
 PYTHONPATH=/usr/lib/ezui:/usr/lib/ezui/site python3 - $lab_clients <<'PY'
