@@ -18,10 +18,10 @@ from tests.lab_env import DUMMY_CLIENT_HOSTNAME, DUMMY_CLIENT_MAC, DUMMY_CLIENT_
 FEATURE = Path(__file__).resolve().parent / "features" / "network_cards.feature"
 
 
-@scenario(str(FEATURE), "Network cards follow the common field order")
+@scenario(str(FEATURE), "Network cards follow the common field order and port ownership")
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_network_card_order() -> None:
+def test_network_card_order_and_port_ownership() -> None:
     pass
 
 
@@ -29,13 +29,6 @@ def test_network_card_order() -> None:
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_wan_mode_labels() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Port choices identify ownership")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_port_labels_no_bridge() -> None:
     pass
 
 
@@ -118,14 +111,12 @@ def test_cancel_returns_pinned_seen_device(ezui, sweep_lab_resources) -> None:
         DUMMY_CLIENT_HOSTNAME,
         f"br_{EDIT_TEST.name}",
     )
+    dummy_client.wait_for_lease(DUMMY_CLIENT_MAC)
+    dummy_client.refresh_seen()
+    goto(ezui.page, ezui.config, "/network")
     card = ezui.page.locator(f"form.card#{EDIT_TEST.name}")
-    deadline = time.monotonic() + 60
-    while time.monotonic() < deadline:
-        goto(ezui.page, ezui.config, "/network")
-        if card.locator("table[data-seen] tr[data-ago]", has_text=DUMMY_CLIENT_HOSTNAME).count():
-            break
-        ezui.page.wait_for_timeout(3000)
     row = card.locator("table[data-seen] tr[data-ago]", has_text=DUMMY_CLIENT_HOSTNAME)
+    row.first.wait_for(state="attached", timeout=30_000)
     assert row.count() == 1, "dummy client did not appear in the custom network device list"
 
     card.locator("[data-net-edit]").click()
@@ -171,6 +162,7 @@ def test_pin_services_adds_editable_drafts(ezui, sweep_lab_resources) -> None:
     ezui.cleanup.append(lambda: dummy_client.delete_dummy_client(PIN_CLIENT, PIN_MAC))
     ezui.cleanup.append(lambda: _pin_service_cleanup_host(PIN_MAC))
     dummy_client.create_dummy_client(PIN_CLIENT, PIN_MAC, PIN_HOST, "br-lan")
+    dummy_client.wait_for_lease(PIN_MAC)
     service = (
         "import os, http.server, socketserver\n"
         "open('/tmp/ezui-pin-service.pid','w').write(str(os.getpid()))\n"
@@ -186,17 +178,11 @@ def test_pin_services_adds_editable_drafts(ezui, sweep_lab_resources) -> None:
         + " </dev/null >/tmp/ezui-pin-service.log 2>&1 &"
     )
     lab_router.ssh_run(command)
-
-    deadline = time.monotonic() + 90
+    dummy_client.refresh_seen()
     goto(ezui.page, ezui.config, "/network")
     card = ezui.page.locator("form.card#lan")
-    while time.monotonic() < deadline:
-        row = card.locator(f"table[data-seen] tr[data-ago][data-mac='{PIN_MAC}']")
-        if row.count() == 1 and row.first.is_visible():
-            break
-        ezui.page.wait_for_timeout(3000)
-        goto(ezui.page, ezui.config, "/network")
     row = card.locator(f"table[data-seen] tr[data-ago][data-mac='{PIN_MAC}']")
+    row.first.wait_for(state="visible", timeout=30_000)
     assert row.count() == 1 and row.first.is_visible(), "dummy service client not seen on LAN"
     lease_ip = (row.first.get_attribute("data-ip") or "").strip()
     assert lease_ip

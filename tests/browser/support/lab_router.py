@@ -4,18 +4,23 @@ from __future__ import annotations
 
 import copy
 import fnmatch
+import ipaddress
 import json
 import os
 import secrets
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ezui.core.files import write_atomic
 from ezui.core.uci import as_list, parse_show
+from tests.e2e import helper_client
 from tests.lab_env import (
     DUMMY_CLIENT_HOSTNAME,
     E2E_RENAMED,
@@ -32,8 +37,10 @@ from tests.lab_env import (
 )
 
 _LOCK = "/tmp/ezui-test-run.lock"
+_PROTECTED_CONFIGS = ("network", "dhcp", "firewall", "dropbear", "uhttpd", "adblock", "system")
 _BOOT_ID = "/proc/sys/kernel/random/boot_id"
 _active = False
+_auth_mode = False
 _inspection_required = False
 _INSPECTION_NOTE = Path(".local/browser-failures/inspection-required.txt")
 _baseline: dict | None = None
@@ -42,6 +49,7 @@ _lock_evidence: Path | None = None
 _ssh_master: subprocess.Popen | None = None
 _ssh_socket: Path | None = None
 _ssh_socket_dir: Path | None = None
+_helper: helper_client.HelperClient | None = None
 _LOCK_EVIDENCE_DIR = Path(".local/browser-locks")
 _owned_children: set[str] = set()
 _pending_configs: set[str] = set()
@@ -67,6 +75,51 @@ def _router() -> str:
     if explicit:
         return explicit
     raise RuntimeError("EZUI_ROUTER is unset; run via make or export explicit lab target")
+
+
+def wait_health(cfg=None, timeout: float = 30) -> None:
+    """Wait for EZUI after a baseline service restart."""
+    if cfg is None:
+        from tests.browser.support.config import load_config
+
+        cfg = load_config()
+    deadline = time.monotonic() + timeout
+    url = f"{cfg.base_url}/healthz"
+    stable = 0
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as response:
+                stable = stable + 1 if response.status == 200 else 0
+                if stable >= 2:
+                    return
+        except OSError:
+            stable = 0
+        time.sleep(0.3)
+    raise RuntimeError("EZUI E2E VM did not become healthy after restart")
+
+
+def _require_disposable_auth_vm() -> None:
+    """Auth-mode password/session actions run only on the disposable E2E VM."""
+    if os.environ.get("EZUI_E2E_MODE") != "auth":
+        raise RuntimeError("auth lab actions require the disposable E2E auth VM")
+    targets = (
+        _router().rpartition("@")[2].strip("[]"),
+        urlsplit(os.environ.get("EZUI_BASE_URL", "")).hostname or "",
+    )
+    for value in targets:
+        try:
+            address = ipaddress.IPv4Address(value)
+        except ipaddress.AddressValueError:
+            raise RuntimeError("auth lab target must be a loopback E2E VM") from None
+        if not address.is_loopback:
+            raise RuntimeError("auth lab target must be a loopback E2E VM")
+
+
+def _clear_root_password_script() -> str:
+    return (
+        r"hash=$(sed -n 's/^root:\([^:]*\):.*/\1/p' /etc/shadow); "
+        r'[ -z "$hash" ] || passwd -d root'
+    )
 
 
 def _ssh_command() -> list[str]:
@@ -101,6 +154,23 @@ def _ssh_argv(script: str) -> list[str]:
         argv.extend(["-S", str(_ssh_socket)])
     argv.extend([_router(), script])
     return argv
+
+
+def _helper_client() -> helper_client.HelperClient:
+    global _helper
+    if _helper is None:
+        _helper = helper_client.from_environment()
+    return _helper
+
+
+def _close_helper() -> None:
+    global _helper
+    if _helper is None:
+        return
+    summary = _helper.stats()
+    _helper.close()
+    _helper = None
+    print(summary, file=sys.stderr, flush=True)
 
 
 def _start_ssh_master() -> None:
@@ -368,6 +438,8 @@ def owned_cleanup_names(
 
 
 def uci_sections(config: str) -> dict[str, dict]:
+    if helper_client.enabled():
+        return parse_show(_helper_client().uci_show(config))
     return parse_show(ssh_run(f"uci -X show {config}").stdout)
 
 
@@ -414,6 +486,8 @@ def file_has_line(path: str, line: str) -> bool:
 
 
 def root_password_set() -> bool:
+    if helper_client.enabled():
+        return _helper_client().root_password_set()
     return ssh_run("grep -q '^root:\\$' /etc/shadow", check=False).returncode == 0
 
 
@@ -433,7 +507,9 @@ def wait_interface(name: str, proto: str, timeout: float = 90.0) -> dict:
 
 
 def protected_state() -> dict:
-    configs = ("network", "dhcp", "firewall", "dropbear", "uhttpd", "adblock", "system")
+    if helper_client.enabled():
+        return _helper_protected_state()
+    configs = _PROTECTED_CONFIGS
     script = (
         "import hashlib,json,stat\n"
         "from pathlib import Path\n"
@@ -522,13 +598,59 @@ def protected_state() -> dict:
     )
 
 
+def _helper_protected_state() -> dict:
+    """Rebuild protected_state from raw helper data without product imports."""
+    data = _helper_client().state()
+    management = {
+        name: parse_show(data["configs"][name])
+        for name in _PROTECTED_CONFIGS
+        if name in data["configs"]
+    }
+    system = management.get("system", {})
+    timezone = next(
+        (
+            (body.get("timezone"), body.get("zonename"))
+            for body in system.values()
+            if body.get(".type") == "system"
+        ),
+        None,
+    )
+    adb = management.get("adblock", {}).get("global", {})
+    leases = data["leases"]
+    clients = {}
+    for client in data["lab_clients"]:
+        mac = client["mac"]
+        matches = [row for row in leases if row[0].lower() == mac]
+        clients[mac] = {
+            "hostname": client["hostname"],
+            "lease_ips": sorted(row[1] for row in matches),
+            "lease_hostnames": sorted(row[2] for row in matches),
+            "seen": data["seen"].get(mac, {}),
+        }
+    return {
+        "files": data["files"],
+        "settings": {
+            "week_start": data["week_start"],
+            "nftforce": adb.get("adb_nftforce"),
+            "safesearch": adb.get("adb_safesearch"),
+            "timezone": timezone,
+        },
+        "management": management,
+        "clients": clients,
+        "runtime": {"lock": data["lock"]},
+    }
+
+
 def verify_protected_state() -> None:
     if _baseline is None:
         raise RuntimeError("missing protected lab baseline")
     current = protected_state()
     for area in ("management", "clients", "settings", "runtime"):
         if current[area] != _baseline[area]:
-            raise AssertionError(f"protected lab {area} changed")
+            raise AssertionError(
+                f"protected lab {area} changed: baseline={_baseline[area]!r} "
+                f"current={current[area]!r}"
+            )
     for path in sorted(set(current["files"]) | set(_baseline["files"])):
         if current["files"].get(path) != _baseline["files"].get(path):
             raise AssertionError(f"protected lab file changed: {path}")
@@ -564,12 +686,14 @@ def diagnostic_state() -> str:
     )
 
 
-def start_lab_run() -> None:
-    global _active, _baseline
+def _begin_lab_run(*, auth: bool) -> None:
+    global _active, _auth_mode, _baseline
     if _inspection_required:
         raise RuntimeError("lab inspection required; ownership retained")
     if _active:
         raise RuntimeError("lab run already active")
+    if auth:
+        _require_disposable_auth_vm()
     _start_ssh_master()
     try:
         ssh_run(f"mkdir {shlex.quote(_LOCK)}")
@@ -579,11 +703,14 @@ def start_lab_run() -> None:
             require_inspection()
             raise
         try:
+            admission = (
+                "assert not load().devel_unauth, 'auth E2E VM must enable real login'"
+                if auth
+                else "assert load().devel_unauth, 'LAB devel_unauth required'"
+            )
             ssh_run(
                 "PYTHONPATH=/usr/lib/ezui:/usr/lib/ezui/site python3 -c "
-                + shlex.quote(
-                    "from ezui.config import load; assert load().devel_unauth, 'LAB devel_unauth required'"
-                )
+                + shlex.quote(f"from ezui.config import load; {admission}")
             )
             for config in ("firewall", "dhcp", "network"):
                 existing = owned_sections(config, uci_sections(config))
@@ -593,7 +720,12 @@ def start_lab_run() -> None:
                     )
             # The running server caches children; external harness cleanup
             # changes child files behind its back.
-            ssh_run("/etc/init.d/ezui restart && sleep 2")
+            ssh_run("/etc/init.d/ezui restart")
+            wait_health()
+            ssh_run(
+                "PYTHONPATH=/usr/lib/ezui:/usr/lib/ezui/site python3 -c "
+                + shlex.quote("from ezui.core import seen; seen.sample()")
+            )
             _baseline = protected_state()
         except BaseException:
             _check_lock(release=True)
@@ -602,7 +734,18 @@ def start_lab_run() -> None:
         _close_ssh_master()
         raise
     _owned_children.clear()
+    _auth_mode = auth
     _active = True
+
+
+def start_lab_run() -> None:
+    """Main browser/integration lab: login bypass stays enabled."""
+    _begin_lab_run(auth=False)
+
+
+def start_auth_run() -> None:
+    """Real-login browser lab: only the disposable auth E2E VM may own it."""
+    _begin_lab_run(auth=True)
 
 
 def sweep_test_resources() -> None:
@@ -642,9 +785,13 @@ def sweep_test_resources() -> None:
         for name in owned_sections("network", network_sections)
         if _is_vlan_device(network_sections.get(name, {}))
     }
+    current_sections = {"network": network_sections}
     for config in ("firewall", "dhcp", "network"):
         while True:
-            sections = uci_sections(config)
+            sections = current_sections.get(config)
+            if sections is None:
+                sections = uci_sections(config)
+                current_sections[config] = sections
             names = owned_cleanup_names(config, sections, captured_vlan_devices)
             if not names:
                 break
@@ -664,6 +811,7 @@ def sweep_test_resources() -> None:
             script += f"uci delete {shlex.quote(key)}\nuci commit {config}"
             _pending_configs.add(config)
             ssh_run(script)
+            current_sections[config] = None
     for config, service in (("firewall", "firewall"), ("dhcp", "dnsmasq"), ("network", "network")):
         if config in _pending_configs:
             ssh_run(f"uci commit {config}")
@@ -739,7 +887,7 @@ def own_child(child_id: str) -> None:
 
 
 def finish_lab_run() -> None:
-    global _active
+    global _active, _auth_mode
     try:
         if _inspection_required:
             raise RuntimeError("lab inspection required; cleanup/password/lock unchanged")
@@ -753,12 +901,17 @@ def finish_lab_run() -> None:
         finally:
             _check_lock()
             try:
-                clear_lab_root_password()
+                if _auth_mode:
+                    reset_auth_root_password()
+                else:
+                    clear_lab_root_password()
             finally:
                 _check_lock(release=True)
                 _active = False
+                _auth_mode = False
     finally:
         _close_ssh_master()
+        _close_helper()
 
 
 def clear_lab_root_password() -> None:
@@ -771,3 +924,24 @@ def clear_lab_root_password() -> None:
         "run(['passwd', '-d', 'root'])"
     )
     ssh_run("PYTHONPATH=/usr/lib/ezui:/usr/lib/ezui/site python3 -c " + shlex.quote(script))
+
+
+def reset_auth_root_password() -> None:
+    """Clear the password on the disposable auth VM; never valid elsewhere."""
+    if not _active:
+        raise RuntimeError("password reset requires active lab ownership")
+    _require_disposable_auth_vm()
+    ssh_run(_clear_root_password_script())
+
+
+def reset_auth_baseline() -> None:
+    """Restore empty-password, empty-session state between auth browser tests."""
+    if not _active:
+        raise RuntimeError("auth baseline requires active lab ownership")
+    _require_disposable_auth_vm()
+    ssh_run(_clear_root_password_script() + " && /etc/init.d/ezui restart")
+
+
+def root_password_hash() -> str:
+    """Root shadow hash for black-box checks; callers never print it."""
+    return ssh_run("sed -n 's/^root:\\([^:]*\\):.*/\\1/p' /etc/shadow").stdout.strip()

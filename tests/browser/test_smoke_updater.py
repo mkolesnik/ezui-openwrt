@@ -279,7 +279,7 @@ def test_dashboard_software_up_to_date_layout_and_settings_link(ezui) -> None:
         assert actions_box["x"] > row_box["x"] + row_box["width"] / 2
 
         gear.click()
-        ezui.page.wait_for_load_state("networkidle")
+        ezui.page.wait_for_load_state("load")
         assert ezui.page.url.endswith("/settings#general-form")
         form = ezui.page.locator("#general-form")
         assert "editing" not in (form.get_attribute("class") or "")

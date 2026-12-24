@@ -1781,6 +1781,36 @@ def test_network_cards_reads_only_network_and_firewall(monkeypatch):
     ]
 
 
+def test_network_page_pool_less_minimum_small_subnet_defaults(monkeypatch):
+    network = {
+        "lan": {
+            ".type": "interface",
+            "proto": "static",
+            "device": "br_lan",
+            "ipaddr": "10.0.0.2",
+            "netmask": "255.255.255.252",
+        },
+        "br_lan": {
+            ".type": "device",
+            "type": "bridge",
+            "name": "br_lan",
+            "ports": ["eth0"],
+        },
+    }
+    monkeypatch.setattr(
+        "ezui.core.uci.show",
+        lambda config: network if config == "network" else {},
+    )
+    monkeypatch.setattr("ezui.core.devices.list_devices", lambda: [])
+    monkeypatch.setattr("ezui.core.network.logic.ports.physical", lambda: ["eth0"])
+    monkeypatch.setattr("ezui.core.network.logic.ports.has_link", lambda _name: False)
+
+    page = network_page()
+
+    lan = next(card for card in page["networks"] if card["name"] == "lan")
+    assert (lan["start"], lan["limit"]) == (1, 1)
+
+
 def test_network_page_pool_less_default_skips_router(monkeypatch):
     network = {
         "lan": {
@@ -2163,6 +2193,89 @@ def _associated_pool_snapshots() -> dict:
         },
         "firewall": {},
     }
+
+
+def test_expert_prefix_save_preserves_address_and_pool(monkeypatch: pytest.MonkeyPatch):
+    snapshots = {
+        "network": {
+            "ezui_bd_small": {".type": "device", "type": "bridge", "name": "br_small"},
+            "small": {
+                ".type": "interface",
+                "device": "br_small",
+                "ipaddr": "10.77.44.129",
+                "netmask": "255.255.255.128",
+            },
+            "wan": {".type": "interface", "proto": "dhcp"},
+        },
+        "dhcp": {
+            "pool_small": {
+                ".type": "dhcp",
+                "interface": "small",
+                "start": "2",
+                "limit": "10",
+                "leasetime": "12h",
+            }
+        },
+        "firewall": {},
+    }
+    _patch_uci_snapshots(monkeypatch, snapshots)
+
+    update_network(
+        "small",
+        ipaddr="10.77.44.129",
+        prefix=25,
+        start=2,
+        limit=10,
+        leasetime="12h",
+        dhcp_enabled=True,
+        internet=False,
+    )
+
+    assert snapshots["network"]["small"]["ipaddr"] == "10.77.44.129"
+    assert snapshots["network"]["small"]["netmask"] == "255.255.255.128"
+    assert snapshots["dhcp"]["pool_small"]["start"] == "2"
+    assert snapshots["dhcp"]["pool_small"]["limit"] == "10"
+
+
+def test_pool_less_network_address_change_keeps_pool_offsets(monkeypatch: pytest.MonkeyPatch):
+    snapshots = {
+        "network": {
+            "ezui_bd_router": {".type": "device", "type": "bridge", "name": "br_router"},
+            "router": {
+                ".type": "interface",
+                "device": "br_router",
+                "ipaddr": "10.77.47.100",
+                "netmask": "255.255.255.0",
+            },
+            "wan": {".type": "interface", "proto": "dhcp"},
+        },
+        "dhcp": {
+            "pool_a": {
+                ".type": "dhcp",
+                "interface": "router",
+                "start": "101",
+                "limit": "154",
+                "leasetime": "12h",
+            }
+        },
+        "firewall": {},
+    }
+    _patch_uci_snapshots(monkeypatch, snapshots)
+
+    update_network(
+        "router",
+        ipaddr="10.77.48.100",
+        prefix=24,
+        start=101,
+        limit=154,
+        leasetime="12h",
+        dhcp_enabled=True,
+        internet=False,
+    )
+
+    assert snapshots["network"]["router"]["ipaddr"] == "10.77.48.100"
+    assert snapshots["dhcp"]["pool_a"]["start"] == "101"
+    assert snapshots["dhcp"]["pool_a"]["limit"] == "154"
 
 
 def test_network_page_reads_pool_by_interface_association(monkeypatch):

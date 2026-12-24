@@ -6,12 +6,20 @@ import json
 
 import pytest
 from tests.browser.support import lab_router
-from tests.browser.support.auth import ensure_admin_session
 from tests.browser.support.navigation import goto
 from tests.browser.support.waits import wait_for_post_save
 
 
 def _cleanup_tailscale() -> None:
+    residue = lab_router.ssh_run(
+        "uci -q get network.tailscale >/dev/null 2>&1 || "
+        "uci -q get tailscale.settings.enabled >/dev/null 2>&1 || "
+        "uci -q show firewall 2>/dev/null | grep -q tailscale || "
+        "/etc/init.d/tailscale running >/dev/null 2>&1",
+        check=False,
+    )
+    if residue.returncode != 0:
+        return
     sections = lab_router.uci_sections("firewall")
     delete = []
     for section, body in sections.items():
@@ -40,7 +48,8 @@ def _cleanup_tailscale() -> None:
 
 
 @pytest.fixture
-def tailscale_lab(sweep_lab_resources):
+def tailscale_lab(ezui, sweep_lab_resources):
+    del ezui
     _cleanup_tailscale()
     try:
         yield
@@ -49,10 +58,9 @@ def tailscale_lab(sweep_lab_resources):
 
 
 @pytest.mark.browser
-def test_tailscale_enable_waiting_firewall_dashboard_and_disable(tailscale_lab, ezui) -> None:
-    ezui.cleanup.append(_cleanup_tailscale)
+def test_tailscale_enable_waiting_firewall_dashboard_and_disable(ezui, tailscale_lab) -> None:
+    del tailscale_lab
     page = ezui.page
-    ensure_admin_session(page, ezui.config)
     goto(page, ezui.config, "/network")
 
     card = page.locator("form#tailscale")

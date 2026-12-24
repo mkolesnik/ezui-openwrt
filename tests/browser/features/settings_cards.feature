@@ -3,11 +3,18 @@ Feature: Settings actions
   Background:
     Given I am logged in as admin
 
-  Scenario: Settings cards follow the product order
+  Scenario: Settings cards follow the product order and General enforces hostname and SSH UX
     When I open the settings page
     Then settings cards should be ordered General, Password, Time settings, and Backup and restart
     And there should be no NTP server control on settings
     And Backup and restart actions should show icons and visible labels
+    When I edit the General settings card
+    Then hostname should enforce the OpenWrt hostname limit
+    And the General card should hide SSH controls until Advanced
+    When I open the General Advanced section
+    Then SSH options should have help controls
+    And SSH should use the common dimmed-or-editable switch
+    And SSH Keys should appear only when SSH is on
 
   Scenario: Settings Advanced open states persist independently
     When I open the settings page
@@ -21,15 +28,6 @@ Feature: Settings actions
     And I reload the settings page
     Then the General Advanced section should be closed
     And the Backup and restart Advanced section should be open
-
-  Scenario: General settings enforce hostname and SSH UX
-    When I edit the General settings card
-    Then hostname should enforce the OpenWrt hostname limit
-    And the General card should hide SSH controls until Advanced
-    When I open the General Advanced section
-    Then SSH options should have help controls
-    And SSH should use the common dimmed-or-editable switch
-    And SSH Keys should appear only when SSH is on
 
   Scenario: Trusted local DNS domains toggle saves dnsmasq and adblock entries
     When I edit the General settings card

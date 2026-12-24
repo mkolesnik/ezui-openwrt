@@ -60,6 +60,22 @@ def create_dummy_client(name: str, mac: str, hostname: str, bridge: str) -> None
         ssh_run(shlex.join(argv))
 
 
+def wait_for_lease(mac: str, timeout: float = 30.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _lease_present(mac):
+            return
+        time.sleep(0.25)
+    raise AssertionError(f"dummy client lease did not appear for {mac}")
+
+
+def refresh_seen() -> None:
+    ssh_run(
+        "PYTHONPATH=/usr/lib/ezui:/usr/lib/ezui/site python3 -c "
+        + shlex.quote("from ezui.core import seen; seen.sample()")
+    )
+
+
 def delete_dummy_client(name: str, mac: str) -> None:
     pids = _client_pids(name)
     for pid in pids:

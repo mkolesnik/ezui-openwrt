@@ -3,14 +3,11 @@ Feature: Parental controls
   Background:
     Given I am logged in as admin
 
-  Scenario: All-children controls are visible
+  Scenario: All-children controls are visible and Add child allows one blank card
     When I open the parental controls page
     Then the all-children Block Schedule and Allow controls should be visible
     And the all-children status line should be visible
-
-  Scenario: Add child allows one blank card
-    When I open the parental controls page
-    And I click Add child
+    When I click Add child
     Then one blank child card should appear above the add box
     When I click Add child again
     Then I should be told to save or cancel the open child first

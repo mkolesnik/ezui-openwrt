@@ -3,12 +3,10 @@ Feature: Session navigation
   Background:
     Given I am logged in as admin
 
-  Scenario: Main pages use EZUI titles without console errors
+  Scenario: Main pages use EZUI titles and desktop navigation lists every destination
     When I visit "/", "/network", "/firewall", "/adblock", "/parental", and "/settings"
     Then each browser title should contain "EZUI"
     And there should be no uncaught browser-console error
-
-  Scenario: Desktop navigation lists every primary destination
     When I open the dashboard
     Then it should contain Dashboard, Networks, Firewall, Ad blocking, Parental controls, Settings, Expert mode, and Logout
     And the current page should be highlighted

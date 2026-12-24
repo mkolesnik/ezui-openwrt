@@ -131,3 +131,22 @@ if (normalizeDomain("ß.example") !== "xn--zca.example") {
 }
 `, {console, process, URL, t: (key) => key});
 console.log("PASS adblock domain validation");
+
+
+const picker = fs.readFileSync("ezui/static/network-picker.js", "utf8");
+const pickerStart = picker.indexOf("function range");
+const pickerEnd = picker.indexOf("\nfunction usedNets", pickerStart);
+if (pickerStart < 0 || pickerEnd < 0) throw new Error("network picker helpers not found");
+vm.runInNewContext(picker.slice(pickerStart, pickerEnd) + `
+const ends = legalEnds(192, 168, 0, 0).map((item) => item.prefix);
+if (JSON.stringify(ends) !== JSON.stringify([24, 23, 22, 21, 20, 19, 18, 17, 16])) {
+  console.error("prefix range mismatch", ends);
+  process.exit(1);
+}
+const expert = netSpan(10, 77, 44, 128, 25);
+if (!expert || expert[0] !== ((10 << 24) + (77 << 16) + (44 << 8) + 128)) {
+  console.error("expert prefix span rejected", expert);
+  process.exit(1);
+}
+`, {console, process});
+console.log("PASS network prefix range and expert prefix");

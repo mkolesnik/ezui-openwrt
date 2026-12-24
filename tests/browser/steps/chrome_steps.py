@@ -5,14 +5,14 @@ from __future__ import annotations
 from urllib.parse import urlparse
 
 from pytest_bdd import given, parsers, then, when
-from tests.browser.support.auth import ensure_admin_session
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
 
 
 @given("I am logged in as admin")
 def logged_in_admin(ezui: EzuiBrowser) -> None:
-    ensure_admin_session(ezui.page, ezui.config)
+    """Main E2E profile runs with devel_unauth; direct page loads prove access."""
+    del ezui
 
 
 @when(
@@ -32,16 +32,19 @@ def visit_main_pages(
 ) -> None:
     paths = [p1, p2, p3, p4, p5, p6]
     ezui.paths_visited[:] = paths
+    ezui.path_titles = {}
     for path in paths:
         goto(ezui.page, ezui.config, path)
+        ezui.path_titles[path] = ezui.page.title() or ""
 
 
 @then('each browser title should contain "EZUI"')
 def titles_contain_ezui(ezui: EzuiBrowser) -> None:
     paths = getattr(ezui, "paths_visited", [])
+    titles = getattr(ezui, "path_titles", {})
+    assert paths
     for path in paths:
-        goto(ezui.page, ezui.config, path)
-        title = ezui.page.title() or ""
+        title = titles.get(path, "")
         assert "EZUI" in title, f"{path}: unexpected title {title!r}"
 
 
@@ -85,6 +88,8 @@ def logout_rightmost(ezui: EzuiBrowser) -> None:
 
 @when("I follow Expert mode")
 def follow_expert(ezui: EzuiBrowser) -> None:
+    if not ezui.page.locator("nav.nav-desktop").count():
+        goto(ezui.page, ezui.config, "/")
     with ezui.page.expect_popup() as popup_info:
         ezui.page.locator("nav.nav-desktop a", has_text="Expert mode").click()
     ezui.popup = popup_info.value

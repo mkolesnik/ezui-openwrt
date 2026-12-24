@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ipaddress
 import time
 
 from pytest_bdd import given, then, when
@@ -17,11 +16,8 @@ from tests.lab_env import (
     EDIT_RENAMED,
     EDIT_TEST,
     FIREWALL_TEST,
-    INTERIOR_ROUTER,
     IPV6_TEST,
     PORT_TEST,
-    SMALL_POOL,
-    SMALL_SUBNET,
     VLAN_TEST,
     WIDE_NETWORK,
 )
@@ -29,9 +25,6 @@ from tests.lab_env import (
 _DUMMY_NAME = DUMMY_CLIENT_NAME
 _DUMMY_HOST = DUMMY_CLIENT_HOSTNAME
 _DUMMY_MAC = DUMMY_CLIENT_MAC
-_EXPERT_PREFIX = 25
-_EXPERT_NETMASK = str(ipaddress.IPv4Network((0, _EXPERT_PREFIX)).netmask)
-_EXPERT_ADDRESS = "10.77.44.129"
 
 
 def _click_add_network(ezui: EzuiBrowser) -> None:
@@ -179,105 +172,9 @@ def save_plain_name_only(ezui: EzuiBrowser) -> None:
     _save_blank_net(ezui, form)
 
 
-@when("I try to save the blank VLAN with name and id only")
-def save_vlan_name_id_only(ezui: EzuiBrowser) -> None:
-    form = _blank_form(ezui)
-    form.locator("[data-net-name-input]").fill(VLAN_TEST.name)
-    form.locator("[data-vlan-id]").fill(str(VLAN_TEST.vlan_id))
-    _fill_blank_address(form, VLAN_TEST)
-    _save_blank_net(ezui, form)
-
-
-@then("I should see a network card for zzvlantest1")
-def vlan_card_zzvlantest1(ezui: EzuiBrowser) -> None:
-    ezui.page.locator(f"form.card#{VLAN_TEST.name}").wait_for(state="visible", timeout=20000)
-
-
 @then("I should see a network card for zzporttest1")
 def plain_card_zzporttest1(ezui: EzuiBrowser) -> None:
     ezui.page.locator(f"form.card#{PORT_TEST.name}").wait_for(state="visible", timeout=20000)
-
-
-def _set_picker_pool(form, start: int, limit: int) -> None:
-    form.locator("[data-picker]").evaluate(
-        """(root, values) => {
-          const state = root._state;
-          if (!state || typeof root._redraw !== 'function') {
-            throw new Error('picker is not mounted');
-          }
-          const first = (state.a << 24) + (state.b << 16) + (state.c << 8);
-          const poolStart = first + values.start;
-          const poolEnd = poolStart + values.limit - 1;
-          state.ds3 = (poolStart >>> 8) & 255;
-          state.ds4 = poolStart & 255;
-          state.de3 = (poolEnd >>> 8) & 255;
-          state.de4 = poolEnd & 255;
-          root._redraw(false);
-        }""",
-        {"start": start, "limit": limit},
-    )
-
-
-@then("the blank network prefix choices should be 24 through 16")
-def blank_prefix_choices(ezui: EzuiBrowser) -> None:
-    form = _blank_form(ezui)
-    form.locator("select[data-k='c']").select_option("0")
-    select = form.locator("select[data-k='end']")
-    values = [int(text) for text in select.locator("option").all_inner_texts()]
-    assert values == list(range(24, 15, -1))
-
-
-@when("I create a disposable small-pool network")
-def save_small_pool(ezui: EzuiBrowser) -> None:
-    form = _blank_form(ezui)
-    form.locator("[data-net-name-input]").fill(SMALL_POOL.name)
-    _fill_blank_address(form, SMALL_POOL)
-    _set_picker_pool(form, 2, 10)
-    _save_blank_net(ezui, form)
-
-
-@then("I should see a small-pool network card")
-def small_pool_card(ezui: EzuiBrowser) -> None:
-    ezui.page.locator(f"form.card#{SMALL_POOL.name}").wait_for(state="visible", timeout=20000)
-
-
-@when("I set that network address and prefix to an expert shape in UCI")
-def set_expert_prefix(ezui: EzuiBrowser) -> None:
-    lab_router.ssh_run(
-        f"uci set network.{SMALL_POOL.name}.ipaddr={_EXPERT_ADDRESS}; "
-        f"uci set network.{SMALL_POOL.name}.netmask={_EXPERT_NETMASK}; "
-        "uci commit network; /etc/init.d/network reload"
-    )
-
-
-@then("the network card should show the expert prefix")
-def card_shows_expert_prefix(ezui: EzuiBrowser) -> None:
-    goto(ezui.page, ezui.config, "/network")
-    card = ezui.page.locator(f"form.card#{SMALL_POOL.name}")
-    card.wait_for(state="visible", timeout=20000)
-    card.locator("[data-net-edit]").click()
-    select = card.locator("select[data-k='end']")
-    assert select.input_value() == str(_EXPERT_PREFIX)
-    assert select.locator(f"option[value='{_EXPERT_PREFIX}']").count() == 1
-    assert card.locator("[data-k='net-view']").inner_text().strip() == "10.77.44.128/25"
-
-
-@when("I save that network card without changing its prefix")
-def save_expert_prefix_card(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator(f"form.card#{SMALL_POOL.name}")
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
-    network_env.save_form(ezui.page, card)
-
-
-@then("the network should keep the expert prefix in UCI")
-def network_keeps_expert_prefix(ezui: EzuiBrowser) -> None:
-    body = lab_router.uci_section("network", SMALL_POOL.name) or {}
-    assert body.get("ipaddr") == _EXPERT_ADDRESS
-    assert body.get("netmask") == _EXPERT_NETMASK
-    pool = lab_router.uci_section_by_option("dhcp", "interface", SMALL_POOL.name)[1]
-    assert pool.get("start") == "2"
-    assert pool.get("limit") == "10"
 
 
 def _create_pool_less(ezui: EzuiBrowser, spec, expected: tuple[str, str]) -> None:
@@ -298,16 +195,6 @@ def _create_pool_less(ezui: EzuiBrowser, spec, expected: tuple[str, str]) -> Non
     ezui._pool_less_expected = expected
     goto(ezui.page, ezui.config, "/network")
     ezui.page.locator(f"form.card#{name}").wait_for(state="visible", timeout=20000)
-
-
-@when("a disposable pool-less /30 network exists")
-def pool_less_small_subnet_exists(ezui: EzuiBrowser) -> None:
-    _create_pool_less(ezui, SMALL_SUBNET, ("1", "1"))
-
-
-@when("a disposable pool-less network with an interior router exists")
-def pool_less_interior_router_exists(ezui: EzuiBrowser) -> None:
-    _create_pool_less(ezui, INTERIOR_ROUTER, ("101", "154"))
 
 
 @when("a disposable pool-less /15 network exists")
@@ -341,66 +228,9 @@ def pool_less_wide_third_octets(ezui: EzuiBrowser) -> None:
     assert values == list(range(256))
 
 
-@when("I enable DHCP on the pool-less network and save")
-def enable_pool_less_dhcp(ezui: EzuiBrowser) -> None:
-    card = _pool_less_card(ezui)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
-    panel = card.locator("[data-k='advanced']").first
-    if panel.evaluate("el => el.classList.contains('hidden')"):
-        card.locator("input[data-mode]").first.click()
-    box = card.locator("[data-k='dhcp']")
-    box.wait_for(state="visible")
-    box.check()
-    network_env.save_form(ezui.page, card)
-
-
-@then("the stored pool should match the derived range")
-def stored_pool_matches_derived_range(ezui: EzuiBrowser) -> None:
-    name = ezui._pool_less_network.name
-    expected_start, expected_limit = ezui._pool_less_expected
-    pool = lab_router.uci_section_by_option("dhcp", "interface", name)[1]
-    assert pool.get("start") == expected_start
-    assert pool.get("limit") == expected_limit
-
-
-@when("I change the pool-less network's third octet to 48 and save")
-def change_pool_less_third_octet(ezui: EzuiBrowser) -> None:
-    card = _pool_less_card(ezui)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
-    panel = card.locator("[data-k='advanced']").first
-    if panel.evaluate("el => el.classList.contains('hidden')"):
-        card.locator("input[data-mode]").first.click()
-    card.locator("select[data-k='c']").select_option("48")
-    network_env.save_form(ezui.page, card)
-
-
-@then("the pool offsets should remain unchanged")
-def pool_offsets_remain(ezui: EzuiBrowser) -> None:
-    name = ezui._pool_less_network.name
-    expected_start, expected_limit = ezui._pool_less_expected
-    pool = lab_router.uci_section_by_option("dhcp", "interface", name)[1]
-    assert pool.get("start") == expected_start
-    assert pool.get("limit") == expected_limit
-    first, second, _third, host = ezui._pool_less_network.address.split(".")
-    body = lab_router.uci_section("network", name) or {}
-    assert body.get("ipaddr") == f"{first}.{second}.48.{host}"
-
-
 @then("I delete the pool-less network")
 def delete_pool_less_network(ezui: EzuiBrowser) -> None:
     network_env.delete_network(ezui.page, ezui._pool_less_network.name)
-
-
-@then("I delete the small-pool network")
-def delete_small_pool(ezui: EzuiBrowser) -> None:
-    _delete_net_card(ezui, SMALL_POOL.name)
-
-
-@when("I delete the network card zzvlantest1")
-def delete_zzvlantest1(ezui: EzuiBrowser) -> None:
-    _delete_net_card(ezui, VLAN_TEST.name)
 
 
 @when("I delete the network card zzporttest1")
@@ -435,6 +265,7 @@ def click_delete_extra(ezui: EzuiBrowser) -> None:
     assert "editing" in (card.get_attribute("class") or "")
     btn = _extra_delete_button(ezui)
     btn.scroll_into_view_if_needed()
+    ezui.page.clock.install()
     btn.click()
 
 
@@ -451,11 +282,7 @@ def delete_confirm_toast(ezui: EzuiBrowser) -> None:
 def delete_confirm_expires(ezui: EzuiBrowser) -> None:
     btn = _extra_delete_button(ezui)
     label = btn.locator(".btn-label")
-    deadline = ezui.page.evaluate("() => Date.now()") + 8000
-    while ezui.page.evaluate("() => Date.now()") < deadline:
-        if label.inner_text().strip() == "Delete":
-            return
-        ezui.page.wait_for_timeout(200)
+    ezui.page.clock.fast_forward(6000)
     assert label.inner_text().strip() == "Delete"
 
 
@@ -602,16 +429,13 @@ def attach_dummy_client(ezui: EzuiBrowser) -> None:
         _DUMMY_HOST,
         f"br_{EDIT_RENAMED.name}",
     )
-    deadline = time.monotonic() + 60
-    while time.monotonic() < deadline:
-        goto(ezui.page, ezui.config, "/network")
-        if ezui.page.locator(
-            f"form.card#{EDIT_RENAMED.name} table[data-seen] tr[data-ago]",
-            has_text=_DUMMY_HOST,
-        ).count():
-            return
-        ezui.page.wait_for_timeout(3000)
-    raise AssertionError("dummy client did not appear in the custom network device list")
+    dummy_client.wait_for_lease(_DUMMY_MAC)
+    dummy_client.refresh_seen()
+    goto(ezui.page, ezui.config, "/network")
+    ezui.page.locator(
+        f"form.card#{EDIT_RENAMED.name} table[data-seen] tr[data-ago]",
+        has_text=_DUMMY_HOST,
+    ).first.wait_for(state="attached", timeout=30_000)
 
 
 @then("the dummy client should appear on the custom network")

@@ -238,7 +238,7 @@ def seen_device_is_fixed(ezui: EzuiBrowser) -> None:
 
 @when("I reload the dashboard")
 def reload_dashboard(ezui: EzuiBrowser) -> None:
-    ezui.page.reload(wait_until="networkidle")
+    ezui.page.reload()
     ezui.page.locator("#dash-devices").wait_for(state="visible")
 
 

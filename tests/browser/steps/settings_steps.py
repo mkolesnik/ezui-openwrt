@@ -101,6 +101,7 @@ def reveal_new_password(ezui: EzuiBrowser) -> None:
 def click_settings_restart(ezui: EzuiBrowser) -> None:
     btn = ezui.page.locator("#reboot")
     btn.scroll_into_view_if_needed()
+    ezui.page.clock.install()
     btn.click()
 
 
@@ -246,11 +247,7 @@ def restart_confirm_label(ezui: EzuiBrowser) -> None:
 def restart_confirm_expires(ezui: EzuiBrowser) -> None:
     btn = ezui.page.locator("#reboot")
     label = btn.locator(".btn-label")
-    deadline = ezui.page.evaluate("() => Date.now()") + 8000
-    while ezui.page.evaluate("() => Date.now()") < deadline:
-        if label.inner_text().strip() == "Restart":
-            return
-        ezui.page.wait_for_timeout(200)
+    ezui.page.clock.fast_forward(6000)
     assert label.inner_text().strip() == "Restart"
 
 
@@ -328,6 +325,13 @@ def _restore_timezone(ezui: EzuiBrowser) -> None:
         return
     open_settings_page(ezui)
     form = ezui.page.locator(_TIME)
+    if (
+        form.locator("#timezone").input_value() == original["zone"]
+        and form.locator("#week-start").input_value() == original["week"]
+        and form.locator("#tz-trunk").input_value() == original["trunk"]
+        and form.locator("#tz-city").input_value() == original["city"]
+    ):
+        return
     form.locator("[data-set-edit]").click()
     form.locator("#tz-trunk").select_option(original["trunk"])
     form.locator("#tz-city").select_option(original["zone"])
@@ -471,9 +475,10 @@ def _disposable_row(ezui: EzuiBrowser):
 def _add_ssh_key_draft(form, value: str) -> None:
     form.locator("[data-ssh-add-open]").click()
     textarea = form.locator("[data-ssh-add-input]")
-    assert textarea.is_visible()
+    expect(textarea).to_be_visible()
     textarea.fill(value)
     form.locator("[data-ssh-add-save]").click()
+    expect(textarea).to_be_hidden()
 
 
 def _open_key_timer(row, days: str = "0", hours: str = "1") -> None:
@@ -494,7 +499,7 @@ def _open_general_advanced(ezui: EzuiBrowser) -> None:
     toggle = form.locator("input[data-mode]")
     if not toggle.is_checked():
         toggle.check()
-    assert form.locator("[data-k='advanced']").is_visible()
+    expect(form.locator("[data-k='advanced']")).to_be_visible()
 
 
 @when("I open the Backup and restart Advanced section")
@@ -515,7 +520,7 @@ def close_general_advanced_step(ezui: EzuiBrowser) -> None:
 
 @when("I reload the settings page")
 def reload_settings_page(ezui: EzuiBrowser) -> None:
-    ezui.page.reload(wait_until="networkidle")
+    ezui.page.reload()
 
 
 @then("the General and Backup and restart Advanced sections should be closed")
@@ -575,6 +580,8 @@ def _restore_hostname(ezui: EzuiBrowser) -> None:
         return
     open_settings_page(ezui)
     form = _general_form(ezui)
+    if form.locator("#hostname").input_value() == original:
+        return
     _ensure_general_editing(ezui)
     form.locator("#hostname").fill(original)
     wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
@@ -1148,13 +1155,13 @@ def _unrelated_rebind_entries(ezui: EzuiBrowser) -> tuple[set[str], set[str]]:
 def _restore_trusted_rebind_domains(ezui: EzuiBrowser) -> None:
     if ezui.page.is_closed():
         return
-    _wait_adblock_idle()
     open_settings_page(ezui)
     form = _general_form(ezui)
     box = form.locator("#trusted-rebind-domains")
     want = bool(getattr(ezui, "_trusted_rebind_initial", False))
     if box.is_checked() == want:
         return
+    _wait_adblock_idle()
     _ensure_general_editing(ezui)
     _open_general_advanced(ezui)
     box.click()

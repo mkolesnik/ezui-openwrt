@@ -26,7 +26,7 @@ def test_vlan_identity_validation(sweep_lab_resources) -> None:
 @pytest.mark.browser
 @pytest.mark.slow
 @pytest.mark.requires_vlan_lab
-def test_vlan_id_edit_replaces_owned_devices(ezui, sweep_lab_resources) -> None:
+def test_vlan_id_edit_and_off_on_round_trip(ezui, sweep_lab_resources) -> None:
     goto(ezui.page, ezui.config, "/network")
     network_env.create_network(ezui.page, VLAN_TEST, tag_ports=True)
     card = ezui.page.locator(f"form.card#{VLAN_TEST.name}")
@@ -49,13 +49,6 @@ def test_vlan_id_edit_replaces_owned_devices(ezui, sweep_lab_resources) -> None:
     ezui.page.reload(wait_until="domcontentloaded")
     assert ezui.page.locator(f"form.card#{VLAN_TEST.name} [data-vlan-id]").input_value() == "43"
 
-
-@pytest.mark.browser
-@pytest.mark.slow
-@pytest.mark.requires_vlan_lab
-def test_vlan_off_and_on_round_trip(ezui, sweep_lab_resources) -> None:
-    goto(ezui.page, ezui.config, "/network")
-    network_env.create_network(ezui.page, VLAN_TEST, tag_ports=True)
     card = ezui.page.locator(f"form.card#{VLAN_TEST.name}")
     card.locator("[data-net-edit]").click()
     network_env.open_advanced(card)
@@ -63,10 +56,10 @@ def test_vlan_off_and_on_round_trip(ezui, sweep_lab_resources) -> None:
     expect(card.locator("[data-vlan-id]")).to_be_disabled()
     wait_for_post_save(ezui.page, card.locator("[data-net-save]"))
 
-    assert lab_router.uci_section_by_name("network", "eth0.42")[0] is None
+    assert lab_router.uci_section_by_name("network", "eth0.43")[0] is None
     assert "ezui_vid" not in (lab_router.uci_section("network", VLAN_TEST.name) or {})
     bridge = lab_router.uci_section("network", f"ezui_bd_{VLAN_TEST.name}") or {}
-    assert "eth0.42" not in (bridge.get("ports") or [])
+    assert "eth0.43" not in (bridge.get("ports") or [])
 
     card = ezui.page.locator(f"form.card#{VLAN_TEST.name}")
     assert card.locator("[data-vlan-id]").input_value() == ""

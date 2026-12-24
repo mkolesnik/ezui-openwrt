@@ -62,10 +62,10 @@ def _click_save(ezui: EzuiBrowser, button) -> None:
             timeout=120_000,
         ):
             button.click()
-        page.wait_for_load_state("networkidle")
+        page.wait_for_load_state("load")
     except Exception:
         try:
-            page.wait_for_load_state("networkidle", timeout=20_000)
+            page.wait_for_load_state("load", timeout=20_000)
         except Exception:
             pass
     try:

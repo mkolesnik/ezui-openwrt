@@ -10,17 +10,10 @@ from pytest_bdd import scenario
 FEATURE = Path(__file__).resolve().parent / "features" / "parental_cards.feature"
 
 
-@scenario(str(FEATURE), "All-children controls are visible")
+@scenario(str(FEATURE), "All-children controls are visible and Add child allows one blank card")
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_parental_all_children(sweep_lab_resources) -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Add child allows one blank card")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_parental_one_blank_child(sweep_lab_resources) -> None:
+def test_parental_controls_and_one_blank_child(sweep_lab_resources) -> None:
     pass
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from playwright.sync_api import expect
 from pytest_bdd import given, then, when
 from tests.browser.support import lab_router
@@ -10,21 +12,69 @@ from tests.browser.support.session import EzuiBrowser
 from tests.browser.support.waits import wait_for_post_save
 
 
-def _wait_adblock_settled(ezui: EzuiBrowser) -> None:
-    ezui.page.wait_for_function(
-        "() => { const button = document.querySelector('[data-adblock-restart]');"
-        " const box = document.querySelector('[data-adblock-enabled]');"
-        " const pause = document.querySelector('[data-adblock-pause-btn]');"
-        " if (!button || button.disabled) return false;"
-        " return !box?.checked || !pause || !pause.disabled; }",
-        timeout=180_000,
-    )
+def _wait_adblock_settled(ezui: EzuiBrowser, timeout: int = 180_000) -> None:
+    """Wait until controls are enabled and a fresh status reports idle/non-loading."""
+    deadline = time.monotonic() + timeout / 1000
+    last: dict[str, object] = {}
+    while True:
+        last = ezui.page.evaluate(
+            """async () => {
+              const button = document.querySelector('[data-adblock-restart]');
+              const box = document.querySelector('[data-adblock-enabled]');
+              const pause = document.querySelector('[data-adblock-pause-btn]');
+              const snapshot = {
+                button: Boolean(button),
+                disabled: Boolean(button?.disabled),
+                enabledChecked: Boolean(box?.checked),
+                pauseDisabled: Boolean(pause?.disabled),
+                http: 0,
+                runtime: '',
+                restarting: null,
+                app: '',
+                error: '',
+              };
+              if (!button || button.disabled) return {settled: false, ...snapshot};
+              if (box?.checked && pause?.disabled) return {settled: false, ...snapshot};
+              try {
+                const response = await fetch('/adblock/status.json', {
+                  cache: 'no-store',
+                  headers: { Accept: 'application/json' },
+                });
+                snapshot.http = response.status;
+                if (!response.ok) return {settled: false, ...snapshot};
+                const view = await response.json();
+                snapshot.runtime = view.runtime || '';
+                snapshot.restarting = Boolean(view.restarting);
+                snapshot.app = view.application?.state || '';
+                snapshot.error = view.application?.error || '';
+                const settled = !view.restarting
+                  && snapshot.app !== 'pending'
+                  && snapshot.app !== 'failed'
+                  && ['running', 'paused', 'off'].includes(snapshot.runtime);
+                return {settled, ...snapshot};
+              } catch (error) {
+                snapshot.error = String(error);
+                return {settled: false, ...snapshot};
+              }
+            }"""
+        )
+        if last.get("settled"):
+            return
+        if last.get("app") == "failed":
+            logs = lab_router.ssh_run(
+                "logread 2>/dev/null | grep -Ei 'adblock|config apply' | tail -30",
+                check=False,
+            ).stdout
+            raise AssertionError(f"adblock application failed: {last!r}\n{logs}")
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"adblock did not settle within {timeout}ms: {last!r}")
+        ezui.page.wait_for_timeout(500)
 
 
 @given("adblock is installed")
 def adblock_installed(ezui: EzuiBrowser) -> None:
-    goto(ezui.page, ezui.config, "/adblock")
-    assert ezui.page.locator("[data-adblock-card]").count() == 1
+    """Adblock package presence is enforced by the requires_adblock marker."""
+    del ezui
 
 
 @when("I open the adblock page")
@@ -53,21 +103,12 @@ def _watch_adblock(ezui: EzuiBrowser) -> None:
     def restore():
         if ezui.page.is_closed():
             return
-        goto(ezui.page, ezui.config, "/adblock")
-        ezui.page.wait_for_timeout(500)
-        enabled = ezui.page.locator("[data-adblock-enabled]").first
-        if enabled.count() and not enabled.is_checked():
-            return
-        for _ in range(180):
-            button = ezui.page.locator("[data-adblock-pause-btn]")
-            if button.count() and not button.is_disabled():
-                break
-            ezui.page.wait_for_timeout(1000)
+        open_adblock_page(ezui)
+        _wait_adblock_settled(ezui)
         button = ezui.page.locator("[data-adblock-pause-btn]")
-        assert button.count() and not button.is_disabled(), "adblock did not settle for cleanup"
         if button.get_attribute("data-adblock-paused") == "1":
             button.click()
-            ezui.page.wait_for_timeout(1000)
+            _wait_adblock_state(ezui, True)
 
     ezui.cleanup.append(restore)
 
@@ -75,17 +116,25 @@ def _watch_adblock(ezui: EzuiBrowser) -> None:
 @when("I pause ad blocking")
 def pause_adblock(ezui: EzuiBrowser) -> None:
     open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
     _watch_adblock(ezui)
     button = ezui.page.locator("[data-adblock-pause-btn]")
     if button.get_attribute("data-adblock-paused") == "1":
         button.click()
-        ezui.page.wait_for_function(
-            "() => { const b=document.querySelector('[data-adblock-pause-btn]');"
-            " return b && b.dataset.adblockPaused==='0' && !b.disabled; }",
-            timeout=60_000,
-        )
+        _wait_adblock_state(ezui, True)
     assert button.get_attribute("data-adblock-paused") == "0"
-    button.click()
+    with ezui.page.expect_response(
+        lambda response: (
+            response.request.method == "POST"
+            and response.url.split("?")[0].endswith("/adblock/pause")
+        ),
+        timeout=70_000,
+    ) as pending:
+        button.click()
+    response = pending.value
+    assert response.status < 400, (
+        f"adblock pause failed HTTP {response.status}: {response.text()[:500]}"
+    )
 
 
 @then("adblock controls should be disabled")
@@ -344,15 +393,19 @@ def adblock_after_return(ezui: EzuiBrowser) -> None:
 
 @when("I restore router DNS and Safe Search to their original values")
 def restore_force_dns(ezui: EzuiBrowser) -> None:
+    open_adblock_page(ezui)
     _wait_adblock_settled(ezui)
-    edit_adblock_global(ezui)
     boxes = (_force_dns_box(ezui), _safesearch_box(ezui))
     original = getattr(ezui, "_adblock_global_original", (False, False))
+    if tuple(box.is_checked() for box in boxes) == original:
+        return
+    edit_adblock_global(ezui)
     for box, want in zip(boxes, original, strict=True):
         if box.is_checked() != want:
             box.click()
     assert tuple(box.is_checked() for box in boxes) == original
     wait_for_post_save(ezui.page, _global_form(ezui).locator("[data-set-save]"))
+    _wait_adblock_settled(ezui)
 
 
 @then("router DNS and Safe Search should match the original values after reload")

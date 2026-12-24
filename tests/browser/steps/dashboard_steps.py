@@ -20,7 +20,7 @@ def open_dashboard(ezui: EzuiBrowser) -> None:
 
 @when("I reload the dashboard layout")
 def reload_dashboard_layout(ezui: EzuiBrowser) -> None:
-    ezui.page.reload(wait_until="networkidle")
+    ezui.page.reload()
 
 
 @when("I hide the Overview dashboard box")
@@ -217,7 +217,7 @@ def network_settings_shortcut(ezui: EzuiBrowser) -> None:
     href = btn.get_attribute("data-go") or ""
     ezui._network_target = href.split("#", 1)[-1] if "#" in href else ""
     btn.click()
-    ezui.page.wait_for_load_state("networkidle")
+    ezui.page.wait_for_load_state("load")
 
 
 @then("dashboard boxes should follow the specified order")

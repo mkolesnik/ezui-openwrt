@@ -118,13 +118,15 @@ def save_wan_port(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
     port = wan.locator("input[name='wan-port']:checked").get_attribute("value")
     assert port
-    with ezui.page.expect_request(
-        lambda request: request.method == "POST" and urlsplit(request.url).path == "/network/wan"
-    ) as request:
-        wan.locator("[data-net-save]").click()
+    with ezui.page.expect_navigation(wait_until="load"):
+        with ezui.page.expect_request(
+            lambda request: (
+                request.method == "POST" and urlsplit(request.url).path == "/network/wan"
+            )
+        ) as request:
+            wan.locator("[data-net-save]").click()
     body = request.value.post_data or ""
     assert re.search(rf'name="wan-port"\r\n\r\n{re.escape(port)}\r\n', body)
-    ezui.page.wait_for_load_state("networkidle")
     ezui._wan_port = port
 
 
@@ -265,6 +267,17 @@ def _restore_wan(ezui: EzuiBrowser) -> None:
         return
     original = getattr(ezui, "_wan_original", None)
     if original is None:
+        return
+    current = _wan_uci()
+    if original.get("proto") == "dhcp" and current.get("proto") == "dhcp":
+        return
+    if (
+        original.get("proto") == "static"
+        and current.get("proto") == "static"
+        and all(
+            current.get(key) == original.get(key) for key in ("ipaddr", "netmask", "gateway", "dns")
+        )
+    ):
         return
     open_network_page(ezui)
     form = ezui.page.locator(_WAN)

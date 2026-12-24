@@ -3,11 +3,15 @@ Feature: Network cards
   Background:
     Given I am logged in as admin
 
-  Scenario: Network cards follow the common field order
+  Scenario: Network cards follow the common field order and port ownership
     When I open the network page
     Then WAN should appear before LAN
     And Devices seen should not appear on WAN
     And the LAN card should include Devices seen
+    And network port labels should show plug icons
+    And physical port labels should not include bridge names such as "br-lan"
+    When I edit the WAN network card
+    Then the LAN port should be selectable on the WAN card
 
   Scenario: WAN mode uses exact labels and field behavior
     When I open the network page
@@ -18,13 +22,6 @@ Feature: Network cards
     And I set WAN to static address mode
     Then its mode should still read "Get settings from ISP automatically (DHCP)"
     And WAN IP gateway and DNS fields should be editable
-
-  Scenario: Port choices identify ownership
-    When I open the network page
-    Then network port labels should show plug icons
-    And physical port labels should not include bridge names such as "br-lan"
-    When I edit the WAN network card
-    Then the LAN port should be selectable on the WAN card
 
   Scenario: LAN lease time offers the OpenWrt options
     When I open the network page

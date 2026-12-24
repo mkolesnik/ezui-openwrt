@@ -4,11 +4,9 @@ Feature: Ad blocking feeds
     Given adblock is installed
     And I am logged in as admin
 
-  Scenario: Adblock status card reports on or off
+  Scenario: Adblock status card reports and global toggles keep router DNS before Safe Search
     When I open the adblock page
     Then the adblock card should show on or off with the domain count when on
-
-  Scenario: Global toggles keep router DNS before Safe Search
     When I edit adblock global settings
     Then router DNS should appear before Force Safe Search
 

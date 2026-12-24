@@ -182,21 +182,21 @@ def create_disposable_child(ezui: EzuiBrowser) -> None:
 
 def _save_child(ezui: EzuiBrowser, card) -> None:
     child_id = card.get_attribute("id")
-    with ezui.page.expect_response(
-        lambda r: (
-            r.request.method == "POST" and r.url.split("?")[0].endswith(f"/parental/{child_id}")
-        ),
-        timeout=30_000,
-    ) as response:
-        card.locator("[data-kid-save]").click()
+    with ezui.page.expect_navigation(wait_until="load", timeout=30_000):
+        with ezui.page.expect_response(
+            lambda r: (
+                r.request.method == "POST" and r.url.split("?")[0].endswith(f"/parental/{child_id}")
+            ),
+            timeout=30_000,
+        ) as response:
+            card.locator("[data-kid-save]").click()
     assert response.value.status == 303
-    ezui.page.wait_for_load_state("networkidle")
     ezui.page.locator("#add-child").wait_for(state="visible")
 
 
 @when("I add the random-MAC lab device to that child")
 def add_random_mac_device(ezui: EzuiBrowser) -> None:
-    ezui.page.reload(wait_until="networkidle")
+    ezui.page.reload()
     card = _first_child_card(ezui)
     card.locator("[data-kid-edit]").click()
     pool = card.locator("table[data-pool='other']")
@@ -299,7 +299,7 @@ def new_child_includes_random(ezui: EzuiBrowser) -> None:
 
 @when("I reload the parental controls page")
 def reload_parental_page(ezui: EzuiBrowser) -> None:
-    ezui.page.reload(wait_until="networkidle")
+    ezui.page.reload()
     ezui.page.locator("#add-child").wait_for(state="visible")
 
 

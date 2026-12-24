@@ -134,6 +134,29 @@ def test_private_network_creation_reads_each_package_once(monkeypatch: pytest.Mo
     assert sorted(reads) == ["dhcp", "firewall", "network"]
 
 
+def test_vlan_creation_without_ports_keeps_vlan_identity():
+    monkeypatch = pytest.MonkeyPatch()
+    try:
+        calls = _capture_create(monkeypatch)
+        create_vlan_network(
+            "zzvlantest1",
+            vlan_id=42,
+            untagged=[],
+            tagged=[],
+            ipaddr="10.77.43.1",
+            prefix=24,
+            dhcp_enabled=True,
+            internet=False,
+        )
+        assert "vlan_devices" not in calls
+        assert calls["bridges"][0][0] == ("br_zzvlantest1",)
+        assert calls["bridges"][0][1]["ports"] == []
+        assert calls["networks"][0][1]["device"] == "br_zzvlantest1"
+        assert calls["networks"][0][1]["vlan_id"] == 42
+    finally:
+        monkeypatch.undo()
+
+
 def test_vlan_creation_composes_typed_writers():
     monkeypatch = pytest.MonkeyPatch()
     try:

@@ -18,19 +18,14 @@ from tests.browser.support.waits import wait_for_post_save
 FEATURE = Path(__file__).resolve().parent / "features" / "adblock_status.feature"
 
 
-@scenario(str(FEATURE), "Adblock status card reports on or off")
+@scenario(
+    str(FEATURE),
+    "Adblock status card reports and global toggles keep router DNS before Safe Search",
+)
 @pytest.mark.browser
 @pytest.mark.smoke
 @pytest.mark.requires_adblock
-def test_adblock_status_card() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Global toggles keep router DNS before Safe Search")
-@pytest.mark.browser
-@pytest.mark.smoke
-@pytest.mark.requires_adblock
-def test_adblock_global_order() -> None:
+def test_adblock_status_and_global_order() -> None:
     pass
 
 
@@ -51,7 +46,7 @@ def test_advanced_views_persist_in_cookie(ezui):
     expect(feeds_toggle).to_be_checked()
     expect(global_toggle).not_to_be_checked()
 
-    ezui.page.reload(wait_until="networkidle")
+    ezui.page.reload()
     expect(feeds_toggle).to_be_checked()
     expect(feeds_form.locator("[data-feed-catalog]")).to_be_visible()
     expect(global_toggle).not_to_be_checked()
@@ -59,7 +54,7 @@ def test_advanced_views_persist_in_cookie(ezui):
 
     global_toggle.check()
     expect(global_toggle).to_be_checked()
-    ezui.page.reload(wait_until="networkidle")
+    ezui.page.reload()
     expect(feeds_toggle).to_be_checked()
     expect(global_toggle).to_be_checked()
     expect(global_form.locator(".ai-key")).to_be_visible()
@@ -156,70 +151,58 @@ def test_dashboard_still_polls_live_status(ezui) -> None:
 
 @pytest.mark.browser
 @pytest.mark.requires_adblock
-@pytest.mark.parametrize(
-    "extra,expected",
-    [
-        ({"saved": True, "recovery_incomplete": True}, "could not be fully applied"),
-        ({"saved": True, "recovery_uncertain": True}, "may have been saved"),
-    ],
-    ids=["incomplete", "uncertain"],
-)
-def test_pause_failure_keeps_recovery_distinction(ezui, extra, expected) -> None:
+def test_pause_failure_reports_recovery_distinction_and_restores_control(ezui) -> None:
     open_adblock_page(ezui)
     _wait_adblock_settled(ezui)
     button = ezui.page.locator("[data-adblock-pause-btn]")
     was_paused = button.get_attribute("data-adblock-paused")
-    ezui.page.route(
-        "**/adblock/pause",
-        lambda route: route.fulfill(
-            status=503,
-            content_type="application/json",
-            body=json.dumps({"ok": False, "error": "internal detail", **extra}),
+    cases = (
+        (
+            {"saved": True, "recovery_incomplete": True},
+            "could not be fully applied",
+            True,
+            True,
+        ),
+        (
+            {"saved": True, "recovery_uncertain": True},
+            "may have been saved",
+            True,
+            True,
+        ),
+        (
+            {"saved": False, "error": "Action failed: adblock pause."},
+            "could not be paused" if was_paused != "1" else "could not be resumed",
+            False,
+            False,
         ),
     )
-    try:
-        button.click()
-        expect(ezui.page.locator(".toast")).to_contain_text(expected)
-        assert "Restart" not in ezui.page.locator(".toast").inner_text()
-        assert button.get_attribute("data-adblock-paused") == was_paused
-        expect(button).to_be_enabled()
-        ezui.console._errors.clear()
-        ezui.console._metadata.clear()
-    finally:
-        ezui.page.unroute("**/adblock/pause")
+    for body, expected, no_restart, check_metadata in cases:
+        payload = json.dumps({"ok": False, "error": "internal detail", **body})
 
+        def make_fail(value):
+            def fail(route):
+                route.fulfill(status=503, content_type="application/json", body=value)
 
-@pytest.mark.browser
-@pytest.mark.requires_adblock
-def test_pause_failure_reports_not_changed_and_restores_control(ezui) -> None:
-    open_adblock_page(ezui)
-    _wait_adblock_settled(ezui)
-    button = ezui.page.locator("[data-adblock-pause-btn]")
-    was_paused = button.get_attribute("data-adblock-paused")
-    ezui.page.route(
-        "**/adblock/pause",
-        lambda route: route.fulfill(
-            status=503,
-            content_type="application/json",
-            body=json.dumps(
-                {"ok": False, "saved": False, "error": "Action failed: adblock pause."}
-            ),
-        ),
-    )
-    try:
-        button.click()
-        expect(ezui.page.locator(".toast")).to_contain_text(
-            "could not be paused" if was_paused != "1" else "could not be resumed"
-        )
-        assert button.get_attribute("data-adblock-paused") == was_paused
-        expect(button).to_be_enabled()
-        rows = list(ezui.console.metadata)
-        assert rows == [{"kind": "http_resource", "status": 503, "path": "other"}]
-        assert len(ezui.console.errors) == len(rows)
-        ezui.console._errors.clear()
-        ezui.console._metadata.clear()
-    finally:
-        ezui.page.unroute("**/adblock/pause")
+            return fail
+
+        fail = make_fail(payload)
+        ezui.page.route("**/adblock/pause", fail)
+        try:
+            button.click()
+            toast = ezui.page.locator(".toast")
+            expect(toast).to_contain_text(expected)
+            if no_restart:
+                assert "Restart" not in toast.inner_text()
+            assert button.get_attribute("data-adblock-paused") == was_paused
+            expect(button).to_be_enabled()
+            rows = list(ezui.console.metadata)
+            if check_metadata:
+                assert rows == [{"kind": "http_resource", "status": 503, "path": "other"}]
+            assert len(ezui.console.errors) == len(rows)
+            ezui.console._errors.clear()
+            ezui.console._metadata.clear()
+        finally:
+            ezui.page.unroute("**/adblock/pause", fail)
 
 
 def _wait_global_saved(ezui) -> None:

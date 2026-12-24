@@ -23,8 +23,6 @@ def _env_int(name: str, default: int) -> int:
 @dataclass(frozen=True)
 class BrowserConfig:
     base_url: str
-    admin_user: str
-    admin_password: str
     viewport_width: int
     viewport_height: int
     headless: bool
@@ -42,8 +40,6 @@ def load_config() -> BrowserConfig:
         )
     return BrowserConfig(
         base_url=base,
-        admin_user=os.environ.get("EZUI_ADMIN_USER", "root"),
-        admin_password=os.environ.get("EZUI_ADMIN_PASSWORD", ""),
         viewport_width=_env_int("EZUI_VIEWPORT_WIDTH", 1280),
         viewport_height=_env_int("EZUI_VIEWPORT_HEIGHT", 800),
         headless=_env_bool("EZUI_BROWSER_HEADLESS", True),

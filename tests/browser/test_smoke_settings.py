@@ -16,10 +16,12 @@ from tests.browser.support.navigation import goto
 FEATURE = Path(__file__).resolve().parent / "features" / "settings_cards.feature"
 
 
-@scenario(str(FEATURE), "Settings cards follow the product order")
+@scenario(
+    str(FEATURE), "Settings cards follow the product order and General enforces hostname and SSH UX"
+)
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_settings_card_order() -> None:
+def test_settings_card_order_and_general_ux() -> None:
     pass
 
 
@@ -27,13 +29,6 @@ def test_settings_card_order() -> None:
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_settings_advanced_cookie_persistence() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "General settings enforce hostname and SSH UX")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_settings_general() -> None:
     pass
 
 

@@ -39,17 +39,10 @@ def test_poll_preserves_filter() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Dashboard device rows show live chrome")
+@scenario(str(FEATURE), "Dashboard known devices show live chrome and sort by column controls")
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_dashboard_device_chrome() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Dashboard known devices sort by column controls")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_dashboard_device_sort() -> None:
+def test_dashboard_device_chrome_and_sort() -> None:
     pass
 
 

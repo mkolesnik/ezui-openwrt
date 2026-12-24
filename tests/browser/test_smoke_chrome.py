@@ -7,23 +7,18 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from pytest_bdd import scenario
-from tests.browser.support.auth import ensure_admin_session
 from tests.browser.support.navigation import goto
 
 FEATURE = Path(__file__).resolve().parent / "features" / "global_navigation.feature"
 
 
-@scenario(str(FEATURE), "Main pages use EZUI titles without console errors")
+@scenario(
+    str(FEATURE),
+    "Main pages use EZUI titles and desktop navigation lists every destination",
+)
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_main_page_titles() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Desktop navigation lists every primary destination")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_desktop_nav() -> None:
+def test_main_page_titles_and_desktop_nav() -> None:
     pass
 
 
@@ -44,7 +39,6 @@ def test_language_switch() -> None:
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_language_picker_header_layout(ezui) -> None:
-    ensure_admin_session(ezui.page, ezui.config)
     goto(ezui.page, ezui.config, "/")
     picker = ezui.page.locator("nav.nav-desktop [data-lang-picker]")
     toggle = picker.locator("[data-lang-toggle]")
@@ -93,7 +87,6 @@ def test_language_picker_header_layout(ezui) -> None:
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_toggle_labels_and_help_are_consistent(ezui) -> None:
-    ensure_admin_session(ezui.page, ezui.config)
     checks = (
         (
             "/network",

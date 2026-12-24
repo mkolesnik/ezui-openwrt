@@ -26,15 +26,12 @@ Feature: Device filter behavior
     And I wait for a dashboard poll cycle
     Then the seen-time filter should still match my last change
 
-  Scenario: Dashboard device rows show live chrome
+  Scenario: Dashboard known devices show live chrome and sort by column controls
     When I view Known devices on the dashboard
     Then throughput cells should use down and up arrows when rows are present
     And unnamed devices should show gray unknown labels when present
     And smart-home devices should show a Smart home badge when present
-
-  Scenario: Dashboard known devices sort by column controls
-    When I view Known devices on the dashboard
-    Then dashboard device sorting should order and toggle device, address, down, and up
+    And dashboard device sorting should order and toggle device, address, down, and up
     When I sort dashboard devices by address
     And I wait for a dashboard poll cycle
     Then dashboard device sorting should be preserved after the poll
