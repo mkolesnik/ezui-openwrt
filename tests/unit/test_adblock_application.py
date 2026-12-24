@@ -309,3 +309,27 @@ def test_restart_reconciles_applied_feeds_and_state(runtime, tmp_path, monkeypat
         "config applied: adblock feeds=none blocked_domains=0" in record.getMessage()
         for record in caplog.records
     )
+
+
+def test_restart_waits_for_processing_worker_after_early_pidfile_clear(runtime, monkeypatch):
+    polls = {"count": 0}
+
+    def status_text():
+        polls["count"] += 1
+        if polls["count"] >= 3:
+            runtime["runtime"] = "enabled"
+        return f" + adblock_status : {runtime['runtime']}\n"
+
+    def command(argv, **kwargs):
+        assert argv == ["/etc/init.d/adblock", "restart"]
+        runtime.update(pid="", runtime="processing")
+        return ""
+
+    monkeypatch.setattr(adblock, "status_text", status_text)
+    monkeypatch.setattr(adblock, "run", command)
+    adblock._register_restart()
+    adblock.restart()
+    assert polls["count"] >= 3
+    assert runtime["runtime"] == "enabled"
+    assert adblock.application_status() == {"state": "success", "error": ""}
+    assert not adblock.restarting()

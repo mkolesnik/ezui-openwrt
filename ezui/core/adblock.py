@@ -885,18 +885,24 @@ def _restart_and_wait() -> None:
         _wait_pid(lambda: _live_pid() != spawned, max(0.0, deadline - time.monotonic()))
     elif _live_pid():
         raise ApplicationError("adblock completion timeout")
-    try:
-        raw = status_text()
-        enabled = is_enabled()
-    except CommandError as exc:
-        raise ApplicationError("adblock completion inspection") from exc
-    state = parse_status(raw).get("state", "").lower()
-    if enabled:
-        complete = state == "enabled" or is_paused(raw)
-    else:
-        complete = state in {"disabled", "stopped"}
-    if not complete:
-        raise ApplicationError("adblock runtime verification")
+    while True:
+        try:
+            raw = status_text()
+            enabled = is_enabled()
+        except CommandError as exc:
+            raise ApplicationError("adblock completion inspection") from exc
+        state = parse_status(raw).get("state", "").lower()
+        if enabled:
+            complete = state == "enabled" or is_paused(raw)
+        else:
+            complete = state in {"disabled", "stopped"}
+        if complete:
+            break
+        if state not in {"processing", "loading"} or time.monotonic() >= deadline:
+            raise ApplicationError("adblock runtime verification")
+        # The OpenWrt restart action clears its pidfile before the worker
+        # finishes downloading and assembling lists; wait for a terminal state.
+        time.sleep(0.25)
     if enabled and state == "enabled":
         _reconcile_applied_feeds()
 
