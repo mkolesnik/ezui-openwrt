@@ -128,7 +128,7 @@ make test-browser
 make test-integration
 ```
 
-`make vm` builds or refreshes the cached OpenWrt templates under `.local/e2e/templates/`; each test run uses a fresh QCOW2 overlay and removes it on exit. Browser coverage uses pytest, pytest-bdd, and Playwright; system integration tests cover router HTTP/UCI behavior and live feeds; disk and live-installer tests are enabled with `EZUI_DISK_TESTS=1`.
+`make vm` builds or refreshes the cached OpenWrt templates under `/tmp/ezui-e2e/templates/`; each test run uses a fresh QCOW2 overlay and removes it on exit. Browser coverage uses pytest, pytest-bdd, and Playwright; system integration tests cover router HTTP/UCI behavior and live feeds; disk and live-installer tests are enabled with `EZUI_DISK_TESTS=1`.
 
 To deploy EZUI to a real or staging router, or add mock clients and management forwards for manual review on a non-hardware staging VM:
 

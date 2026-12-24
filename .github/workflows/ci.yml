@@ -49,14 +49,14 @@ jobs:
       - name: Cache E2E templates
         uses: actions/cache@v4
         with:
-          path: .local/e2e/templates
+          path: /tmp/ezui-e2e/templates
           key: e2e-templates-${{ runner.os }}-${{ hashFiles('scripts/openwrt_image.py', 'tests/e2e/vm.py', 'tests/e2e/fixtures/feed_catalog.json') }}
           restore-keys: |
             e2e-templates-${{ runner.os }}-
       - name: Prepare E2E templates
         run: |
           sudo -E env "PATH=$PATH" make -o .venv/bin/python vm
-          sudo chown -R "$(id -u):$(id -g)" .local/e2e
+          sudo chown -R "$(id -u):$(id -g)" /tmp/ezui-e2e
           if [ -d /tmp/ezui ]; then sudo chown -R "$(id -u):$(id -g)" /tmp/ezui; fi
       - name: Integration tests
         run: make -o .venv/bin/python test-integration

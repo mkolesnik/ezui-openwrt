@@ -5,7 +5,8 @@ QEMU VM. No external lab VM or manual snapshot restore is involved.
 
 ## Templates and runs
 
-`make vm` ensures immutable QCOW2 templates under `.local/e2e/templates/`:
+`make vm` ensures immutable QCOW2 templates in the shared temp cache
+`/tmp/ezui-e2e/templates/`:
 
 - the latest OpenWrt release;
 - a pinned older OpenWrt release for upgrade tests.
@@ -20,10 +21,10 @@ a generated SSH key, and WAN management forwards. It does not contain EZUI;
 the current checkout is built and installed into every fresh overlay.
 
 Each test invocation uses a QCOW2 overlay backed by the template under
-`.local/e2e/runs/`. The runner selects a free loopback address, forwards SSH
+`/tmp/ezui-e2e/runs/`. The runner selects a free loopback address, forwards SSH
 and HTTP to dynamic ports plus LuCI on port 8080, provisions EZUI and mock
-clients, and removes the overlay. Startup sweeps stale runs whose
-owner process is gone, without locks.
+clients, and removes the overlay. Startup sweeps stale runs whose owner lease
+is unlocked.
 
 Provisioning seeds `tests/e2e/fixtures/feed_catalog.json` so block-list
 metadata/tags are deterministic without a live AI provider key; live AI key
@@ -31,8 +32,61 @@ validation tests skip when no key is configured. `tests/integration/restore_cons
 pins the reviewed stock OpenWrt 25.12.7 consumer hashes for restore admission;
 refresh it when the latest OpenWrt template release changes.
 
-Each worktree has its own `.local/e2e/` state, so parallel worktrees can run
-their own VMs concurrently.
+All worktrees and sessions share `/tmp/ezui-e2e/` for templates, build scratch,
+run overlays, VM slots, and locks. A global `flock` serializes template builds:
+other sessions wait, then revalidate and reuse the completed template instead
+of rebuilding. Dynamic state lives only in temp, so a container/NAS restart
+clears it.
+
+## VM profiles
+
+Two provisioning profiles share the same EZUI-independent template:
+
+- **main** keeps `devel_unauth: true` for the existing browser and integration
+  journeys and starts adblock to its enabled runtime baseline during
+  provisioning so test behavior does not depend on shard order.
+- **auth** sets `devel_unauth: false` and clears the root password, so first-run
+  setup and real login/session behavior are available. Auth-mode test actions
+  require the runner-owned `EZUI_E2E_MODE=auth` marker and a loopback target.
+
+`make test-browser` runs the main suite sharded across parallel VMs plus the
+auth suite on its own VM (three main shards plus auth by default). Each gets its
+own loopback address, forwarded ports, run directory, and QCOW2 overlay; every
+overlay is removed on exit.
+
+## Read-only test helper and VM coordination
+
+Browser VMs start the test-only helper by default: the runner copies
+`tests/e2e/helper_server.py` to `/tmp/e2e-helper.py` inside each disposable VM
+and starts it on the VM LAN address with a temporary `ezui_lab_8099` firewall
+redirect. It exposes only allowlisted read-only GET endpoints for raw UCI
+snapshots, protected-state hashes, and root-password presence; it performs no
+writes or shell operations and does not modify the template or product bundle.
+Integration VMs keep the SSH path.
+
+Dynamic VM runs, overlays, and QEMU metadata live under temp
+(`/tmp/ezui-e2e/runs`) so a container/NAS restart clears them. No daemon is
+used: coordination uses filesystem `flock` locks like local git locks. A shared
+pool of 5 VM slots caps concurrent QEMU guests across independent sessions;
+each run holds a `.lock` lease file, a session that finds a dead-owner lease or
+an unlocked stale run clears the run (killing any orphan QEMU) automatically.
+Template builds take one global build lock under `/tmp/ezui-e2e/locks` and
+recheck the shared cache after acquiring, so one build serves all waiting
+sessions; build scratch lives under `/tmp/ezui-e2e/builds` and stale scratch is
+pruned. QEMU/runner children use Linux `PR_SET_PDEATHSIG` so a killed runner
+cannot leave a live orphan VM. Each browser suite marks its Chromium process
+tree; suite/runner cleanup terminates marked process groups on failure or
+interruption, and a Linux child subreaper reaps orphaned Chromium helpers.
+Stale-run scanning ignores lock-held runs belonging to other active sessions.
+
+Waiters log once when they start waiting, then a heartbeat every 10s, and again
+when they acquire the VM slot or template build lock; live browser-run output
+forwards those status lines with a suite prefix.
+
+The default browser run uses three main-suite shards plus the auth VM (4 VMs,
+leaving one of the five shared slots available); `tests.e2e.vm browser --shards N`
+is available for tuning. Test partitions preserve all collected tests; every
+shard owns its own VM, lock, and protected baseline.
 
 ## Topology
 
@@ -40,7 +94,8 @@ their own VMs concurrently.
   and TCG otherwise.
 - First NIC `eth0`: LAN bridge `br-lan` with stock address `192.168.1.1/24`.
 - Second NIC `eth1`: WAN with DHCP from QEMU user-mode networking.
-- WAN forwards TCP 22, 80, and 8080 to the LAN address.
+- WAN forwards TCP 22, 80, and 8080 to the LAN address, plus a loopback-only
+  host forward for the browser VM helper port.
 - Mock clients (`ezui-kid`, `ezui-iot`) and integration-owned clients are
   network namespaces inside the VM.
 

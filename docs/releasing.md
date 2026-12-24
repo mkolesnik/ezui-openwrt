@@ -66,7 +66,7 @@ If the private key is lost or compromised, automatic updates cannot trust a new 
 
 ## CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `make verify` and `make test` (offline unit and JavaScript checks) plus QEMU-backed `make test-integration` and `make test-browser` on pushes to `main` and pull requests. The E2E job installs QEMU and Playwright Chromium and caches `.local/e2e/templates`; optional Pollinations key tests skip without a key.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `make verify` and `make test` (offline unit and JavaScript checks) plus QEMU-backed `make test-integration` and `make test-browser` on pushes to `main` and pull requests. The E2E job installs QEMU and Playwright Chromium and caches `/tmp/ezui-e2e/templates`; optional Pollinations key tests skip without a key.
 
 The repository must remain public so routers and builders can download release assets and verify releases without credentials.
 

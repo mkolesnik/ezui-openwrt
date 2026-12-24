@@ -30,7 +30,7 @@ If copied virtualenv needs external Python libraries, use available compatible r
 Do not rebuild shared runtime or disable unit guards to obtain a pass.
 A configured-target wrapper pass does not establish independence from router environment variables.
 
-`make vm` builds or refreshes immutable OpenWrt templates under `.local/e2e/templates/` (latest release, plus a pinned older release for upgrade tests). Each test run uses a fresh QCOW2 overlay under `.local/e2e/runs/`; failed/stale runs are swept on the next invocation without locks.
+`make vm` builds or refreshes immutable OpenWrt templates in the shared temp cache `/tmp/ezui-e2e/templates/` (latest release, plus a pinned older release for upgrade tests). Each test run uses a fresh QCOW2 overlay under `/tmp/ezui-e2e/runs/`; sessions coordinate through filesystem flock build/VM slots and sweep stale runs whose lease is unlocked.
 
 `make test-browser` and `make test-integration` boot and provision their own disposable QEMU VM, run only against it, and remove it on exit. They never test the staging VM or real hardware.
 

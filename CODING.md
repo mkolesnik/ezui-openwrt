@@ -88,7 +88,17 @@ Historical plans, logs, and proposals record earlier decisions and are not curre
   Idempotent repeat behavior may be asserted once at the owning layer.
 - Assert each fact at one owning layer.
   Follow DESIGN.md for browser proof of normal user flows; add non-browser end-to-end checks only for persistence, application, recovery, or cross-layer contracts.
-  Delete duplicate assertions and tests whose behavior or path no longer exists.
+  Browser mutation tests prove the black-box outcome: drive the UI and assert the realized router state (UCI/runtime/file effect), not UI success text alone.
+  Capture the relevant router state once per action/outcome and assert it immediately; never carry a snapshot across a later mutation or another test.
+  Put value/boundary matrices, backend failure injection, rollback, and persistence contracts in unit/integration tests; browser scenarios cover representative normal flows and representative visible failure/recovery states.
+  Main browser scenarios start directly on their page; real setup/login/session/password flows run on the dedicated auth browser VM.
+  Delete duplicate assertions and tests whose behavior or path no longer exists, and prefer merging a new assertion into an existing representative scenario over adding another browser scenario.
+- Browser test performance is part of maintenance.
+  Keep `tests/browser/support/` helpers as the single path for navigation, waits, state snapshots, and cleanup.
+  Do not use `networkidle`, fixed sleeps, or real-time confirm/poll waits when an explicit condition or browser clock advance is available.
+  Reuse the browser process/context per suite VM and keep static-asset caching enabled; never send blanket no-cache headers or cache-bust static URLs in tests.
+  Measure full browser-suite wall time sequentially when changing browser tests or harness; a performance phase is kept at >=5% reduction versus the previous accepted phase, or when accepted as a simplification that removes redundant browser scenarios/code, without losing product proof, skips, or fail-closed cleanup.
+  Test-only helpers must be read-only, allowlisted, and started only inside the disposable E2E VM; they never modify product behavior or default templates and never write router state.
 - Test code is maintenance surface.
   Prefer deleting a redundant test over adding another test framework, fixture layer, or helper.
   Share non-trivial test-environment setup and cleanup across browser and integration tests, especially custom-network and dummy-device lifecycle; replace the duplicate paths instead of copying them into steps.
