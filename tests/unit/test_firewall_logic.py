@@ -1,13 +1,20 @@
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
 from ezui.core.firewall.forwardings import forwarding_section
 from ezui.core.firewall.logic import (
-    _sync_redirects,
-    save_firewall_zone,
-    save_rules,
-    sync_rules,
+    save_forward_add,
+    save_forward_delete,
+    save_forward_protocol,
+    save_forward_update,
+    save_rule_add,
+    save_rule_allow,
+    save_rule_delete,
+    save_rule_update,
+    save_zone_masq,
+    save_zone_policy,
+    save_zone_reach,
 )
 
 
@@ -52,716 +59,261 @@ def _patch_transaction(monkeypatch):
     monkeypatch.setattr("ezui.core.firewall.logic.firewall_transaction", transaction)
 
 
-def _rule(section, name, src="*", dest="*", target="REJECT"):
+def _config(monkeypatch, *, wan="wan", listen=("lan",)):
+    monkeypatch.setattr(
+        "ezui.config.load",
+        lambda: SimpleNamespace(wan_zone=wan, listen_interfaces=list(listen)),
+    )
+    monkeypatch.setattr("ezui.core.discovery.sync_firewall_rules", lambda *_a, **_k: False)
+    monkeypatch.setattr("ezui.core.discovery.sync", lambda *_a, **_k: False)
+
+
+def _zone(name="kids", **extra):
     return {
-        "section": section,
+        ".type": "zone",
+        "name": name,
+        "network": name,
+        "input": "REJECT",
+        "output": "ACCEPT",
+        "forward": "REJECT",
+        **extra,
+    }
+
+
+def _rule(section, name, *, src="*", dest="*", target="REJECT", **extra):
+    return {
+        ".type": "rule",
+        "ezui_type": "rule",
+        "ezui_section": "global",
         "name": name,
         "src": src,
         "dest": dest,
         "proto": "tcp udp icmp",
         "target": target,
+        **extra,
     }
 
 
-def test_sync_rules_replaces_only_the_selected_category(monkeypatch):
-    state = {
-        "global_rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "global",
-            "name": "old",
-            "src": "*",
-            "dest": "*",
-            "proto": "tcp",
-            "target": "DROP",
-        },
-        "device_rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "device",
-            "name": "device",
-            "src": "lan",
-            "dest": "*",
-            "src_ip": "10.0.0.2",
-            "proto": "tcp",
-            "target": "DROP",
-        },
-        "zone_rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "zone",
-            "name": "zone",
-            "src": "kids",
-            "dest": "*",
-            "proto": "tcp",
-            "target": "DROP",
-        },
-        "stock": {".type": "rule", "name": "Allow-Ping", "src": "wan"},
+def _forward(section="fwd", **extra):
+    return {
+        ".type": "redirect",
+        "ezui_type": "forward",
+        "name": "web",
+        "src": "wan",
+        "dest": "kids",
+        "dest_ip": "10.0.0.2",
+        "src_dport": "80",
+        "dest_port": "8080",
+        "proto": "tcp",
+        "target": "DNAT",
+        **extra,
     }
+
+
+def test_zone_policy_protects_listener_and_updates_explicit_value(monkeypatch):
+    state = {"lan_z": _zone("lan", network="lan", input="ACCEPT")}
     _install(monkeypatch, state)
+    _patch_transaction(monkeypatch)
+    _config(monkeypatch)
 
-    sync_rules("global", [dict(_rule("global_rule", "new", target="ACCEPT"), enabled=True)])
+    with pytest.raises(ValueError, match="EZUI"):
+        save_zone_policy("lan", "input", "REJECT")
+    assert state["lan_z"]["input"] == "ACCEPT"
 
-    assert state["global_rule"]["name"] == "new"
-    assert state["global_rule"]["target"] == "ACCEPT"
-    assert state["global_rule"]["ezui_section"] == "global"
-    assert state["global_rule"]["enabled"] == "1"
-    sync_rules("global", [dict(_rule("global_rule", "new", target="ACCEPT"), enabled="")])
-    assert "enabled" not in state["global_rule"]
-    assert state["device_rule"]["name"] == "device"
-    assert state["zone_rule"]["name"] == "zone"
-    assert state["stock"]["name"] == "Allow-Ping"
-
-    sync_rules("global", [])
-    assert "global_rule" not in state
-    assert "device_rule" in state
-    assert "zone_rule" in state
-    assert "stock" in state
+    assert save_zone_policy("lan", "output", "REJECT") is True
+    assert state["lan_z"]["output"] == "REJECT"
+    assert save_zone_policy("lan", "output", "REJECT") is False
+    with pytest.raises(ValueError, match="firewall zone"):
+        save_zone_policy("missing", "input", "REJECT")
 
 
-def test_sync_rules_scopes_zone_cards_by_source(monkeypatch):
+def test_zone_masq_tailscale_is_forced_off_and_syncs(monkeypatch):
     state = {
-        "kids_rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "zone",
-            "name": "kids old",
-            "src": "kids",
-            "dest": "*",
-            "proto": "tcp",
-            "target": "DROP",
-        },
-        "guest_rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "zone",
-            "name": "guest",
-            "src": "guest",
-            "dest": "*",
-            "proto": "tcp",
-            "target": "DROP",
-        },
-    }
-    _install(monkeypatch, state)
-
-    sync_rules("zone", [_rule("kids_rule", "kids new", src="kids")], src="kids")
-
-    assert state["kids_rule"]["name"] == "kids new"
-    assert state["kids_rule"]["target"] == "REJECT"
-    assert state["guest_rule"]["name"] == "guest"
-
-    sync_rules("zone", [], src="kids")
-    assert "kids_rule" not in state
-    assert "guest_rule" in state
-
-
-def test_save_rules_runs_real_sync_inside_transaction(monkeypatch):
-    active = False
-
-    @contextmanager
-    def transaction():
-        nonlocal active
-        active = True
-        try:
-            yield SimpleNamespace(changed=True)
-        finally:
-            active = False
-
-    def list_rules(_kind, _firewall=None):
-        assert active
-        return {}
-
-    def write(_section, **fields):
-        assert active
-        assert fields["ezui_section"] == "global"
-
-    monkeypatch.setattr("ezui.core.firewall.logic.firewall_transaction", transaction)
-    monkeypatch.setattr("ezui.core.firewall.logic.rules.list", list_rules)
-    monkeypatch.setattr("ezui.core.firewall.logic.rules.write", write)
-
-    save_rules(
-        "global",
-        [{"name": "rule", "src": "*", "dest": "*", "proto": "tcp", "target": "REJECT"}],
-    )
-
-
-def test_save_tailscale_zone_syncs_exit_node_setting(monkeypatch):
-    state = {
-        "z": {
-            ".type": "zone",
-            "name": "tailscale",
-            "network": "tailscale",
-            "input": "ACCEPT",
-            "output": "ACCEPT",
-            "forward": "REJECT",
-            "masq": "1",
-        },
-        "f": {
-            ".type": "forwarding",
-            "src": "tailscale",
-            "dest": "wan",
-            "name": "EZUI tailscale to wan",
-        },
+        "z": _zone("tailscale", network="tailscale", masq="1"),
+        "f": {".type": "forwarding", "src": "tailscale", "dest": "wan"},
     }
     _install(monkeypatch, state)
     _patch_transaction(monkeypatch)
-    monkeypatch.setattr(
-        "ezui.config.load",
-        lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
-    )
-    monkeypatch.setattr("ezui.core.discovery.sync_firewall_rules", lambda *_a, **_k: False)
+    _config(monkeypatch)
     calls = []
-    monkeypatch.setattr("ezui.core.tailscale.sync_if_enabled", lambda: calls.append("sync") or None)
+    monkeypatch.setattr("ezui.core.tailscale.sync_if_enabled", lambda: calls.append("sync"))
 
-    save_firewall_zone("tailscale", "ACCEPT", "ACCEPT", "REJECT", True, internet=False)
-
+    assert save_zone_masq("tailscale", True) is True
+    assert state["z"]["masq"] == "0"
     assert calls == ["sync"]
-    assert state["z"]["masq"] == "0"
-    assert not any(body.get(".type") == "forwarding" for body in state.values())
-
-
-def test_tailscale_zone_rule_only_save_does_not_sync(monkeypatch):
-    state = {
-        "z": {
-            ".type": "zone",
-            "name": "tailscale",
-            "network": "tailscale",
-            "input": "ACCEPT",
-            "output": "ACCEPT",
-            "forward": "REJECT",
-        },
-        "old_rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "zone",
-            "name": "old",
-            "src": "tailscale",
-            "dest": "*",
-            "proto": "tcp",
-            "target": "DROP",
-        },
-    }
-    _install(monkeypatch, state)
-    _patch_transaction(monkeypatch)
-    monkeypatch.setattr(
-        "ezui.config.load",
-        lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
-    )
-    monkeypatch.setattr("ezui.core.discovery.sync_firewall_rules", lambda *_a, **_k: False)
-    calls = []
-    monkeypatch.setattr("ezui.core.tailscale.sync_if_enabled", lambda: calls.append("sync") or None)
-
-    assert (
-        save_firewall_zone("tailscale", "ACCEPT", "ACCEPT", "REJECT", False, zone_rules=[]) is True
-    )
-    assert "old_rule" not in state
+    calls.clear()
+    assert save_zone_masq("tailscale", True) is False
     assert calls == []
 
 
-def test_noop_tailscale_zone_save_does_not_sync(monkeypatch):
+def test_zone_reach_changes_one_forwarding_and_preserves_others(monkeypatch):
     state = {
-        "z": {
-            ".type": "zone",
-            "name": "tailscale",
-            "network": "tailscale",
-            "input": "ACCEPT",
-            "output": "ACCEPT",
-            "forward": "REJECT",
-        },
-    }
-    _install(monkeypatch, state)
-    _patch_transaction(monkeypatch)
-    monkeypatch.setattr(
-        "ezui.config.load",
-        lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
-    )
-    monkeypatch.setattr("ezui.core.discovery.sync_firewall_rules", lambda *_a, **_k: False)
-    calls = []
-    monkeypatch.setattr("ezui.core.tailscale.sync_if_enabled", lambda: calls.append("sync") or None)
-
-    assert save_firewall_zone("tailscale", "ACCEPT", "ACCEPT", "REJECT", False) is False
-    assert calls == []
-
-
-def test_save_firewall_zone_writes_settings_rules_and_redirects(monkeypatch):
-    state = {
-        "z": {
-            ".type": "zone",
-            "name": "kids",
-            "network": "kids",
-            "input": "REJECT",
-            "output": "ACCEPT",
-            "forward": "REJECT",
-            "masq": "0",
-        },
-        "old_rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "zone",
-            "name": "old",
-            "src": "kids",
-            "dest": "*",
-            "proto": "tcp",
-            "target": "DROP",
-        },
-        "old_redirect": {
-            ".type": "redirect",
-            "ezui_type": "forward",
-            "name": "old",
-            "src": "wan",
-            "dest": "kids",
-            "dest_ip": "10.0.0.2",
-            "src_dport": "80",
-            "dest_port": "80",
-            "proto": "tcp",
-            "target": "DNAT",
-        },
-    }
-    _install(monkeypatch, state)
-    _patch_host_facts(monkeypatch, {"10.0.0.3": "kids"})
-    _patch_transaction(monkeypatch)
-    monkeypatch.setattr(
-        "ezui.config.load",
-        lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
-    )
-
-    save_firewall_zone(
-        "kids",
-        "REJECT",
-        "ACCEPT",
-        "REJECT",
-        False,
-        zone_rules=[
-            {
-                "section": "old_rule",
-                "name": "new",
-                "src": "kids",
-                "proto": "tcp udp icmp",
-                "target": "ACCEPT",
-                "ezui_section": "zone",
-            }
-        ],
-        redirects=[
-            {
-                "section": "old_redirect",
-                "name": "new",
-                "dest_ip": "10.0.0.3",
-                "src_dport": "81",
-                "dest_port": "81",
-                "proto": "tcp",
-            }
-        ],
-        redirect_src="wan",
-    )
-
-    assert state["z"]["input"] == "REJECT"
-    assert state["z"]["forward"] == "REJECT"
-    assert state["z"]["masq"] == "0"
-    assert state["old_rule"]["name"] == "new"
-    assert state["old_rule"]["target"] == "ACCEPT"
-    assert state["old_rule"]["ezui_section"] == "zone"
-    assert state["old_redirect"]["name"] == "new"
-    assert state["old_redirect"]["dest_ip"] == "10.0.0.3"
-    assert state["old_redirect"]["src_dport"] == "81"
-
-
-def test_save_firewall_zone_accepts_wan_accept_and_refuses_unknown_zone(monkeypatch):
-    state = {
-        "wan": {
-            ".type": "zone",
-            "name": "wan",
-            "network": "wan",
-            "input": "REJECT",
-            "output": "ACCEPT",
-            "forward": "REJECT",
-        }
-    }
-    _install(monkeypatch, state)
-    _patch_transaction(monkeypatch)
-    monkeypatch.setattr(
-        "ezui.config.load",
-        lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
-    )
-
-    save_firewall_zone("wan", "ACCEPT", "ACCEPT", "", False)
-    assert state["wan"]["input"] == "ACCEPT"
-    try:
-        save_firewall_zone("missing", "REJECT", "ACCEPT", "", False)
-    except ValueError as exc:
-        assert "firewall zone" in str(exc)
-    else:
-        raise AssertionError("unknown zone must be refused")
-    assert state["wan"]["input"] == "ACCEPT"
-
-
-def test_save_firewall_zone_reach_and_internet_share_forwarding_writer(monkeypatch):
-    state = {
-        "z": {
-            ".type": "zone",
-            "name": "kids",
-            "network": "kids",
-            "input": "REJECT",
-            "output": "ACCEPT",
-            "forward": "REJECT",
-        },
+        "z": _zone("kids"),
+        "w": _zone("wan", network="wan"),
+        "g": _zone("guest"),
         "kids_guest": {".type": "forwarding", "src": "kids", "dest": "guest"},
     }
     _install(monkeypatch, state)
     _patch_transaction(monkeypatch)
-    monkeypatch.setattr(
-        "ezui.config.load",
-        lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
-    )
+    _config(monkeypatch)
 
-    save_firewall_zone("kids", "REJECT", "ACCEPT", "REJECT", False, internet=True)
+    assert save_zone_reach("kids", "wan", True) is True
     wan_section = forwarding_section("kids", "wan")
     assert state[wan_section]["dest"] == "wan"
     assert state["kids_guest"]["dest"] == "guest"
+    assert save_zone_reach("kids", "wan", True) is False
 
-    save_firewall_zone("kids", "REJECT", "ACCEPT", "REJECT", False, reach=["kids2"])
-    assert state[wan_section]["dest"] == "wan"
+    assert save_zone_reach("kids", "guest", False) is True
     assert "kids_guest" not in state
-    assert state[forwarding_section("kids", "kids2")]["dest"] == "kids2"
+    assert state[wan_section]["dest"] == "wan"
+    with pytest.raises(ValueError, match="WAN zone"):
+        save_zone_reach("wan", "kids", True)
 
 
-def test_save_firewall_zone_runs_mutations_inside_transaction(monkeypatch):
-    active = False
-
-    @contextmanager
-    def transaction():
-        nonlocal active
-        active = True
-        try:
-            yield SimpleNamespace(changed=True)
-        finally:
-            active = False
-
-    calls: list[tuple[str, bool]] = []
-
-    def apply(*args, **kwargs):
-        calls.append(("apply", active))
-
-    def sync(*args, **kwargs):
-        calls.append(("sync", active))
-
-    def redirects(*args):
-        calls.append(("redirects", active))
-
+def test_rule_add_update_allow_delete_is_scoped_and_idempotent(monkeypatch):
     state = {
-        "z": {
-            ".type": "zone",
-            "name": "kids",
-            "network": "kids",
-            "input": "REJECT",
-            "output": "ACCEPT",
-            "forward": "REJECT",
-        }
+        "z": _zone("kids"),
+        "stock": {".type": "rule", "name": "Allow-Ping", "src": "wan"},
+        "other": _rule("other", "other", ezui_section="zone", src="guest"),
     }
     _install(monkeypatch, state)
-    monkeypatch.setattr("ezui.core.firewall.logic.firewall_transaction", transaction)
-    monkeypatch.setattr("ezui.core.firewall.logic._apply_zone_settings", apply)
-    monkeypatch.setattr("ezui.core.firewall.logic.sync_rules", sync)
-    monkeypatch.setattr("ezui.core.firewall.logic._sync_redirects", redirects)
-    monkeypatch.setattr(
-        "ezui.config.load",
-        lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
-    )
-
-    save_firewall_zone(
-        "kids",
-        "REJECT",
-        "ACCEPT",
-        "REJECT",
-        False,
-        zone_rules=[],
-        redirects=[],
-        redirect_src="wan",
-    )
-    assert calls == [("apply", True), ("sync", True), ("redirects", True)]
-
-
-def test_sync_redirects_keeps_unchanged_body_and_scopes_source(monkeypatch):
-    state = {
-        "wan_redirect": {
-            ".type": "redirect",
-            "ezui_type": "forward",
-            "name": "ssh",
-            "src": "wan",
-            "dest": "lan",
-            "dest_ip": "10.0.0.2",
-            "src_dport": "2222",
-            "dest_port": "22",
-            "proto": "tcp",
-            "target": "DNAT",
-        },
-        "lan_redirect": {
-            ".type": "redirect",
-            "ezui_type": "forward",
-            "name": "lan",
-            "src": "lan",
-            "dest": "wan",
-            "dest_ip": "10.0.0.3",
-            "src_dport": "80",
-            "dest_port": "80",
-            "proto": "tcp",
-            "target": "DNAT",
-        },
-    }
-    _install(monkeypatch, state)
-    _patch_host_facts(monkeypatch, {"10.0.0.2": "lan", "10.0.0.3": "lan"})
-    before = {name: dict(body) for name, body in state.items()}
-
-    _sync_redirects(
-        [
-            {
-                "section": "wan_redirect",
-                "dest_ip": "10.0.0.2",
-                "src_dport": "2222",
-                "dest_port": "22",
-            }
-        ],
-        "wan",
-    )
-    assert state == before
-
-    _sync_redirects([], "wan")
-    assert "wan_redirect" not in state
-    assert "lan_redirect" in state
-
-
-def test_sync_rules_unchanged_is_noop(monkeypatch):
-    state = {
-        "global_rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "global",
-            "name": "rule",
-            "src": "*",
-            "dest": "*",
-            "proto": "tcp udp icmp",
-            "target": "REJECT",
-        }
-    }
-    _install(monkeypatch, state)
-    monkeypatch.setattr(
-        "ezui.core.firewall.logic.rules.write",
-        lambda *args, **kwargs: pytest.fail("rewrote an unchanged rule"),
-    )
-    monkeypatch.setattr(
-        "ezui.core.firewall.logic.rules.delete",
-        lambda *args, **kwargs: pytest.fail("deleted an unchanged rule"),
-    )
-
-    assert sync_rules("global", [_rule("global_rule", "rule")]) is False
-
-
-def test_sync_redirects_unchanged_is_noop(monkeypatch):
-    state = {
-        "wan_redirect": {
-            ".type": "redirect",
-            "ezui_type": "forward",
-            "name": "ssh",
-            "src": "wan",
-            "dest": "lan",
-            "dest_ip": "10.0.0.2",
-            "src_dport": "2222",
-            "dest_port": "22",
-            "proto": "tcp",
-            "target": "DNAT",
-        }
-    }
-    _install(monkeypatch, state)
-    _patch_host_facts(monkeypatch, {"10.0.0.2": "lan"})
-    monkeypatch.setattr(
-        "ezui.core.firewall.logic.redirects.write",
-        lambda *args, **kwargs: pytest.fail("rewrote an unchanged redirect"),
-    )
-    monkeypatch.setattr(
-        "ezui.core.firewall.logic.redirects.delete",
-        lambda *args, **kwargs: pytest.fail("deleted an unchanged redirect"),
-    )
-
-    assert (
-        _sync_redirects(
-            [
-                {
-                    "section": "wan_redirect",
-                    "dest_ip": "10.0.0.2",
-                    "src_dport": "2222",
-                    "dest_port": "22",
-                }
-            ],
-            "wan",
-        )
-        is False
-    )
-
-
-def test_sync_redirects_preserves_existing_forward_without_fixed_host_device(monkeypatch):
-    state = {
-        "wan_redirect": {
-            ".type": "redirect",
-            "ezui_type": "forward",
-            "name": "management",
-            "src": "wan",
-            "dest": "lan",
-            "dest_ip": "10.99.0.1",
-            "src_dport": "22",
-            "dest_port": "22",
-            "proto": "tcp",
-            "target": "DNAT",
-        }
-    }
-    _install(monkeypatch, state)
-    _patch_host_facts(monkeypatch, {})
-    before = {name: dict(body) for name, body in state.items()}
-
-    assert (
-        _sync_redirects(
-            [
-                {
-                    "section": "wan_redirect",
-                    "name": "management",
-                    "dest_ip": "10.99.0.1",
-                    "src_dport": "22",
-                    "dest_port": "22",
-                    "proto": "tcp",
-                }
-            ],
-            "wan",
-        )
-        is False
-    )
-    assert state == before
-
-
-def test_sync_redirects_rejects_device_without_a_network(monkeypatch):
-    state = {
-        "wan_redirect": {
-            ".type": "redirect",
-            "ezui_type": "forward",
-            "name": "ssh",
-            "src": "wan",
-            "dest": "lan",
-            "dest_ip": "10.0.0.2",
-            "src_dport": "2222",
-            "dest_port": "22",
-            "proto": "tcp",
-            "target": "DNAT",
-        }
-    }
-    _install(monkeypatch, state)
-    _patch_host_facts(monkeypatch, {})
-    before = {name: dict(body) for name, body in state.items()}
-
-    with pytest.raises(ValueError, match="select the device again"):
-        _sync_redirects(
-            [
-                {
-                    "section": "",
-                    "dest_ip": "10.0.0.2",
-                    "src_dport": "2222",
-                    "dest_port": "22",
-                }
-            ],
-            "wan",
-        )
-
-    assert state == before
-
-
-def test_unchanged_firewall_transaction_skips_application(monkeypatch):
-    from ezui.core.firewall import transaction as firewall_transaction_module
-
-    applied = []
-    monkeypatch.setattr(
-        "ezui.core.uci.transaction",
-        lambda _configs: nullcontext(),
-    )
-    monkeypatch.setattr(
-        firewall_transaction_module,
-        "run",
-        lambda argv: applied.append(argv),
-    )
-    monkeypatch.setattr(
-        "ezui.core.uci.commit",
-        lambda config: applied.append(("commit", config)),
-    )
-
-    with firewall_transaction_module.firewall_transaction() as change:
-        change.changed = False
-
-    assert applied == []
-
-
-def test_unchanged_firewall_zone_save_is_noop(monkeypatch):
-    state = {
-        "z": {
-            ".type": "zone",
-            "name": "kids",
-            "network": "kids",
-            "input": "REJECT",
-            "output": "ACCEPT",
-            "forward": "REJECT",
-        },
-        "rule": {
-            ".type": "rule",
-            "ezui_type": "rule",
-            "ezui_section": "zone",
-            "name": "rule",
-            "src": "kids",
-            "dest": "*",
-            "proto": "tcp udp icmp",
-            "target": "REJECT",
-        },
-        "redirect": {
-            ".type": "redirect",
-            "ezui_type": "forward",
-            "name": "ssh",
-            "src": "wan",
-            "dest": "kids",
-            "dest_ip": "10.0.0.2",
-            "src_dport": "2222",
-            "dest_port": "22",
-            "proto": "tcp",
-            "target": "DNAT",
-        },
-    }
-    _install(monkeypatch, state)
-    _patch_host_facts(monkeypatch, {"10.0.0.2": "kids"})
     _patch_transaction(monkeypatch)
-    monkeypatch.setattr(
-        "ezui.config.load",
-        lambda: SimpleNamespace(wan_zone="wan", listen_interfaces=["lan"]),
-    )
-    for target in (
-        "ezui.core.firewall.logic.zones.update",
-        "ezui.core.firewall.logic.rules.write",
-        "ezui.core.firewall.logic.rules.delete",
-        "ezui.core.firewall.logic.redirects.write",
-        "ezui.core.firewall.logic.redirects.delete",
-        "ezui.core.firewall.logic.forwardings.write",
-        "ezui.core.firewall.logic.forwardings.delete",
-    ):
-        monkeypatch.setattr(target, lambda *args, **kwargs: pytest.fail(f"wrote {target}"))
+    _config(monkeypatch)
 
+    assert save_rule_add(
+        "zone",
+        {"name": "kids allow", "dest": "*", "dest_port": "443", "target": "ACCEPT"},
+        src_zone="kids",
+    )
+    added = next(name for name in state if name.startswith("ezui_rule_"))
+    assert state[added]["ezui_section"] == "zone"
+    assert state[added]["src"] == "kids"
+    assert state[added]["target"] == "ACCEPT"
+    assert state[added]["dest"] == "*"
+    assert state["stock"]["name"] == "Allow-Ping"
+
+    with pytest.raises(ValueError, match="unknown firewall rule"):
+        save_rule_update("other", "zone", {"name": "x", "target": "ACCEPT"}, src_zone="kids")
+
+    assert save_rule_update(
+        added,
+        "zone",
+        {
+            "name": "renamed",
+            "dest": "*",
+            "dest_ip": "10.0.0.5",
+            "dest_port": "",
+            "target": "REJECT",
+        },
+        src_zone="kids",
+    )
+    assert state[added]["name"] == "renamed"
+    assert state[added]["dest"] == "*"
+    assert state[added]["dest_ip"] == "10.0.0.5"
     assert (
-        save_firewall_zone(
-            "kids",
-            "REJECT",
-            "ACCEPT",
-            "REJECT",
-            False,
-            zone_rules=[_rule("rule", "rule", src="kids")],
-            redirects=[
-                {
-                    "section": "redirect",
-                    "dest_ip": "10.0.0.2",
-                    "src_dport": "2222",
-                    "dest_port": "22",
-                }
-            ],
-            redirect_src="wan",
+        save_rule_update(
+            added,
+            "zone",
+            {
+                "name": "renamed",
+                "dest": "*",
+                "dest_ip": "10.0.0.5",
+                "dest_port": "",
+                "target": "REJECT",
+            },
+            src_zone="kids",
         )
         is False
     )
+
+    assert save_rule_allow(added, "ACCEPT", kind="zone", src_zone="kids") is True
+    assert state[added]["target"] == "ACCEPT"
+    assert save_rule_allow(added, "ACCEPT", kind="zone", src_zone="kids") is False
+
+    assert save_rule_delete(added, kind="zone", src_zone="kids") is True
+    assert added not in state
+    assert save_rule_delete(added, kind="zone", src_zone="kids") is False
+    assert "other" in state and "stock" in state
+
+
+def test_wan_zone_rule_any_destination_is_global_marker(monkeypatch):
+    state = {"z": _zone("wan", network="wan")}
+    _install(monkeypatch, state)
+    _patch_transaction(monkeypatch)
+    _config(monkeypatch)
+
+    save_rule_add(
+        "zone",
+        {"name": "wan any", "dest": "*", "dest_port": "53", "target": "REJECT"},
+        src_zone="wan",
+    )
+    added = next(name for name in state if name.startswith("ezui_rule_"))
+    assert state[added]["ezui_section"] == "global"
+
+
+def test_forward_add_update_protocol_delete_and_preserves_missing_device(monkeypatch):
+    state = {
+        "z": _zone("kids"),
+        "fwd": _forward(),
+        "stock": {".type": "redirect", "name": "expert", "src": "wan", "dest": "lan"},
+    }
+    _install(monkeypatch, state)
+    _patch_transaction(monkeypatch)
+    _config(monkeypatch)
+    _patch_host_facts(monkeypatch, {"10.0.0.3": "kids"})
+
+    assert save_forward_add(
+        {
+            "name": "ssh",
+            "dest_ip": "10.0.0.3",
+            "src_dport": "2222",
+            "dest_port": "22",
+            "proto": "tcp",
+        }
+    )
+    added = next(name for name in state if name.startswith("ezui_redir_"))
+    assert state[added]["src"] == "wan"
+    assert state[added]["dest"] == "kids"
+    assert state[added]["dest_ip"] == "10.0.0.3"
+    assert state["stock"]["name"] == "expert"
+
+    with pytest.raises(ValueError, match="device network"):
+        save_forward_add(
+            {
+                "name": "ghost",
+                "dest_ip": "10.9.9.9",
+                "src_dport": "80",
+                "dest_port": "80",
+                "proto": "tcp",
+            }
+        )
+
+    assert save_forward_protocol("fwd", "tcp udp") is True
+    assert state["fwd"]["proto"] == "tcp udp"
+    assert save_forward_protocol("fwd", "tcp udp") is False
+    with pytest.raises(ValueError, match="bad protocol"):
+        save_forward_protocol("fwd", "")
+    state["fwd"]["target"] = "SNAT"
+    assert save_forward_protocol("fwd", "tcp udp") is True
+    assert state["fwd"]["target"] == "DNAT"
+    assert save_forward_protocol("fwd", "tcp udp") is False
+
+    # An existing forward whose device is no longer in inventory can still be updated in place.
+    state["fwd"]["dest_ip"] = "10.200.0.9"
+    assert save_forward_update(
+        "fwd",
+        {
+            "name": "web2",
+            "dest_ip": "10.200.0.9",
+            "src_dport": "80",
+            "dest_port": "8081",
+            "proto": "tcp",
+        },
+    )
+    assert state["fwd"]["name"] == "web2"
+    assert state["fwd"]["dest_port"] == "8081"
+
+    assert save_forward_delete(added) is True
+    assert added not in state
+    assert save_forward_delete(added) is False
+    assert "stock" in state

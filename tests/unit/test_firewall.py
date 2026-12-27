@@ -3,7 +3,6 @@ from ezui.core.firewall import forwardings, redirects, rules, zones
 from ezui.core.firewall.forwardings import forwarding_name, forwarding_section
 from ezui.core.firewall.logic import (
     _redirect_fields_for,
-    _sync_redirects,
     device_rule_fields,
     forwarding_plan,
     global_rule_fields,
@@ -142,8 +141,6 @@ def test_firewall_fields_reject_controls_before_stripping():
                 "src_mac": "02:00:00:00:00:01\n",
             }
         )
-    with pytest.raises(ValueError, match="bad name"):
-        _sync_redirects([], "wan\n")
 
 
 def test_port_list_and_proto():

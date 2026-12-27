@@ -475,7 +475,7 @@ class Child:
             raise _policy_error(
                 exc,
                 self.id,
-                "Child saved, but its restrictions could not be applied. Retry Save.",
+                "Child saved, but its restrictions could not be applied. Try again.",
                 saved=True,
             ) from exc
         self._device_macs = macs
@@ -525,7 +525,7 @@ class Child:
             raise _policy_error(
                 exc,
                 self.id,
-                "Mode saved, but its restrictions could not be applied. Retry Save.",
+                "Mode saved, but its restrictions could not be applied. Try again.",
                 saved=True,
             ) from exc
         self._policy_applied = True
@@ -697,6 +697,72 @@ class Child:
         self._last_blocked = True
 
 
+def _valid_days(days: list[int]) -> list[int]:
+    if not isinstance(days, list) or not days:
+        raise ValueError("bad schedule days")
+    clean = []
+    for day in days:
+        if type(day) is not int or day not in range(7):
+            raise ValueError("bad schedule days")
+        if day in clean:
+            raise ValueError("bad schedule days")
+        clean.append(day)
+    return sorted(clean)
+
+
+def _schedule_target(days: list[int], start: str, end: str) -> tuple[str, str, list[int]]:
+    clean = _valid_days(days)
+    window = Window.parse(str(start or ""), str(end or ""))
+    start_wire, end_wire = window.wire()
+    return start_wire, end_wire, clean
+
+
+def _schedule_minutes(value: str, *, end: bool = False) -> int:
+    return _minutes(_parse_clock(value), end=end)
+
+
+def _merge_schedule_rows(rows: list[dict]) -> list[dict]:
+    windows: dict[tuple[str, str], set[int]] = {}
+    for row in rows:
+        start, end, days = _schedule_target(row["days"], row["start"], row["end"])
+        windows.setdefault((start, end), set()).update(days)
+    merged = [
+        {"days": sorted(days), "start": start, "end": end} for (start, end), days in windows.items()
+    ]
+    merged.sort(
+        key=lambda row: (
+            _schedule_minutes(row["start"]),
+            _schedule_minutes(row["end"], end=True),
+            tuple(row["days"]),
+        )
+    )
+    return merged
+
+
+def _schedule_rows(schedule: dict[int, list[Window]]) -> list[dict]:
+    return _merge_schedule_rows(schedule_to_rows(schedule))
+
+
+def _rows_schedule(rows: list[dict]) -> dict[int, list[Window]]:
+    return schedule_from_rows(_merge_schedule_rows(rows))
+
+
+def _find_schedule_row(rows: list[dict], target: tuple[str, str, list[int]]) -> int | None:
+    start, end, days = target
+    for index, row in enumerate(rows):
+        if row["start"] == start and row["end"] == end and sorted(set(row["days"])) == days:
+            return index
+    return None
+
+
+def _same_device(left: Device, right: Device) -> bool:
+    if left.match != right.match:
+        return False
+    if left.match == "mac":
+        return left.mac == right.mac
+    return left.hostname == right.hostname
+
+
 class ParentalControl:
     def __init__(self) -> None:
         self.children: dict[str, Child] = {}
@@ -728,24 +794,13 @@ class ParentalControl:
         self.children[candidate.id] = candidate
 
     @_policy_locked
-    def update_child(
-        self,
-        child_id: str,
-        *,
-        name: str | None = None,
-        schedule: dict[int, list[Window]] | None = None,
-        devices: list[Device] | None = None,
-    ) -> Child | None:
-        """Update only the supplied fields of one existing child."""
+    def _change_child(self, child_id: str, update) -> Child | None:
         child = self.children.get(child_id)
         if child is None:
             return None
-        candidate = dataclass_replace(
-            child,
-            name=name if name is not None else child.name,
-            schedule=schedule if schedule is not None else child.schedule,
-            devices=devices if devices is not None else child.devices,
-        )
+        candidate = update(child)
+        if candidate is child:
+            return child
         if (
             candidate.name == child.name
             and candidate.schedule == child.schedule
@@ -755,6 +810,133 @@ class ParentalControl:
             return child
         self.save_child(candidate)
         return candidate
+
+    @_policy_locked
+    def rename_child(self, child_id: str, name: str) -> Child | None:
+        if not isinstance(name, str):
+            raise ValueError("bad child name")
+        return self._change_child(child_id, lambda child: dataclass_replace(child, name=name))
+
+    @_policy_locked
+    def add_schedule_window(
+        self, child_id: str, days: list[int], start: str, end: str
+    ) -> Child | None:
+        target = _schedule_target(days, start, end)
+
+        def update(child: Child) -> Child:
+            rows = _schedule_rows(child.schedule)
+            key = (target[0], target[1])
+            merged = False
+            for row in rows:
+                if (row["start"], row["end"]) == key:
+                    row["days"] = sorted(set(row["days"]) | set(target[2]))
+                    merged = True
+                    break
+            if not merged:
+                rows.append({"days": sorted(set(target[2])), "start": target[0], "end": target[1]})
+            return dataclass_replace(child, schedule=_rows_schedule(rows))
+
+        return self._change_child(child_id, update)
+
+    @_policy_locked
+    def update_schedule_window(
+        self,
+        child_id: str,
+        old_days: list[int],
+        old_start: str,
+        old_end: str,
+        days: list[int],
+        start: str,
+        end: str,
+    ) -> Child | None:
+        old = _schedule_target(old_days, old_start, old_end)
+        new = _schedule_target(days, start, end)
+
+        def update(child: Child) -> Child:
+            rows = _schedule_rows(child.schedule)
+            index = _find_schedule_row(rows, old)
+            if index is None:
+                if _find_schedule_row(rows, new) is not None:
+                    return child
+                raise ValueError("schedule window was not found")
+            rows[index] = {
+                "days": sorted(set(new[2])),
+                "start": new[0],
+                "end": new[1],
+            }
+            return dataclass_replace(child, schedule=_rows_schedule(rows))
+
+        return self._change_child(child_id, update)
+
+    @_policy_locked
+    def delete_schedule_window(
+        self, child_id: str, days: list[int], start: str, end: str
+    ) -> Child | None:
+        target = _schedule_target(days, start, end)
+
+        def update(child: Child) -> Child:
+            rows = _schedule_rows(child.schedule)
+            index = _find_schedule_row(rows, target)
+            if index is None:
+                return child
+            del rows[index]
+            return dataclass_replace(child, schedule=_rows_schedule(rows))
+
+        return self._change_child(child_id, update)
+
+    @_policy_locked
+    def add_device(
+        self,
+        child_id: str,
+        *,
+        label: str,
+        match: str,
+        mac: str = "",
+        hostname: str = "",
+    ) -> Child | None:
+        device = Device(
+            label=label,
+            match=match,
+            mac=mac or None,
+            hostname=hostname or None,
+        )
+
+        def update(child: Child) -> Child:
+            if any(_same_device(existing, device) for existing in child.devices):
+                return child
+            return dataclass_replace(child, devices=[*child.devices, device])
+
+        return self._change_child(child_id, update)
+
+    @_policy_locked
+    def remove_device(
+        self,
+        child_id: str,
+        *,
+        label: str,
+        match: str,
+        mac: str = "",
+        hostname: str = "",
+    ) -> Child | None:
+        device = Device(
+            label=label,
+            match=match,
+            mac=mac or None,
+            hostname=hostname or None,
+        )
+
+        def update(child: Child) -> Child:
+            index = next(
+                (number for number, existing in enumerate(child.devices) if existing == device),
+                None,
+            )
+            if index is None:
+                return child
+            devices = list(child.devices)
+            del devices[index]
+            return dataclass_replace(child, devices=devices)
+
+        return self._change_child(child_id, update)
 
     @_policy_locked
     def set_mode(self, child_ids: list[str], mode: str) -> None:

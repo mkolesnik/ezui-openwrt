@@ -3,7 +3,7 @@
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from ezui.core import adblock as adblock_core
@@ -28,8 +28,7 @@ def _pause(paused: bool) -> None:
         adblock_core.resume()
 
 
-def _flag(form: dict, key: str) -> bool:
-    value = form.get(key)
+def _flag(value) -> bool:
     if value not in {"0", "1"}:
         raise ValueError("Ad blocking setting was not changed. Reload and try again.")
     return value == "1"
@@ -58,6 +57,13 @@ def _page(request: Request, sess: Session, error: str = "", status: int = 200):
 
 async def _error_page(request: Request, sess: Session, error: str, status: int = 400):
     return await run_in_threadpool(_page, request, sess, error, status)
+
+
+async def _value_error(request: Request, sess: Session, exc: ValueError):
+    message = str(exc)
+    if async_submit.wants_async(request):
+        return async_submit.submit_error(request, message)
+    return async_submit.submit_error(request, message, await _error_page(request, sess, message))
 
 
 @router.get("/adblock", response_class=HTMLResponse)
@@ -99,7 +105,7 @@ async def post_enabled(
     data = _form(form)
     await common.check_csrf_async(sess, data)
     try:
-        enabled = _flag(data, "enabled")
+        enabled = _flag(data.get("enabled"))
     except ValueError as exc:
         return async_submit.submit_error(request, str(exc))
     try:
@@ -109,12 +115,10 @@ async def post_enabled(
             request, sess.csrf, exc, "/adblock/restart", "/adblock"
         )
     except uci.ConflictError as exc:
-        return async_submit.submit_error(
-            request, f"Changes not saved. {exc}. Inspect UCI state over SSH before retrying Save."
-        )
+        return async_submit.submit_error(request, f"Changes not saved. {exc}. Inspect UCI state.")
     if changed:
         tasks.add_task(adblock_core.restart)
-    return RedirectResponse("/adblock", status_code=303)
+    return async_submit.submit_ok(request, "/adblock")
 
 
 def _pause_redirect(request: Request) -> str:
@@ -130,14 +134,14 @@ async def post_pause(request: Request, sess: Session = Depends(common.require_ad
     form = _form(await request.form())
     await common.check_csrf_async(sess, form)
     try:
-        paused = _flag(form, "paused")
+        paused = _flag(form.get("paused"))
     except ValueError as exc:
         return async_submit.submit_error(request, str(exc))
     try:
         await run_in_threadpool(_pause, paused)
     except ApplicationError as exc:
         return async_submit.application_failure(request, sess.csrf, exc, "", "/adblock")
-    return RedirectResponse(_pause_redirect(request), status_code=303)
+    return async_submit.submit_ok(request, _pause_redirect(request))
 
 
 @router.post("/adblock/restart")
@@ -157,50 +161,49 @@ async def post_restart(
     return async_submit.submit_ok(request, "/adblock")
 
 
-@router.post("/adblock/global")
-async def post_global(
+@router.post("/adblock/global/action")
+async def post_global_action(
     request: Request, tasks: BackgroundTasks, sess: Session = Depends(common.require_admin)
 ):
     posted = await request.form()
     data = _form(posted)
     await common.check_csrf_async(sess, data)
-    key_value = data.get("pollinations_key")
-    try:
-        ai_descriptions = _flag(data, "ai_descriptions")
-        new_key = await run_in_threadpool(feeds.check_ai_settings, ai_descriptions, key_value)
-    except ValueError as exc:
-        message = str(exc)
-        if async_submit.wants_async(request):
-            return async_submit.submit_error(request, message)
-        return async_submit.submit_error(
-            request, message, await _error_page(request, sess, message)
-        )
-    try:
-        changed = await run_in_threadpool(
-            adblock_core.save_global, data.get("safesearch") == "1", data.get("nftforce") == "1"
-        )
-    except ApplicationError as exc:
-        return async_submit.application_failure(
-            request, sess.csrf, exc, "/adblock/restart", "/adblock"
-        )
-    except uci.ConflictError as exc:
-        return async_submit.submit_error(
-            request, f"Changes not saved. {exc}. Inspect UCI state over SSH before retrying Save."
-        )
-    try:
-        await run_in_threadpool(feeds.apply_ai_settings, ai_descriptions, new_key)
-    except ValueError as exc:
+    action = str(data.get("action") or "")
+    if action == "flag":
+        try:
+            flag = str(data.get("flag") or "")
+            if flag not in {"safesearch", "nftforce"}:
+                raise ValueError("Ad blocking setting was not changed. Reload and try again.")
+            enabled = _flag(data.get("value"))
+        except ValueError as exc:
+            return async_submit.submit_error(request, str(exc))
+        try:
+            changed = await run_in_threadpool(adblock_core.save_global_flag, flag, enabled)
+        except ApplicationError as exc:
+            return async_submit.application_failure(
+                request, sess.csrf, exc, "/adblock/restart", "/adblock"
+            )
+        except uci.ConflictError as exc:
+            return async_submit.submit_error(
+                request, f"Changes not saved. {exc}. Inspect UCI state."
+            )
         if changed:
             tasks.add_task(adblock_core.restart)
-        message = str(exc)
-        if async_submit.wants_async(request):
-            return async_submit.submit_error(request, message)
-        return async_submit.submit_error(
-            request, message, await _error_page(request, sess, message)
-        )
-    if changed:
-        tasks.add_task(adblock_core.restart)
-    return async_submit.submit_ok(request, "/adblock")
+        return async_submit.submit_ok(request, "/adblock")
+    if action == "ai":
+        try:
+            ai_descriptions = _flag(data.get("ai_descriptions"))
+            new_key = await run_in_threadpool(
+                feeds.check_ai_settings, ai_descriptions, data.get("pollinations_key")
+            )
+        except ValueError as exc:
+            return await _value_error(request, sess, exc)
+        try:
+            await run_in_threadpool(feeds.apply_ai_settings, ai_descriptions, new_key)
+        except ValueError as exc:
+            return await _value_error(request, sess, exc)
+        return async_submit.submit_ok(request, "/adblock")
+    return await _value_error(request, sess, ValueError("unknown Ad blocking action"))
 
 
 @router.post("/adblock/feeds")
@@ -219,16 +222,9 @@ async def post_settings(
             request, sess.csrf, exc, "/adblock/restart", "/adblock"
         )
     except uci.ConflictError as exc:
-        return async_submit.submit_error(
-            request, f"Changes not saved. {exc}. Inspect UCI state over SSH before retrying Save."
-        )
+        return async_submit.submit_error(request, f"Changes not saved. {exc}. Inspect UCI state.")
     except (ValueError, RuntimeError) as exc:
-        message = str(exc)
-        if async_submit.wants_async(request):
-            return async_submit.submit_error(request, message)
-        return async_submit.submit_error(
-            request, message, await _error_page(request, sess, message)
-        )
+        return await _value_error(request, sess, ValueError(str(exc)))
     if changed:
         tasks.add_task(adblock_core.restart)
     return async_submit.submit_ok(request, "/adblock")
@@ -241,17 +237,12 @@ async def post_feed_refresh(request: Request, sess: Session = Depends(common.req
     try:
         await run_in_threadpool(feeds.refresh_descriptions)
     except ValueError as exc:
-        message = str(exc)
-        if async_submit.wants_async(request):
-            return async_submit.submit_error(request, message)
-        return async_submit.submit_error(
-            request, message, await _error_page(request, sess, message)
-        )
+        return await _value_error(request, sess, exc)
     return async_submit.submit_ok(request, "/adblock")
 
 
-@router.post("/adblock/names/{kind}")
-async def post_name(
+@router.post("/adblock/names/{kind}/action")
+async def post_name_action(
     kind: str,
     request: Request,
     tasks: BackgroundTasks,
@@ -261,18 +252,19 @@ async def post_name(
     form = _form(posted)
     await common.check_csrf_async(sess, form)
     try:
-        listed = [str(item) for item in posted.getlist("domains") if str(item).strip()]
-        if await run_in_threadpool(adblock_core.save_name_list, kind, listed):
-            tasks.add_task(adblock_core.restart)
+        changed = await run_in_threadpool(
+            adblock_core.save_name_action,
+            kind,
+            str(form.get("action") or ""),
+            domain=str(form.get("domain") or ""),
+            old=str(form.get("old") or ""),
+        )
     except ApplicationError as exc:
         return async_submit.application_failure(
             request, sess.csrf, exc, "/adblock/restart", "/adblock"
         )
     except (ValueError, RuntimeError) as exc:
-        message = str(exc)
-        if async_submit.wants_async(request):
-            return async_submit.submit_error(request, message)
-        return async_submit.submit_error(
-            request, message, await _error_page(request, sess, message)
-        )
+        return await _value_error(request, sess, ValueError(str(exc)))
+    if changed:
+        tasks.add_task(adblock_core.restart)
     return async_submit.submit_ok(request, "/adblock")

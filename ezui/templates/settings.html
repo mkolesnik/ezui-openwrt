@@ -3,7 +3,7 @@
 {% import "_icons.html" as i %}
 {% block body %}
 {% macro ssh_key_row(key) -%}
-<li class="ssh-key{% if key and not key.enabled %} is-disabled{% endif %}" data-set data-key-kind="{{ 'existing' if key else 'new' }}"{% if key %} data-key-index="{{ key.index }}" data-key-fp="{{ key.fingerprint }}" data-key-comment="{{ key.comment }}" data-key-type="{{ key.key_type }}" data-key-options="{{ key.options }}" data-key-expiry="{{ key.expires_at }}" data-key-special="{{ '1' if key.special else '0' }}" data-key-blob="{{ key.blob }}"{% endif %} data-key-timer-choice="{{ 'keep' if key and key.expires_at else '' }}">
+<li class="ssh-key{% if key and not key.enabled %} is-disabled{% endif %}" data-set{% if key %} data-key-index="{{ key.index }}" data-key-fp="{{ key.fingerprint }}" data-key-comment="{{ key.comment }}" data-key-type="{{ key.key_type }}" data-key-options="{{ key.options }}" data-key-expiry="{{ key.expires_at }}" data-key-special="{{ '1' if key.special else '0' }}" data-key-blob="{{ key.blob }}"{% endif %}>
   <div class="ssh-key-main">
     <button type="button" class="ssh-disclosure" data-key-disclosure aria-expanded="false" aria-label="{{ t('settings.ssh_show_key') }}">&gt;</button>
     <label class="switch ssh-key-toggle" title="{{ t('settings.ssh_disable_key') if key and key.enabled else t('settings.ssh_enable_key') }}">
@@ -26,7 +26,6 @@
       <button type="button" class="icon icon-x" data-key-expiry-close aria-label="{{ t('common.cancel') }}" title="{{ t('common.cancel') }}">{{ i.cancel() }}</button>
     </div>
     <div class="ssh-expiry-form" data-key-expiry-form>
-      <p class="hint" data-key-expiry-enable-note>{{ t('settings.ssh_setting_timer_enables') }}</p>
       <p class="hint warning-text" data-key-expiry-last-note>{{ t('settings.ssh_only_key_timer_warning') }}</p>
       <span class="ssh-preset-unit ssh-temp-label">{{ t('settings.ssh_temp_for') }}</span>
       <div class="ssh-preset ssh-preset-days" role="group" aria-label="{{ t('settings.ssh_days') }}">
@@ -56,25 +55,29 @@
 {% elif restore_restart.state in ['pending', 'requested'] %}
 <p class="flash">{{ t('settings.restore_pending_flash') }}</p>
 {% endif %}
-<form class="card set" id="general-form" method="post" action="/settings/general" data-edit-card="{{ t('common.saving_changes') }}">
+<form class="card set immediate" id="general-form" method="post" action="/settings/general/action" data-wait-save="{{ t('common.saving_changes') }}">
   {{ m.csrf(csrf) }}
   <div class="card-head">
     <h2>{{ t('settings.general') }}</h2>
-    <div class="card-tools">
-      {{ m.edit_tools('set') }}
-    </div>
   </div>
-  <label><span>{{ t('settings.hostname') }}</span><input id="hostname" name="hostname" value="{{ data.hostname }}" maxlength="63" pattern="[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?" autocapitalize="off" spellcheck="false"><b class="readout" data-host-view>{{ data.hostname }}</b></label>
+  <div class="edit-field hostname-row" data-edit-field="hostname">
+    <span class="edit-label">{{ t('settings.hostname') }}</span>
+    <span class="edit-body">
+      <b class="readout" data-host-view>{{ data.hostname }}</b>
+      <input id="hostname" name="hostname" value="{{ data.hostname }}" maxlength="63" pattern="[A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?" autocapitalize="off" spellcheck="false">
+    </span>
+    {{ m.field_edit_actions() }}
+  </div>
   <div class="toggle">
     <div class="toggle-head">
-      <label class="mode"><span class="switch"><input type="checkbox" id="cast-discovery" name="cast_discovery" value="1" {% if data.cast_discovery %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.cast_label') }}</span></label>
+      <label class="mode"><span class="switch"><input type="checkbox" id="cast-discovery" name="cast_discovery" value="1" data-setting="cast_discovery" {% if data.cast_discovery %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.cast_label') }}</span></label>
       {{ m.help_note('cast-discovery-note', t('settings.about_cast')) }}
     </div>
     <p class="hint hidden" id="cast-discovery-note">{{ t('settings.cast_hint_1') }}<br>{{ t('settings.cast_hint_2') }}<br>{{ t('settings.cast_hint_3') }}</p>
   </div>
   <div class="toggle">
     <div class="toggle-head">
-      <label class="mode"><span class="switch"><input type="checkbox" id="auto-update" name="auto_update" value="1" {% if data.auto_update %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.auto_update_label') }}</span></label>
+      <label class="mode"><span class="switch"><input type="checkbox" id="auto-update" name="auto_update" value="1" data-setting="auto_update" {% if data.auto_update %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.auto_update_label') }}</span></label>
       {{ m.help_note('auto-update-note', t('settings.about_auto_update')) }}
     </div>
     <p class="hint hidden" id="auto-update-note">{{ t('settings.auto_update_hint_1') }}<br>{{ t('settings.auto_update_hint_2') }}<br>{{ t('settings.auto_update_hint_3') }}<br>{{ t('settings.auto_update_hint_4') }}</p>
@@ -133,14 +136,14 @@
   </div>
   <div class="toggle">
     <div class="toggle-head">
-      <label class="mode"><span class="switch"><input type="checkbox" id="trusted-rebind-domains" name="trusted_rebind_domains" value="1" {% if data.trusted_rebind_domains %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.rebind_domains_label') }}</span></label>
+      <label class="mode"><span class="switch"><input type="checkbox" id="trusted-rebind-domains" name="trusted_rebind_domains" value="1" data-setting="trusted_rebind_domains" {% if data.trusted_rebind_domains %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.rebind_domains_label') }}</span></label>
       {{ m.help_note('rebind-domains-note', t('settings.about_rebind_domains')) }}
     </div>
     <p class="hint hidden" id="rebind-domains-note">{{ t('settings.rebind_domains_hint_1') }}<br>{{ t('settings.rebind_domains_hint_2') }}<br>{{ t('settings.rebind_domains_hint_3') }}</p>
   </div>
   <div class="toggle">
     <div class="toggle-head">
-      <label class="mode"><span class="switch"><input type="checkbox" id="ssh-on" name="ssh" value="1" {% if data.ssh %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.ssh_access') }}</span></label>
+      <label class="mode"><span class="switch"><input type="checkbox" id="ssh-on" name="ssh" value="1" data-setting="ssh" {% if data.ssh %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.ssh_access') }}</span></label>
       {{ m.help_note('ssh-access-note', t('settings.about_ssh')) }}
     </div>
     <p class="hint hidden" id="ssh-access-note">{{ t('settings.ssh_hint_1') }}<br>{{ t('settings.ssh_hint_2') }}</p>
@@ -148,7 +151,7 @@
   <div class="toggle-card{% if not data.ssh %} hidden{% endif %}" data-ssh-dependent>
     <div class="toggle">
       <div class="toggle-head">
-        <label class="mode"><span class="switch"><input type="checkbox" id="ssh-password" name="ssh_password" value="1" {% if data.ssh_password %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.ssh_password_login') }}</span></label>
+        <label class="mode"><span class="switch"><input type="checkbox" id="ssh-password" name="ssh_password" value="1" data-setting="ssh_password" {% if data.ssh_password %}checked{% endif %}><i></i></span> <span class="toggle-label">{{ t('settings.ssh_password_login') }}</span></label>
         {{ m.help_note('ssh-password-note', t('settings.about_ssh_password')) }}
       </div>
       <p class="hint hidden" id="ssh-password-note">{{ t('settings.ssh_password_hint_1') }}<br>{{ t('settings.ssh_password_hint_2') }}</p>
@@ -179,33 +182,31 @@
     </div>
   </div>
 </form>
-<form class="card set" id="password-form" method="post" action="/settings/password" data-edit-card="{{ t('common.saving_changes') }}">
+<form class="card set immediate" id="password-form" method="post" action="/settings/password" data-wait-save="{{ t('common.saving_changes') }}">
   {{ m.csrf(csrf) }}
   <div class="card-head">
     <h2>{{ t('settings.password') }}</h2>
-    <div class="card-tools">
-      {{ m.edit_tools('set') }}
-    </div>
   </div>
-  <label class="pw-current"><span>{{ t('settings.current_password') }}</span><span class="pw-field">{% if data.password_set %}<input type="password" name="current" autocomplete="current-password"><button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button><b class="readout pw-mask">********</b>{% else %}<b class="readout pw-empty">{{ t('settings.empty') }}</b>{% endif %}</span></label>
-  <label><span>{{ t('settings.new_password') }}</span><span class="pw-field"><input type="password" id="new-pass" name="new" autocomplete="new-password" minlength="8" maxlength="128"><button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button></span></label>
-  <ul class="pw-rules" data-pw-rules="new-pass">
-    <li data-need="len">{{ t('settings.pw_len') }}</li>
-    <li data-need="num">{{ t('settings.pw_num') }}</li>
-    <li data-need="spec">{{ t('settings.pw_spec') }}</li>
-  </ul>
-  <label><span>{{ t('settings.repeat_password') }}</span><span class="pw-field"><input type="password" id="new-pass-2" autocomplete="new-password" maxlength="128"><button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button></span></label>
-  <ul class="pw-rules" data-pw-rules="new-pass-2" data-pw-match="new-pass">
-    <li data-need="match">{{ t('settings.pw_match') }}</li>
-  </ul>
+  <div class="pw-current"><span>{{ t('settings.current_password') }}</span><span class="pw-field">{% if data.password_set %}<input type="password" name="current" autocomplete="current-password"><button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button>{% else %}<b class="readout pw-empty">{{ t('settings.empty') }}</b>{% endif %}</span>{{ m.field_edit_actions(t('settings.change_password')) }}</div>
+  <div class="toggle-card password-edit-card hidden" data-password-edit-card>
+    <label><span>{{ t('settings.new_password') }}</span><span class="pw-field"><input type="password" id="new-pass" name="new" autocomplete="new-password" minlength="8" maxlength="128"><button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button></span></label>
+    <ul class="pw-rules" data-pw-rules="new-pass">
+      <li data-need="len">{{ t('settings.pw_len') }}</li>
+      <li data-need="num">{{ t('settings.pw_num') }}</li>
+      <li data-need="spec">{{ t('settings.pw_spec') }}</li>
+    </ul>
+    <label><span>{{ t('settings.repeat_password') }}</span><span class="pw-field"><input type="password" id="new-pass-2" autocomplete="new-password" maxlength="128"><button type="button" class="icon eye" aria-label="{{ t('common.show_password') }}">{{ i.eye() }}</button></span></label>
+    <ul class="pw-rules" data-pw-rules="new-pass-2" data-pw-match="new-pass">
+      <li data-need="match">{{ t('settings.pw_match') }}</li>
+    </ul>
+  </div>
 </form>
-<form class="card set" id="time-settings" method="post" action="/settings/time" data-edit-card="{{ t('common.saving_changes') }}">
+<form class="card set immediate" id="time-settings" method="post" action="/settings/time" data-wait-save="{{ t('common.saving_changes') }}">
   {{ m.csrf(csrf) }}
   <div class="card-head">
     <h2>{{ t('settings.time_settings') }}</h2>
     <div class="card-tools">
       <button type="button" class="quiet with-ico" id="sync-time" aria-label="{{ t('settings.sync') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('settings.sync') }}</span></button>
-      {{ m.edit_tools('set') }}
     </div>
   </div>
   <label><span>{{ t('settings.week_starts') }}</span>
@@ -213,21 +214,24 @@
       <option value="sun" {% if data.week_start == 'sun' %}selected{% endif %}>{{ t('day.full.6') }}</option>
       <option value="mon" {% if data.week_start == 'mon' %}selected{% endif %}>{{ t('day.full.0') }}</option>
     </select>
-    <b class="readout" data-week-view>{{ t('day.full.6') if data.week_start == 'sun' else t('day.full.0') }}</b>
   </label>
   <input type="hidden" name="client_ms" id="client-ms" value="">
   <div class="field">
     <span>{{ t('settings.date_time') }}</span>
     <b id="clock-now"></b>
   </div>
-  <label><span>{{ t('settings.timezone') }}</span>
-    <span class="tz-pick">
-      <select id="tz-trunk" aria-label="{{ t('settings.region') }}"></select>
-      <select id="tz-city" aria-label="{{ t('settings.city') }}"></select>
+  <div class="edit-field" data-edit-field="timezone">
+    <span class="edit-label">{{ t('settings.timezone') }}</span>
+    <span class="edit-body">
+      <b class="readout" data-zone-view>{{ data.timezone | replace('_', ' ') }}</b>
+      <span class="tz-pick">
+        <select id="tz-trunk" aria-label="{{ t('settings.region') }}"></select>
+        <select id="tz-city" aria-label="{{ t('settings.city') }}"></select>
+      </span>
+      <input type="hidden" name="timezone" id="timezone" value="{{ data.timezone }}">
     </span>
-    <input type="hidden" name="timezone" id="timezone" value="{{ data.timezone }}">
-    <b class="readout" data-zone-view>{{ data.timezone | replace('_', ' ') }}</b>
-  </label>
+    {{ m.field_edit_actions() }}
+  </div>
   <script type="application/json" id="tz-catalog">{{ data.timezones | tojson }}</script>
 </form>
 <section class="card" id="operations-advanced">

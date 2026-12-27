@@ -1,10 +1,3 @@
-document.querySelectorAll("[data-policy-toggle]").forEach((box) => {
-  const value = box.closest(".toggle").querySelector("[data-policy-value]");
-  box.addEventListener("change", () => {
-    value.value = box.checked ? "ACCEPT" : "REJECT";
-  });
-});
-
 function pinnedZones() {
   const node = document.getElementById("firewall-pinned");
   if (!node) return {};
@@ -57,9 +50,7 @@ function fillRuleDevices() {
     }
     const blank = zoneTo
       ? `<option value="">${escAttr(t("common.this_router"))}</option><option value="*"${current === "*" ? " selected" : ""}>${escAttr(t("common.any_device"))}</option>`
-      : zoneRule
-        ? `<option value="">${escAttr(t("common.any_device"))}</option>`
-        : `<option value="">${escAttr(t("common.any_device"))}</option>`;
+      : `<option value="">${escAttr(t("common.any_device"))}</option>`;
     const ips = list.map((item) => String(item).split(" ")[0]);
     const extra =
       current && current !== "*" && !ips.includes(current)
@@ -85,166 +76,78 @@ function zoneForIp(ip) {
 }
 window.zoneForIp = zoneForIp;
 
-fillRuleDevices();
-function bindFirewallEditHints() {
-  document.querySelectorAll("form.card[action*='/firewall/zones/']").forEach((form) => {
-    if (form.dataset.fwHintBound) return;
-    form.dataset.fwHintBound = "1";
-    form.querySelectorAll("table[data-add]").forEach((table) => {
-      table.addEventListener("click", (event) => {
-        if (form.classList.contains("editing")) return;
-        if (!event.target.closest("tr[data-draft], tr[data-more], [data-rule-submit], [data-form-submit]")) return;
-        window.toast(t("firewall.tap_edit"));
-      });
-    });
-  });
-}
-bindFirewallEditHints();
-
-
-function captureFirewallRows(table) {
-  return [...table.querySelectorAll("tr[data-set]")].map((row) => {
-    const record = { dataset: { ...row.dataset } };
-    if (table.id === "ports") {
-      const tcp = row.children[4]?.querySelector("[data-tcp]");
-      const udp = row.children[4]?.querySelector("[data-udp]");
-      record.proto =
-        tcp || udp ? protoValue(!!tcp?.checked, !!udp?.checked) : row.dataset.proto || "";
-    }
-    return record;
-  });
+function syncPolicyValue(box) {
+  const value = box.closest(".toggle")?.querySelector("[data-policy-value]");
+  if (value) value.value = box.checked ? "ACCEPT" : "REJECT";
+  return value;
 }
 
-function captureFirewallCard(form) {
-  return {
-    fields: window.captureCardFields(form),
-    tables: [...form.querySelectorAll("table[data-add]")].map((table, index) => ({
-      index,
-      rows: captureFirewallRows(table),
-    })),
-  };
-}
-
-function makeFirewallRow(table, record) {
-  const row = document.createElement("tr");
-  row.dataset.set = "";
-  Object.entries(record.dataset).forEach(([key, value]) => {
-    if (key !== "set") row.dataset[key] = value;
-  });
-  const kind = firewallEditKind(table);
-  const wan = kind === "net" && isWanRuleTable(table);
-  const cells = wan ? 5 : 6;
-  row.innerHTML = `${"<td></td>".repeat(cells - 1)}<td class="act"></td>`;
-  row.lastElementChild.innerHTML = rowViewButtons();
-  if (kind === "net") {
-    row.children[0].textContent = record.dataset.ruleName || "";
-    if (wan) {
-      row.children[1].textContent = zoneToText(
-        record.dataset.ruleDest,
-        record.dataset.destIp,
-        "",
-      );
-      row.children[2].textContent = record.dataset.destPort || "";
-      setAllowCell(row.children[3], record.dataset.target || "");
-    } else {
-      row.children[1].textContent = record.dataset.srcIp || ZONE_DEVICES;
-      row.children[2].textContent = zoneToText(
-        record.dataset.ruleDest,
-        record.dataset.destIp,
-        portColumn(table) ? "" : record.dataset.destPort,
-      );
-      if (portColumn(table)) {
-        row.children[3].textContent = record.dataset.destPort || "";
-        setAllowCell(row.children[4], record.dataset.target || "");
-      } else {
-        setAllowCell(row.children[3], record.dataset.target || "");
-      }
-    }
-  } else if (kind === "global") {
-    row.children[0].textContent = record.dataset.ruleName || "";
-    row.children[1].textContent = networkOptionLabel(table, 1, record.dataset.ruleSrc || "*");
-    row.children[2].textContent = networkOptionLabel(table, 2, record.dataset.ruleDest || "*");
-    row.children[3].textContent = record.dataset.destPort || "";
-    setAllowCell(row.children[4], record.dataset.target || "");
-  } else if (kind === "device") {
-    row.children[0].textContent = record.dataset.ruleName || "";
-    row.children[1].textContent = record.dataset.srcIp || record.dataset.srcMac || ZONE_DEVICES;
-    row.children[2].textContent = record.dataset.destIp || ZONE_DEVICES;
-    row.children[3].textContent = record.dataset.destPort || "";
-    setAllowCell(row.children[4], record.dataset.target || "");
-  } else if (kind === "port") {
-    const bits = protoBits(record.proto || record.dataset.proto || "");
-    row.children[0].textContent = record.dataset.name || "";
-    row.children[1].textContent = record.dataset.device || record.dataset.destIp || "";
-    row.children[2].textContent = record.dataset.srcDport || "";
-    row.children[3].textContent = record.dataset.destPort || "";
-    row.children[4].innerHTML = protoCell(bits.tcp, bits.udp);
+function submitZoneAction(form, fields) {
+  if (!form || typeof window.submitAction !== "function") return null;
+  if (form.dataset.submitting === "1" || form.dataset.applicationPending) {
+    window.toast(t("common.saving_changes"));
+    return null;
   }
-  markMarquees(row);
-  return row;
+  return window.submitAction(form, form.getAttribute("action"), fields, {
+    waitMessage: form.dataset.waitSave || t("firewall.saving_settings"),
+    refresh: true,
+    syncCards: true,
+    onFailure: window.actionFailureRefresh?.(form),
+  });
 }
 
-function resetFirewallDraft(table) {
-  table.querySelectorAll("tr[data-draft], tr[data-more]").forEach((draft) => {
-    draft.querySelectorAll("input").forEach((field) => {
-      if (field.type === "checkbox") {
-        field.checked = false;
+function initFirewallForm(form) {
+  if (!form || form.dataset.firewallBound === "1") return;
+  form.dataset.firewallBound = "1";
+  form.querySelectorAll("[data-policy-toggle]").forEach((box) => {
+    const value = syncPolicyValue(box);
+    if (value) value.value = box.checked ? "ACCEPT" : "REJECT";
+  });
+  form.addEventListener("submit", (event) => event.preventDefault());
+  form.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    if (target.matches("[data-policy-toggle]")) {
+      if (form.dataset.submitting === "1" || form.dataset.applicationPending) {
+        target.checked = !target.checked;
+        window.toast(t("common.saving_changes"));
         return;
       }
-      field.value = "";
-      delete field.dataset.edited;
-    });
-    draft.querySelectorAll("select").forEach((select) => {
-      const reject = [...select.options].find((option) => option.value === "REJECT");
-      select.selectedIndex = reject ? reject.index : 0;
-      delete select.dataset.keep;
-    });
-    draft.querySelectorAll(".bad").forEach((field) => field.classList.remove("bad"));
-  });
-  if (table.id === "ports") {
-    const draft = table.querySelector("tr[data-more]");
-    const tcp = draft?.querySelector("[data-tcp]");
-    const udp = draft?.querySelector("[data-udp]");
-    if (tcp) tcp.checked = true;
-    if (udp) udp.checked = false;
-    const preset = draft?.querySelector("[data-redir-preset]");
-    if (preset) preset.selectedIndex = 0;
-    const nameInput = draft?.querySelector("[data-redir-name]");
-    if (nameInput) {
-      nameInput.value = "";
-      nameInput.classList.add("hidden");
-      nameInput.classList.remove("bad");
-      delete nameInput.dataset.edited;
+      const value = syncPolicyValue(target);
+      const field = value?.name || (target.closest(".toggle")?.querySelector("[name='output']") ? "output" : "input");
+      void submitZoneAction(form, {
+        action: "policy",
+        field,
+        value: target.checked ? "ACCEPT" : "REJECT",
+      });
+      return;
     }
-  }
+    if (target.matches('input[name="masq"]')) {
+      if (form.dataset.submitting === "1" || form.dataset.applicationPending) {
+        target.checked = !target.checked;
+        window.toast(t("common.saving_changes"));
+        return;
+      }
+      void submitZoneAction(form, { action: "masq", value: target.checked ? "1" : "0" });
+      return;
+    }
+    if (target.matches('input[name="reach"]')) {
+      if (form.dataset.submitting === "1" || form.dataset.applicationPending) {
+        target.checked = !target.checked;
+        window.toast(t("common.saving_changes"));
+        return;
+      }
+      void submitZoneAction(form, {
+        action: "reach",
+        dest: target.value,
+        value: target.checked ? "1" : "0",
+      });
+    }
+  });
 }
 
-function renderFirewallCard(form, state) {
-  window.renderCardFields(form, state.fields);
-  const tables = [...form.querySelectorAll("table[data-add]")];
-  state.tables.forEach(({ index, rows }) => {
-    const table = tables[index];
-    if (!table) return;
-    const draft = table.querySelector("tr[data-draft], tr[data-more]");
-    table.querySelectorAll("tr[data-set]").forEach((row) => row.remove());
-    rows.forEach((record) => draft?.before(makeFirewallRow(table, record)));
-    resetFirewallDraft(table);
-    labelHeads(table);
-    markMarquees(table);
-  });
-  fillRuleDevices();
-}
-
-document.querySelectorAll("form.card").forEach((form) => {
-  if (!form.querySelector("[data-net-edit], [data-set-edit]")) return;
-  window.bindEditableCard(form, {
-    capture: captureFirewallCard,
-    render: renderFirewallCard,
-    prepare: (card) => window.commitOpenFirewallRows(card),
-    pack: (card) => window.packFirewallCard(card),
-    afterCancel: (card) => window.packFirewallCard(card),
-  });
-});
+document.querySelectorAll("form.card.immediate").forEach(initFirewallForm);
+fillRuleDevices();
 
 function applyForwardPreset(select) {
   const row = select.closest("tr[data-more]");
@@ -304,9 +207,27 @@ function sortForwardPresets(select) {
   select.replaceChildren(...ordered);
 }
 
-document.querySelectorAll("[data-redir-preset]").forEach((select) => {
+function bindForwardPreset(select) {
   sortForwardPresets(select);
+  if (select.dataset.presetBound === "1") return;
+  select.dataset.presetBound = "1";
   select.addEventListener("change", () => applyForwardPreset(select));
+}
+
+document.querySelectorAll("[data-redir-preset]").forEach(bindForwardPreset);
+
+function initRefreshedFirewallForm(form) {
+  if (!form || !form.matches("form.card.immediate")) return;
+  initFirewallForm(form);
+  form.querySelectorAll("[data-redir-preset]").forEach(bindForwardPreset);
+  if (typeof window.bindFieldRules === "function") window.bindFieldRules(form);
+  if (typeof window.labelHeads === "function") {
+    form.querySelectorAll("table.fixed").forEach((table) => window.labelHeads(table));
+  }
+  fillRuleDevices();
+}
+document.addEventListener("ezui:card-refreshed", (event) => {
+  initRefreshedFirewallForm(event.detail?.form);
 });
 
 window.sortForwardPresets = sortForwardPresets;

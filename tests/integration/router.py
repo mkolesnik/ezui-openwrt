@@ -44,7 +44,6 @@ except ImportError:
         lan_ipv6_enabled,
     )
 
-KID_MAC = "52:54:00:11:22:33"
 HOST_MAC = "52:54:00:e2:e2:01"
 CHILD_MAC = "00:11:22:33:44:66"
 VLAN_NAME = E2E_VLAN.name
@@ -156,10 +155,6 @@ def uci_show(config: str) -> dict[str, dict]:
     return sections
 
 
-def prefix_of(mask: str) -> int:
-    return sum(bin(int(part)).count("1") for part in mask.split("."))
-
-
 def lan_ipv4() -> str:
     return str(uci_show("network")["lan"]["ipaddr"]).split("/")[0]
 
@@ -235,8 +230,15 @@ class Client:
         check(status == 200, f"GET {path} -> {status}")
         return text
 
-    def post(self, path: str, data: dict) -> str:
-        status, _url, text = self.open(path, data, follow=False)
+    def post(
+        self,
+        path: str,
+        data: dict,
+        *,
+        headers: dict[str, str] | None = None,
+        follow: bool = False,
+    ) -> str:
+        status, _url, text = self.open(path, data, follow=follow, headers=headers)
         if status not in {200, 201, 202, 204, 301, 302, 303}:
             raise Fail(f"POST {path} -> {status} {text[:180]}")
         print(f"ok POST {path}")
@@ -405,29 +407,18 @@ class Cleanup:
             raise ExceptionGroup("router cleanup failed", errors)
 
 
-def lan_post_fields() -> dict:
+def lan_dhcp_fields() -> dict[str, str]:
     lan = uci_show("network")["lan"]
     dhcp = uci_show("dhcp").get("lan", {})
-    raw = str(lan["ipaddr"])
-    ip, slash, cidr = raw.partition("/")
-    if lan.get("netmask"):
-        prefix = prefix_of(str(lan["netmask"]))
-    elif slash:
-        prefix = int(cidr)
-    else:
-        prefix = 24
     fields = {
-        "csrf": "dev",
-        "ipaddr": ip,
-        "prefix": str(prefix),
         "start": str(dhcp.get("start") or "100"),
         "limit": str(dhcp.get("limit") or "150"),
         "leasetime": str(dhcp.get("leasetime") or "12h"),
+        "ignore": "1"
+        if str(dhcp.get("dhcpv4") or "") == "disabled" or str(dhcp.get("ignore") or "") == "1"
+        else "0",
+        "ipv6": "1" if lan_ipv6_enabled(lan, dhcp) else "0",
     }
-    if str(dhcp.get("dhcpv4") or "") == "disabled" or str(dhcp.get("ignore") or "") == "1":
-        fields["ignore"] = "1"
-    if lan_ipv6_enabled(lan, dhcp):
-        fields["ipv6"] = "1"
     return fields
 
 
@@ -443,26 +434,10 @@ def firewall_zone(zone_id: str) -> tuple[str, dict]:
 
 
 def set_lan_internet(http: Client, on: bool) -> None:
-    fw = http.get("/firewall")
-    card = form_by_id(fw, "lan")
-    action = card.split('action="', 1)[1].split('"', 1)[0]
-    zone_id = urllib.parse.unquote(action.rsplit("/", 1)[-1])
-    section, zone = firewall_zone(zone_id)
-    network = zone.get("network") or "lan"
-    if isinstance(network, list):
-        network = " ".join(network)
     http.post(
-        action,
-        {
-            "csrf": "dev",
-            "input": str(zone.get("input") or "ACCEPT"),
-            "output": str(zone.get("output") or "ACCEPT"),
-            "forward": str(zone.get("forward") or "ACCEPT"),
-            "network": network,
-            "masq": "1" if str(zone.get("masq") or "") == "1" else "0",
-            "internet_set": "1",
-            "internet": "1" if on else "0",
-        },
+        "/network/lan/action",
+        {"csrf": "dev", "action": "internet", "value": "1" if on else "0"},
+        headers={"X-EZUI-Submit": "1"},
     )
 
 
@@ -622,42 +597,34 @@ def shell(http: Client) -> None:
 
 
 def forwarding(http: Client, clean: Cleanup) -> None:
-    saved = lan_post_fields()
+    saved_dhcp = lan_dhcp_fields()
     saved_inet = lan_wan_count() > 0
 
     def undo() -> None:
-        http.post("/network/lan", saved)
-        if (lan_wan_count() > 0) != saved_inet:
-            set_lan_internet(http, saved_inet)
+        http.post(
+            "/network/lan/action",
+            {"csrf": "dev", "action": "dhcp", **saved_dhcp},
+            headers={"X-EZUI-Submit": "1"},
+        )
+        set_lan_internet(http, saved_inet)
 
     clean.defer(undo)
-    http.post("/network/lan", saved)
+    set_lan_internet(http, False)
     check(lan_wan_count() == 0, "networks turns internet off and leaves no lan to wan forwarding")
     fw = http.get("/firewall")
     card = form_by_id(fw, "lan")
     check(not internet_checked(card), "firewall shows internet off")
     action = card.split('action="', 1)[1].split('"', 1)[0]
-    zone_id = urllib.parse.unquote(action.rsplit("/", 1)[-1])
-    section, zone = firewall_zone(zone_id)
-    network = zone.get("network") or "lan"
-    if isinstance(network, list):
-        network = " ".join(network)
+    zone_id = urllib.parse.unquote(action.removeprefix("/firewall/zones/").removesuffix("/action"))
     http.post(
         action,
-        {
-            "csrf": "dev",
-            "input": str(zone.get("input") or "ACCEPT"),
-            "output": str(zone.get("output") or "ACCEPT"),
-            "forward": str(zone.get("forward") or "ACCEPT"),
-            "network": network,
-            "masq": "1" if str(zone.get("masq") or "") == "1" else "0",
-            "internet_set": "1",
-            "internet": "1",
-        },
+        {"csrf": "dev", "action": "reach", "dest": "wan", "value": "1"},
+        headers={"X-EZUI-Submit": "1"},
     )
     check(lan_wan_count() == 1, "firewall turns internet on and leaves one lan to wan forwarding")
     again = form_by_id(http.get("/network"), "lan")
     check(internet_checked(again), "networks shows internet on")
+    check(zone_id == "lan", "LAN card action names its zone")
 
 
 def fixed_host(http: Client, clean: Cleanup) -> None:
@@ -707,12 +674,14 @@ def require_lab_devel() -> None:
 
 
 def bad_lan_save(http: Client) -> None:
-    """Invalid LAN post must leave UCI untouched."""
+    """Invalid LAN address action must leave UCI untouched."""
     before_net = sh(["uci", "-X", "show", "network"])
     before_dhcp = sh(["uci", "-X", "show", "dhcp"])
-    fields = lan_post_fields()
-    fields["ipaddr"] = "999.999.999.999"
-    status, _loc, text = http.open("/network/lan", fields, follow=False)
+    status, _loc, text = http.open(
+        "/network/lan/action",
+        {"csrf": "dev", "action": "network", "ipaddr": "999.999.999.999", "prefix": "24"},
+        follow=False,
+    )
     check(status == 400, f"bad lan save returns 400 ({status})")
     lowered = text.lower()
     check(
@@ -788,17 +757,12 @@ def wan_input_accept_allowed(http: Client) -> None:
     check('id="wan"' in fw, "lab firewall page has no wan zone card")
 
     action = card.split('action="', 1)[1].split('"', 1)[0]
-    zone_id = urllib.parse.unquote(action.rsplit("/", 1)[-1])
+    zone_id = urllib.parse.unquote(action.removeprefix("/firewall/zones/").removesuffix("/action"))
     _section, zone = firewall_zone(zone_id)
     original = str(zone.get("input") or "REJECT")
 
     def payload(value: str) -> dict[str, str]:
-        return {
-            "csrf": "dev",
-            "input": value,
-            "output": str(zone.get("output") or "ACCEPT"),
-            "masq": "1" if str(zone.get("masq") or "") == "1" else "0",
-        }
+        return {"csrf": "dev", "action": "policy", "field": "input", "value": value}
 
     status, _loc, _text = http.open(action, payload("ACCEPT"), follow=False)
     check(status in {200, 303}, f"wan input ACCEPT is saved ({status})")
@@ -812,20 +776,19 @@ def wan_input_accept_allowed(http: Client) -> None:
 
 
 def firewall_policy_topology(http: Client) -> None:
-    """The policy card cannot change zone membership or target an unknown section."""
+    """Targeted policy actions ignore stale topology and refuse unknown zones."""
     before = sh(["uci", "-X", "show", "firewall"])
     page = http.get("/firewall")
     check('name="network"' not in page, "firewall cards do not round-trip topology")
     card = form_by_id(page, "lan")
     action = card.split('action="', 1)[1].split('"', 1)[0]
-    zone_id = urllib.parse.unquote(action.rsplit("/", 1)[-1])
+    zone_id = urllib.parse.unquote(action.removeprefix("/firewall/zones/").removesuffix("/action"))
     section, zone = firewall_zone(zone_id)
     fields = {
         "csrf": "dev",
-        "input": str(zone.get("input") or "ACCEPT"),
-        "output": str(zone.get("output") or "ACCEPT"),
-        "forward": str(zone.get("forward") or ""),
-        "masq": "1" if str(zone.get("masq") or "") == "1" else "0",
+        "action": "policy",
+        "field": "output",
+        "value": str(zone.get("output") or "ACCEPT"),
         "network": "wan",
     }
     status, _location, _text = http.open(action, fields, follow=False)
@@ -835,7 +798,9 @@ def firewall_policy_topology(http: Client) -> None:
         "stale hidden membership leaves firewall uci unchanged",
     )
 
-    status, _location, text = http.open("/firewall/zones/ezui_missing_zone", fields, follow=False)
+    status, _location, text = http.open(
+        "/firewall/zones/ezui_missing_zone/action", fields, follow=False
+    )
     check(status == 400, f"unknown firewall zone is refused ({status})")
     check("firewall zone" in text.lower(), "unknown firewall zone surfaces its error")
     check(
@@ -873,6 +838,7 @@ def vlans(http: Client, clean: Cleanup) -> None:
         {
             "csrf": "dev",
             "name": VLAN_NAME,
+            "vlan_on": "1",
             "port_tagged": VLAN_PARENT,
             "vid": str(VLAN_VID),
             "ipaddr": VLAN_IP,
@@ -938,16 +904,22 @@ def vlans(http: Client, clean: Cleanup) -> None:
     check(f'id="{VLAN_NAME}"' in page, "network page shows the new vlan card")
 
     http.post(
-        f"/network/{VLAN_NAME}",
+        f"/network/{VLAN_NAME}/action",
         {
             "csrf": "dev",
-            "ipaddr": VLAN_IP,
-            "prefix": "24",
+            "action": "dhcp",
             "start": "110",
             "limit": "40",
             "leasetime": "12h",
-            "internet": "1",
+            "ignore": "0",
+            "ipv6": "0",
         },
+        headers={"X-EZUI-Submit": "1"},
+    )
+    http.post(
+        f"/network/{VLAN_NAME}/action",
+        {"csrf": "dev", "action": "internet", "value": "1"},
+        headers={"X-EZUI-Submit": "1"},
     )
     dhcp = uci_show("dhcp")[VLAN_NAME]
     check(str(dhcp.get("start") or "") == "110", "vlan save updates dhcp pool start")
@@ -962,19 +934,23 @@ def vlans(http: Client, clean: Cleanup) -> None:
 
     fields = {
         "csrf": "dev",
-        "ipaddr": VLAN_IP,
-        "prefix": "24",
+        "action": "dhcp",
         "start": "110",
         "limit": "40",
         "leasetime": "12h",
-        "internet": "1",
+        "ignore": "0",
+        "ipv6": "0",
     }
-    http.post(f"/network/{VLAN_NAME}", {**fields, "ignore": "1"})
+    http.post(
+        f"/network/{VLAN_NAME}/action",
+        {**fields, "ignore": "1"},
+        headers={"X-EZUI-Submit": "1"},
+    )
     check(
         uci_show("dhcp")[VLAN_NAME].get("dhcpv4") == "disabled",
         "DHCP off disables dynamic allocation",
     )
-    http.post(f"/network/{VLAN_NAME}", fields)
+    http.post(f"/network/{VLAN_NAME}/action", fields, headers={"X-EZUI-Submit": "1"})
     check(
         uci_show("dhcp")[VLAN_NAME].get("dhcpv4") == "server", "DHCP on restores dynamic allocation"
     )
@@ -986,7 +962,11 @@ def vlans(http: Client, clean: Cleanup) -> None:
         "disposable interface is up with expected address after real bounce",
     )
     for old, new in ((VLAN_NAME, RENAMED_VLAN_NAME), (RENAMED_VLAN_NAME, VLAN_NAME)):
-        http.post(f"/network/{old}", {**fields, "iface_name": new})
+        http.post(
+            f"/network/{old}/action",
+            {"csrf": "dev", "action": "name", "name": new},
+            headers={"X-EZUI-Submit": "1"},
+        )
         network = uci_show("network")
         check(old not in network and new in network, "rename moves interface")
         check(network[new]["device"] == f"br_{new}", "rename updates bridge reference")
@@ -1067,6 +1047,7 @@ def vlan_identity_pair(http: Client, clean: Cleanup) -> None:
             {
                 "csrf": "dev",
                 "name": name,
+                "vlan_on": "1",
                 "port_tagged": VLAN_PARENT,
                 "vid": str(vid),
                 "ipaddr": ip,
@@ -1156,21 +1137,16 @@ def parental(http: Client, clean: Cleanup) -> None:
 
     clean.defer(drop_child)
     http.post(
-        f"/parental/{child_id}",
+        f"/parental/{child_id}/action",
         {
             "csrf": "dev",
-            "name": "E2E Kid",
-            "devices_json": json.dumps(
-                [
-                    {
-                        "label": "e2e-laptop",
-                        "match": "mac",
-                        "mac": CHILD_MAC,
-                        "hostname": "e2e-laptop",
-                    }
-                ]
-            ),
+            "action": "device_add",
+            "label": "e2e-laptop",
+            "match": "mac",
+            "mac": CHILD_MAC,
+            "hostname": "e2e-laptop",
         },
+        headers={"X-EZUI-Submit": "1"},
     )
     http.post("/parental/mode", {"csrf": "dev", "ids": child_id, "mode": "deny"})
     fw = uci_show("firewall")
@@ -1199,8 +1175,8 @@ def parental(http: Client, clean: Cleanup) -> None:
         "parental page has the tri control",
     )
     check(
-        "time-table" in html and "data-kid-edit" in html,
-        "parental page has inline schedule editor",
+        "time-table" in html and 'data-draft-card="child"' in html,
+        "parental page has inline schedule editor and child draft",
     )
     net = http.get("/network")
     check("data-picker" in net, "network cards expose the address picker")
@@ -1226,9 +1202,6 @@ def parental(http: Client, clean: Cleanup) -> None:
 
 
 def adblock(http: Client, clean: Cleanup) -> None:
-    from ezui.config import load
-
-    ai_descriptions = "1" if load().ai_descriptions else "0"
     page = http.get("/adblock")
     check("adguard" in page, "adblock page lists a real feed")
     check("HaGeZi" in page or "Steven Black" in page, "adblock groups use source families")
@@ -1245,51 +1218,6 @@ def adblock(http: Client, clean: Cleanup) -> None:
     before_force = global_cfg.get("adb_nftforce")
     before_safe = global_cfg.get("adb_safesearch")
 
-    def undo_adblock() -> None:
-        now = uci_show("adblock").get("global", {})
-        if now.get("adb_nftforce") == before_force and now.get("adb_safesearch") == before_safe:
-            return
-        http.post(
-            "/adblock/global",
-            {
-                "csrf": "dev",
-                "nftforce": before_force or "0",
-                "safesearch": before_safe or "0",
-                "ai_descriptions": ai_descriptions,
-                "pollinations_key": "",
-            },
-        )
-
-    clean.defer(undo_adblock)
-    http.post(
-        "/adblock/global",
-        {
-            "csrf": "dev",
-            "nftforce": "1",
-            "safesearch": "1",
-            "ai_descriptions": ai_descriptions,
-            "pollinations_key": "",
-        },
-    )
-    global_after = uci_show("adblock")["global"]
-    check(global_after.get("adb_safesearch") == "1", "global save persists safesearch")
-    http.post(
-        "/adblock/global",
-        {
-            "csrf": "dev",
-            "nftforce": "1",
-            "safesearch": "1",
-            "ai_descriptions": ai_descriptions,
-            "pollinations_key": "",
-        },
-    )
-    check(uci_show("adblock")["global"] == global_after, "repeat global save is no-op")
-    after = uci_show("adblock").get("global", {}).get("adb_nftforce")
-    check(after == "1", "adblock global save turns on adb_nftforce")
-    undo_adblock()
-    status, _url, text = http.open("/adblock/status.json")
-    check(status == 200 and "domains" in text, "adblock status is the package count")
-
     def settle() -> None:
         deadline = time.time() + E2E_SERVICE_TIMEOUT_S * 3
         while time.time() < deadline:
@@ -1305,6 +1233,36 @@ def adblock(http: Client, clean: Cleanup) -> None:
             time.sleep(1)
         raise Fail("adblock restart did not settle")
 
+    def set_flag(flag: str, value: str) -> None:
+        settle()
+        http.post(
+            "/adblock/global/action",
+            {"csrf": "dev", "action": "flag", "flag": flag, "value": value},
+            headers={"X-EZUI-Submit": "1"},
+        )
+        settle()
+
+    def undo_adblock() -> None:
+        now = uci_show("adblock").get("global", {})
+        if now.get("adb_nftforce") != before_force:
+            set_flag("nftforce", before_force or "0")
+        if now.get("adb_safesearch") != before_safe:
+            set_flag("safesearch", before_safe or "0")
+
+    clean.defer(undo_adblock)
+    set_flag("nftforce", "1")
+    set_flag("safesearch", "1")
+    global_after = uci_show("adblock")["global"]
+    check(global_after.get("adb_safesearch") == "1", "global action persists safesearch")
+    set_flag("nftforce", "1")
+    set_flag("safesearch", "1")
+    check(uci_show("adblock")["global"] == global_after, "repeat global action is no-op")
+    after = uci_show("adblock").get("global", {}).get("adb_nftforce")
+    check(after == "1", "adblock global action turns on adb_nftforce")
+    undo_adblock()
+    status, _url, text = http.open("/adblock/status.json")
+    check(status == 200 and "domains" in text, "adblock status is the package count")
+
     list_path = Path("/etc/adblock/adblock.allowlist")
     before_list = list_path.read_text() if list_path.exists() else None
 
@@ -1316,22 +1274,32 @@ def adblock(http: Client, clean: Cleanup) -> None:
 
     clean.defer(undo_list)
     settle()
-    names = [f"ezui-domain-{index:02d}.example" for index in range(55)]
-    posted = [("csrf", "dev"), ("domains_save", "1")]
-    posted.extend(("domains", name) for name in names)
-    status, _url, text = http.open("/adblock/names/allow", posted)
-    check(status == 200, f"custom allow list saves more than 50 domains ({status})")
-    settle()
+    names = [f"ezui-domain-{index:02d}.example" for index in range(3)]
+    for name in names:
+        settle()
+        status, _url, _text = http.open(
+            "/adblock/names/allow/action",
+            {"csrf": "dev", "action": "add", "domain": name},
+            headers={"X-EZUI-Submit": "1"},
+        )
+        check(status == 200, f"custom allow domain saves ({status})")
+        settle()
     written = list_path.read_text().splitlines()
-    check(all(written.count(name) == 1 for name in names), "custom allow list keeps all 55 domains")
+    check(all(written.count(name) == 1 for name in names), "custom allow list keeps all domains")
     before_repeat = list_path.read_bytes()
-    status, _url, _text = http.open("/adblock/names/allow", posted)
-    check(status == 200, f"repeated custom list save is accepted ({status})")
-    check(list_path.read_bytes() == before_repeat, "repeated custom list save is a no-op")
-    before_invalid = list_path.read_bytes()
+    settle()
     status, _url, _text = http.open(
-        "/adblock/names/allow",
-        [("csrf", "dev"), ("domains_save", "1"), ("domains", "bad domain")],
+        "/adblock/names/allow/action",
+        {"csrf": "dev", "action": "add", "domain": names[0]},
+        headers={"X-EZUI-Submit": "1"},
+    )
+    check(status == 200, f"repeated domain add is accepted ({status})")
+    check(list_path.read_bytes() == before_repeat, "repeated domain add is a no-op")
+    before_invalid = list_path.read_bytes()
+    settle()
+    status, _url, _text = http.open(
+        "/adblock/names/allow/action",
+        {"csrf": "dev", "action": "add", "domain": "bad domain"},
         headers={"X-EZUI-Submit": "1"},
     )
     check(status == 400, f"invalid custom domain is rejected ({status})")
@@ -1391,7 +1359,7 @@ def timezone_settings(http: Client, clean: Cleanup) -> None:
         follow=False,
     )
     check(status_code == 303, f"timezone status child create ({status_code})")
-    identity = location.rsplit("/", 1)[-1]
+    identity = location.rsplit("#", 1)[-1]
     clean.defer(lambda: http.post(f"/parental/{identity}/delete", {"csrf": "dev"}))
 
     def child_status() -> dict:

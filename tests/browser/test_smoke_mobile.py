@@ -7,6 +7,7 @@ import re
 import pytest
 from playwright.sync_api import Locator, Page, expect
 from tests.browser.support.navigation import goto
+from tests.browser.support.waits import arm_delete, wait_for_action
 
 MOBILE = {"width": 300, "height": 700}
 
@@ -50,6 +51,15 @@ def _action_button_style(button: Locator) -> dict:
             display: cs.display,
           };
         }"""
+    )
+
+
+def _field_action_style(button: Locator) -> dict:
+    return button.evaluate(
+        """el => ({
+          after: getComputedStyle(el, '::after').content,
+          bg: getComputedStyle(el).backgroundColor,
+        })"""
     )
 
 
@@ -121,14 +131,68 @@ def test_mobile_toggle_rows_align_and_help_stays_outside_label(ezui) -> None:
     goto(ezui.page, ezui.config, "/settings")
     form = ezui.page.locator("#general-form")
     assert form.evaluate("el => getComputedStyle(el).marginBottom") == "12px"
-    form.locator("[data-set-edit]").click()
-    expect(form.locator("[data-set-save]")).to_be_visible()
+    expect(form.locator('[data-edit-field="hostname"] [data-host-view]')).to_be_visible()
+    expect(form.locator('[data-edit-field="hostname"] [data-field-edit]')).to_be_visible()
+    expect(form.locator('[data-edit-field="hostname"] [data-field-save]')).to_be_hidden()
+    expect(form.locator('[data-edit-field="hostname"] [data-field-cancel]')).to_be_hidden()
 
-    field_label = form.locator("label:has(#hostname) > span:first-child").first
+    host_field = form.locator('[data-edit-field="hostname"]')
+    field_label = host_field.locator(".edit-label").first
     field_style = field_label.evaluate(
-        "el => ({size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color})"
+        "el => ({size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color, "
+        "weight: getComputedStyle(el).fontWeight, colon: getComputedStyle(el, '::after').content})"
     )
-    assert field_style == {"size": "16px", "color": "rgb(28, 36, 48)"}
+    assert field_style == {
+        "size": "16px",
+        "color": "rgb(28, 36, 48)",
+        "weight": "400",
+        "colon": "none",
+    }
+    host_value = _box(host_field.locator("[data-host-view]"))
+    host_edit = host_field.locator("[data-field-edit]")
+    edit_box = _box(host_edit)
+    _, general_right = _card_inner(ezui.page, "#general-form")
+    assert edit_box["x"] >= host_value["x"] + host_value["width"] - 1
+    assert abs(edit_box["x"] + edit_box["width"] - general_right) <= 2
+    assert (
+        abs((edit_box["y"] + edit_box["height"] / 2) - (host_value["y"] + host_value["height"] / 2))
+        <= 2
+    )
+    assert _field_action_style(host_edit) == {"after": "none", "bg": "rgba(0, 0, 0, 0)"}
+    host_edit.click()
+    host_input = _box(form.locator("#hostname"))
+    host_save = form.locator('[data-edit-field="hostname"] [data-field-save]')
+    host_cancel = form.locator('[data-edit-field="hostname"] [data-field-cancel]')
+    expect(host_edit).to_be_hidden()
+    expect(host_save).to_be_visible()
+    expect(host_cancel).to_be_visible()
+    save_box = _box(host_save)
+    cancel_box = _box(host_cancel)
+    assert save_box["x"] >= host_input["x"] + host_input["width"] - 1
+    assert cancel_box["x"] >= save_box["x"] + save_box["width"] - 1
+    assert abs(cancel_box["x"] + cancel_box["width"] - general_right) <= 2
+    assert (
+        abs((save_box["y"] + save_box["height"] / 2) - (host_input["y"] + host_input["height"] / 2))
+        <= 2
+    )
+    for button in (host_save, host_cancel):
+        assert _field_action_style(button) == {"after": "none", "bg": "rgba(0, 0, 0, 0)"}
+    host_cancel.click()
+    expect(form.locator("#hostname")).to_be_hidden()
+    expect(form.locator('[data-edit-field="hostname"] [data-field-edit]')).to_be_visible()
+    expect(form.locator('[data-edit-field="hostname"] [data-field-save]')).to_be_hidden()
+    expect(form.locator('[data-edit-field="hostname"] [data-field-cancel]')).to_be_hidden()
+
+    password_form = ezui.page.locator("#password-form")
+    pw_current = password_form.locator(".pw-current")
+    pw_edit = pw_current.locator("[data-field-edit]")
+    expect(pw_edit).to_be_visible()
+    assert password_form.locator(".card-head [data-field-edit]").count() == 0
+    _, pw_right = _card_inner(ezui.page, "#password-form")
+    pw_edit_box = _box(pw_edit)
+    assert abs(pw_edit_box["x"] + pw_edit_box["width"] - pw_right) <= 2
+    assert pw_edit_box["y"] >= _box(pw_current.locator(":scope > span:first-child"))["y"]
+    assert _field_action_style(pw_edit) == {"after": "none", "bg": "rgba(0, 0, 0, 0)"}
 
     cast_row = ezui.page.locator("#general-form .toggle-head:has(#cast-discovery)")
     _assert_toggle_row(cast_row, "#general-form")
@@ -136,9 +200,12 @@ def test_mobile_toggle_rows_align_and_help_stays_outside_label(ezui) -> None:
 
     checkbox = form.locator("#cast-discovery")
     before = checkbox.is_checked()
-    cast_row.locator(".toggle-label").click()
+    wait_for_action(ezui.page, cast_row.locator(".toggle-label").click, "/settings/general/action")
+    checkbox = ezui.page.locator("#cast-discovery")
     assert checkbox.is_checked() is not before
-    cast_row.locator(".toggle-label").click()
+    cast_row = ezui.page.locator("#general-form .toggle-head:has(#cast-discovery)")
+    wait_for_action(ezui.page, cast_row.locator(".toggle-label").click, "/settings/general/action")
+    checkbox = ezui.page.locator("#cast-discovery")
     assert checkbox.is_checked() is before
 
     help_state = checkbox.is_checked()
@@ -170,6 +237,23 @@ def test_mobile_toggle_rows_align_and_help_stays_outside_label(ezui) -> None:
         "el => ({white: getComputedStyle(el).whiteSpace, anim: getComputedStyle(el).animationName})"
     ) == {"white": "normal", "anim": "none"}
 
+    global_form = ezui.page.locator("form[action='/adblock/global/action']")
+    global_form.locator("input[data-mode]").check()
+    ai_field = global_form.locator('[data-edit-field="ai"]')
+    ai_pencil = ai_field.locator("[data-field-edit]")
+    expect(ai_pencil).to_be_visible()
+    ai_switch = _box(ai_field.locator(".switch"))
+    ai_pencil_box = _box(ai_pencil)
+    assert ai_pencil_box["x"] >= ai_switch["x"] + ai_switch["width"] - 1
+    assert (
+        abs(
+            (ai_pencil_box["y"] + ai_pencil_box["height"] / 2)
+            - (ai_switch["y"] + ai_switch["height"] / 2)
+        )
+        <= 2
+    )
+    assert _field_action_style(ai_pencil) == {"after": "none", "bg": "rgba(0, 0, 0, 0)"}
+
 
 @pytest.mark.browser
 @pytest.mark.smoke
@@ -179,7 +263,7 @@ def test_mobile_seen_rows_stack_without_marquee(ezui) -> None:
     for selector in (
         "#wan [data-net-ports]",
         "#lan [data-net-ports]",
-        "#lan [data-picker] .field",
+        '#lan [data-edit-field="network"]',
     ):
         block = ezui.page.locator(selector)
         expect(block).to_be_visible()
@@ -204,8 +288,63 @@ def test_mobile_seen_rows_stack_without_marquee(ezui) -> None:
     assert port_labels.count() >= 1
     for index in range(port_labels.count()):
         assert port_labels.nth(index).locator("input").is_disabled()
+    network_field = ezui.page.locator('#lan [data-edit-field="network"]')
+    network_edit = network_field.locator("[data-field-edit]")
+    expect(network_edit).to_be_visible()
+    network_label = _box(network_field.locator(".edit-label"))
+    _, inner_right = _card_inner(ezui.page, "#lan")
+    network_edit_box = _box(network_edit)
+    assert network_edit_box["y"] <= network_label["y"] + 2
+    assert abs(network_edit_box["x"] + network_edit_box["width"] - inner_right) <= 2
+    network_edit.click()
+    expect(network_edit).to_be_hidden()
+    net_save = network_field.locator("[data-field-save]")
+    net_cancel = network_field.locator("[data-field-cancel]")
+    expect(net_save).to_be_visible()
+    expect(net_cancel).to_be_visible()
+    assert _box(net_save)["y"] <= network_label["y"] + 2
+    assert abs(_box(net_cancel)["x"] + _box(net_cancel)["width"] - inner_right) <= 2
+    selects = network_field.locator("[data-picker] select")
+    select_boxes = selects.evaluate_all(
+        """els => els.map(el => {
+          const r = el.getBoundingClientRect();
+          return {x: r.x, y: r.y, width: r.width};
+        })"""
+    )
+    assert len(select_boxes) == 4
+    assert all(box["width"] >= 20 for box in select_boxes)
+    assert max(box["y"] for box in select_boxes) - min(box["y"] for box in select_boxes) <= 1
+    net_cancel.click()
+    expect(network_edit).to_be_visible()
     row = ezui.page.locator("#lan table[data-seen] tr[data-ago]").first
     expect(row).to_be_visible()
+
+    ports = ezui.page.locator("#lan [data-edit-field='ports']")
+    expect(ports).to_be_visible()
+    ports_label = _box(ports.locator(".edit-label"))
+    ports_edit = ports.locator("[data-field-edit]")
+    expect(ports_edit).to_be_visible()
+    expect(ports.locator("[data-field-save]")).to_be_hidden()
+    expect(ports.locator("[data-field-cancel]")).to_be_hidden()
+    edit_box = _box(ports_edit)
+    assert edit_box["y"] <= ports_label["y"] + 2
+    assert abs(edit_box["x"] + edit_box["width"] - inner_right) <= 2
+    ports_edit.click()
+    expect(ports_edit).to_be_hidden()
+    save = ports.locator("[data-field-save]")
+    cancel = ports.locator("[data-field-cancel]")
+    expect(save).to_be_visible()
+    expect(cancel).to_be_visible()
+    save_box = _box(save)
+    cancel_box = _box(cancel)
+    assert save_box["y"] <= ports_label["y"] + 2
+    assert abs(cancel_box["y"] - save_box["y"]) <= 1
+    assert abs(cancel_box["x"] + cancel_box["width"] - inner_right) <= 2
+    cancel.click()
+    expect(ports_edit).to_be_visible()
+    expect(save).to_be_hidden()
+    expect(cancel).to_be_hidden()
+    row = ezui.page.locator("#lan table[data-seen] tr[data-ago]").first
 
     label_style = _cell_label_style(row.locator("td[data-h]").first)
     assert label_style == {
@@ -236,43 +375,44 @@ def test_mobile_seen_rows_stack_without_marquee(ezui) -> None:
         )
 
     data = geometry()
-    assert data["cols"] == 1
-    assert len(data["cells"]) == 3
-    for index, cell in enumerate(data["cells"]):
-        assert abs(cell["x"] - data["cells"][0]["x"]) <= 1
-        assert abs(cell["width"] - data["cells"][0]["width"]) <= 1
-        if index:
-            assert cell["y"] > data["cells"][index - 1]["y"]
+    assert data["cols"] == 2
+    assert len(data["cells"]) == 4
+    first = data["cells"][0]
+    action_cell = data["cells"][3]
+    assert abs(first["x"] - data["row"]["x"]) <= 1
+    for index in (1, 2):
+        cell = data["cells"][index]
+        assert abs(cell["x"] - data["row"]["x"]) <= 1
+        assert abs(cell["width"] - data["row"]["width"]) <= 1
+        assert cell["y"] > first["y"] + first["height"] - 1
+    assert action_cell["x"] >= first["x"] + first["width"] - 1
+    assert action_cell["x"] + action_cell["width"] <= data["row"]["x"] + data["row"]["width"] + 1
+    assert (
+        abs((action_cell["y"] + action_cell["height"] / 2) - (first["y"] + first["height"] / 2))
+        <= 2
+    )
+    assert action_cell["y"] + action_cell["height"] <= data["cells"][1]["y"] + 1
+    _, inner_right = _card_inner(ezui.page, "#lan")
+    action_button = _box(row.locator(".act [data-fill-pin]"))
+    assert abs(action_button["x"] + action_button["width"] - inner_right) <= 1.5
+    assert (
+        abs((action_button["y"] + action_button["height"] / 2) - (first["y"] + first["height"] / 2))
+        <= 2
+    )
     assert data["marquee"] and all(
         item["animation"] == "none" and item["whiteSpace"] == "normal" for item in data["marquee"]
     )
     assert data["row"]["x"] + data["row"]["width"] <= 300
 
-    ezui.page.locator("#lan [data-net-edit]").click()
-    expect(ezui.page.locator("#lan")).to_have_class(re.compile(r"\bediting\b"))
-    assert not ezui.page.locator("#lan [data-net-ports] input").first.is_disabled()
-    data = geometry()
-    assert data["cols"] == 1
-    assert len(data["cells"]) == 4
-    for index, cell in enumerate(data["cells"][:3]):
-        assert abs(cell["x"] - data["cells"][0]["x"]) <= 1
-        assert abs(cell["width"] - data["cells"][0]["width"]) <= 1
-        if index:
-            assert cell["y"] > data["cells"][index - 1]["y"]
-    action_cell = data["cells"][3]
-    assert action_cell["y"] >= data["cells"][2]["y"] + data["cells"][2]["height"] - 1
-    assert action_cell["x"] + action_cell["width"] <= data["row"]["x"] + data["row"]["width"] + 1
-    _, inner_right = _card_inner(ezui.page, "#lan")
-    action_button = _box(row.locator(".act button"))
-    assert abs(action_button["x"] + action_button["width"] - inner_right) <= 1.5
-    assert action_button["y"] >= data["cells"][2]["y"] + data["cells"][2]["height"] - 1
-    assert data["marquee"] and all(
-        item["animation"] == "none" and item["whiteSpace"] == "normal" for item in data["marquee"]
-    )
-    ezui.page.locator("#lan [data-net-cancel]").click()
+    pinned_add = ezui.page.locator("#lan [data-fixed-add-open]")
+    expect(pinned_add).to_be_visible()
+    expect(pinned_add.locator(".btn-label")).to_be_visible()
+    expect(pinned_add.locator(".btn-label")).to_have_text("Pin custom IP")
+    add_box = _box(pinned_add)
+    assert abs(add_box["x"] + add_box["width"] - inner_right) <= 1.5
 
     ezui.page.locator("#show-add").click()
-    new_form = ezui.page.locator("form.card[data-net-new]")
+    new_form = ezui.page.locator('form.card[data-draft-card="network"]')
     expect(new_form).to_be_visible()
     new_draft = new_form.locator("table[data-fixed] tr[data-draft] td")
     assert [new_draft.nth(i).get_attribute("data-h") for i in range(4)] == [
@@ -281,7 +421,7 @@ def test_mobile_seen_rows_stack_without_marquee(ezui) -> None:
         "IP address",
         None,
     ]
-    new_form.locator("[data-net-cancel]").click()
+    new_form.locator("[data-draft-cancel]").click()
 
 
 @pytest.mark.browser
@@ -290,11 +430,20 @@ def test_mobile_ssh_timer_labels_stack_above_option_groups(ezui) -> None:
     ezui.page.set_viewport_size(MOBILE)
     goto(ezui.page, ezui.config, "/settings")
     form = ezui.page.locator("#general-form")
-    form.locator("[data-set-edit]").click()
-    expect(form).to_have_class(re.compile(r"\bediting\b"))
     expect(form.locator("[data-ssh-dependent]")).to_be_visible()
+    assert "Setting a timer also enables this key." not in form.inner_text()
     row = form.locator("[data-ssh-keys] > li[data-set]").first
     expect(row).to_be_visible()
+    disclosure_box = _box(row.locator("[data-key-disclosure]"))
+    title_box = _box(row.locator("[data-key-title]"))
+    assert disclosure_box["x"] + disclosure_box["width"] <= title_box["x"] + 1
+    assert (
+        abs(
+            (disclosure_box["y"] + disclosure_box["height"] / 2)
+            - (title_box["y"] + title_box["height"] / 2)
+        )
+        <= 4
+    )
     row.locator("[data-key-clock]").click()
     panel = row.locator("[data-key-expiry-panel]")
     expect(panel).to_be_visible()
@@ -324,11 +473,13 @@ def test_mobile_ssh_timer_labels_stack_above_option_groups(ezui) -> None:
 
     start_btn = expiry.locator("[data-key-expiry-start]")
     cancel_btn = expiry.locator("[data-key-expiry-close]")
-    for button, label in ((start_btn, "Start timer"), (cancel_btn, "Cancel")):
-        style = _action_button_style(button)
-        assert style["label"] == f'"{label}"'
-        assert style["bg"] == "rgb(231, 238, 245)"
-        assert style["display"] == "flex"
+    for button, label in ((start_btn, "Enable"), (cancel_btn, "Cancel")):
+        assert button.get_attribute("aria-label") == label
+        assert _action_button_style(button) == {
+            "label": "none",
+            "bg": "rgba(0, 0, 0, 0)",
+            "display": "flex",
+        }
     assert abs(_box(start_btn)["height"] - _box(cancel_btn)["height"]) <= 1
     cancel_box = _box(cancel_btn)
     assert abs(cancel_box["x"] + cancel_box["width"] - panel_right) <= 1.5
@@ -361,7 +512,18 @@ def test_mobile_ssh_timer_labels_stack_above_option_groups(ezui) -> None:
     add_box = _box(add_key)
     assert abs(add_box["x"] + add_box["width"] - keys_right) <= 1.5
     assert abs(add_box["height"] - cancel_box["height"]) <= 1
-    add_key.click()
+    ssh_add_area = form.locator(".ssh-add-area")
+    opened = ssh_add_area.evaluate(
+        """area => {
+          area.querySelector("[data-ssh-add-open]").click();
+          return {
+            transition: area.classList.contains("edit-transition"),
+            animations: area.getAnimations({ subtree: true }).length,
+          };
+        }"""
+    )
+    assert opened["transition"] is True
+    assert opened["animations"] > 0
     add_form = form.locator("[data-ssh-add-form]")
     expect(add_form).to_be_visible()
     expect(add_form).to_have_css("border-top-style", "solid")
@@ -369,14 +531,26 @@ def test_mobile_ssh_timer_labels_stack_above_option_groups(ezui) -> None:
     save_btn = add_form.locator("[data-ssh-add-save]")
     cancel_add = add_form.locator("[data-ssh-add-cancel]")
     for button, label in ((save_btn, "Add"), (cancel_add, "Cancel")):
-        style = _action_button_style(button)
-        assert style["label"] == f'"{label}"'
-        assert style["bg"] == "rgb(231, 238, 245)"
-        assert style["display"] == "flex"
+        assert button.get_attribute("aria-label") == label
+        assert _action_button_style(button) == {
+            "label": "none",
+            "bg": "rgba(0, 0, 0, 0)",
+            "display": "flex",
+        }
     assert abs(_box(save_btn)["height"] - _box(cancel_add)["height"]) <= 1
     cancel_add_box = _box(cancel_add)
     assert abs(cancel_add_box["x"] + cancel_add_box["width"] - add_right) <= 1.5
-    cancel_add.click()
+    closed = ssh_add_area.evaluate(
+        """area => {
+          area.querySelector("[data-ssh-add-cancel]").click();
+          return {
+            transition: area.classList.contains("edit-transition"),
+            animations: area.getAnimations({ subtree: true }).length,
+          };
+        }"""
+    )
+    assert closed["transition"] is True
+    assert closed["animations"] > 0
     expect(add_form).to_be_hidden()
 
 
@@ -459,9 +633,9 @@ def test_mobile_dashboard_devices_and_gauges(ezui) -> None:
     expect(tagged).to_be_visible()
     who_box = _box(tagged.locator("td.who"))
     assert abs(who_box["x"] - inner_left) <= 1.5
-    assert abs(who_box["x"] + who_box["width"] - inner_right) <= 1.5
+    assert who_box["x"] + who_box["width"] <= inner_right + 1.5
     chip_box = _box(tagged.locator(".who .kind-tag"))
-    assert abs(chip_box["x"] + chip_box["width"] - inner_right) <= 1.5
+    assert abs(chip_box["x"] + chip_box["width"] - (who_box["x"] + who_box["width"])) <= 1.5
     assert (
         abs((chip_box["y"] + chip_box["height"] / 2) - (who_box["y"] + who_box["height"] / 2))
         <= 1.5
@@ -470,10 +644,11 @@ def test_mobile_dashboard_devices_and_gauges(ezui) -> None:
     pin_row = ezui.page.locator("#clients tr[data-ago]:has([data-pin])").first
     expect(pin_row).to_be_visible()
     pin_box = _box(pin_row.locator("[data-pin]"))
+    pin_who = _box(pin_row.locator("td.who"))
     ip_box = _box(pin_row.locator("td:nth-child(2)"))
     assert abs(pin_box["x"] + pin_box["width"] - inner_right) <= 1.5
-    assert pin_box["y"] >= ip_box["y"] - 1
-    assert pin_box["y"] + pin_box["height"] <= ip_box["y"] + ip_box["height"] + 1
+    assert abs((pin_box["y"] + pin_box["height"] / 2) - (pin_who["y"] + pin_who["height"] / 2)) <= 2
+    assert pin_box["y"] + pin_box["height"] <= ip_box["y"] + 1
 
 
 @pytest.mark.browser
@@ -482,16 +657,37 @@ def test_mobile_firewall_staged_and_edited_rule_labels_actions(ezui) -> None:
     ezui.page.set_viewport_size(MOBILE)
     goto(ezui.page, ezui.config, "/firewall")
     card = ezui.page.locator("#wan")
-    card.locator("[data-net-edit]").click()
-    draft = card.locator("table[data-rules] tr[data-draft]")
+    table = card.locator("table[data-rules]")
+    inner_left, inner_right = _card_inner(ezui.page, "#wan")
+    add_open = table.locator("xpath=..").locator(".table-add-bar [data-add-open]")
+    expect(add_open.locator(".btn-label")).to_be_visible()
+    expect(add_open.locator(".btn-label")).to_have_text("Add rule")
+    add_box = _box(add_open)
+    assert abs(add_box["x"] + add_box["width"] - inner_right) <= 1.5
+    add_open.click()
+    draft = table.locator("tr[data-draft]")
     expect(draft).to_be_visible()
 
-    draft.locator('input[data-f="name"]').fill("Mobile staged rule")
+    name = "Mobile staged rule"
+
+    def remove_staged_rule() -> None:
+        if ezui.page.is_closed():
+            return
+        goto(ezui.page, ezui.config, "/firewall")
+        row = ezui.page.locator("#wan table[data-rules] tr[data-set]", has_text=name)
+        if row.count():
+            arm_delete(ezui.page, row.locator("[data-row-del]"))
+
+    ezui.cleanup.append(remove_staged_rule)
+    draft.locator('input[data-f="name"]').fill(name)
     draft.locator("input[data-port]").fill("8080")
     assert draft.locator('input[data-f="target"]').count() == 1
     assert draft.locator('input[data-f="target"]').is_visible()
-    draft.locator("[data-rule-submit]").click()
-    staged = card.locator("table[data-rules] tr[data-set]").last
+    wait_for_action(ezui.page, draft.locator("[data-rule-submit]").click)
+    card = ezui.page.locator("#wan")
+    table = card.locator("table[data-rules]")
+    staged = table.locator("tr[data-set]").last
+    expect(staged).to_contain_text(name)
     expect(staged).to_be_visible()
     assert [staged.locator("td").nth(i).get_attribute("data-h") for i in range(4)] == [
         "Name",
@@ -500,6 +696,12 @@ def test_mobile_firewall_staged_and_edited_rule_labels_actions(ezui) -> None:
         "Allow?",
     ]
     inner_left, inner_right = _card_inner(ezui.page, "#wan")
+    staged_add = table.locator("xpath=..").locator(".table-add-bar [data-add-open]")
+    expect(staged_add.locator(".btn-label")).to_be_visible()
+    table_box = _box(table)
+    staged_add_box = _box(staged_add)
+    assert abs(staged_add_box["x"] + staged_add_box["width"] - inner_right) <= 1.5
+    assert staged_add_box["y"] >= table_box["y"] + table_box["height"] - 1
     for index in range(4):
         assert _cell_label_style(staged.locator("td").nth(index)) == {
             "size": "16px",
@@ -507,30 +709,44 @@ def test_mobile_firewall_staged_and_edited_rule_labels_actions(ezui) -> None:
             "weight": "400",
         }
 
-    def assert_actions_last_row_right(row: Locator) -> None:
+    def assert_actions_top_right_centered(row: Locator) -> None:
         cells = row.locator("td[data-h]")
-        previous_bottom = max(
-            _box(cells.nth(i))["y"] + _box(cells.nth(i))["height"] for i in range(4)
-        )
+        first_cell = _box(cells.nth(0))
         action_cell = _box(row.locator("td:last-child"))
         buttons = row.locator("td:last-child button")
         last_button = _box(buttons.last)
-        assert action_cell["y"] >= previous_bottom - 1
         assert abs(last_button["x"] + last_button["width"] - inner_right) <= 1.5
+        assert action_cell["y"] >= first_cell["y"] - 1
+        assert (
+            action_cell["y"] + action_cell["height"] <= first_cell["y"] + first_cell["height"] + 1
+        )
+        assert (
+            abs(
+                (action_cell["y"] + action_cell["height"] / 2)
+                - (first_cell["y"] + first_cell["height"] / 2)
+            )
+            <= 2
+        )
+        assert action_cell["y"] + action_cell["height"] <= _box(cells.nth(1))["y"] + 1
         for index in range(buttons.count()):
             box = _box(buttons.nth(index))
             assert box["x"] >= inner_left - 1
             assert box["x"] + box["width"] <= inner_right + 1
 
-    assert_actions_last_row_right(staged)
+    assert_actions_top_right_centered(staged)
+    expect(staged.locator('input[data-f="target"]')).to_be_enabled()
     edit_button = staged.locator("[data-row-edit]")
     delete_button = staged.locator("[data-row-del]")
     assert _action_button_style(edit_button) == {
-        "label": '"Edit"',
-        "bg": "rgb(231, 238, 245)",
+        "label": "none",
+        "bg": "rgba(0, 0, 0, 0)",
         "display": "flex",
     }
-    assert _action_button_style(delete_button)["label"] == '"Delete"'
+    assert _action_button_style(delete_button) == {
+        "label": "none",
+        "bg": "rgba(0, 0, 0, 0)",
+        "display": "flex",
+    }
     staged.locator("[data-row-edit]").click()
     expect(staged).to_have_attribute("data-editing", "")
     assert [staged.locator("td").nth(i).get_attribute("data-h") for i in range(4)] == [
@@ -539,8 +755,21 @@ def test_mobile_firewall_staged_and_edited_rule_labels_actions(ezui) -> None:
         "Port",
         "Allow?",
     ]
-    assert_actions_last_row_right(staged)
-    ezui.page.reload(wait_until="load")
+    assert_actions_top_right_centered(staged)
+    staged.locator("[data-row-cancel]").click()
+    staged = ezui.page.locator("#wan table[data-rules] tr[data-set]").last
+    expect(staged).to_contain_text(name)
+    ezui.page.context.add_cookies(
+        [{"name": "ezui_lang", "value": "ru", "url": ezui.config.base_url}]
+    )
+    goto(ezui.page, ezui.config, "/firewall")
+    staged = ezui.page.locator("#wan table[data-rules] tr[data-set]", has_text=name)
+    expect(staged).to_be_visible()
+    expect(staged.locator('input[data-f="target"]')).to_be_enabled()
+    first_cell = staged.locator("td").first.bounding_box()
+    assert first_cell and first_cell["width"] >= 80
+    arm_delete(ezui.page, staged.locator("[data-row-del]"))
+    expect(ezui.page.locator("#wan table[data-rules] tr[data-set]", has_text=name)).to_have_count(0)
 
 
 @pytest.mark.browser
@@ -549,11 +778,9 @@ def test_mobile_tri_controls_field_help_and_section_rules(ezui) -> None:
     ezui.page.set_viewport_size(MOBILE)
     goto(ezui.page, ezui.config, "/firewall")
     card = ezui.page.locator("#lan")
-    card.locator("[data-net-edit]").click()
     card.locator("input[data-mode]").check()
     row = card.locator(".toggle-head", has_text="Allow the router to connect to this network").first
     _assert_toggle_row(row, "#lan")
-    card.locator("[data-net-cancel]").click()
 
     goto(ezui.page, ezui.config, "/parental")
     tri = ezui.page.locator("main .panel .tri").first

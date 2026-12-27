@@ -127,55 +127,9 @@ def test_save_time_rejects_later_invalid_input_before_timezone_write(root: Path)
     assert (root / "etc/TZ").read_text(encoding="utf-8") == original
 
 
-def test_general_save_rejects_hostname_control(root: Path):
+def test_general_action_rejects_hostname_control(root: Path):
     with pytest.raises(ValueError, match="bad hostname"):
-        core._save_general("router\n", True, True, True, None)
-
-
-def test_ssh_password_switch_writes_both_options_and_restarts_once(
-    root: Path, monkeypatch: pytest.MonkeyPatch
-):
-    from contextlib import nullcontext
-
-    state = {"enable": "1", "PasswordAuth": "on", "RootPasswordAuth": "on"}
-    writes = []
-    applied = []
-
-    def show(_config):
-        return {"main": {".type": "dropbear", **state}}
-
-    def set_option(config, section, option, value):
-        writes.append((config, section, option, value))
-        state[option] = str(value)
-
-    monkeypatch.setattr("ezui.core.uci.transaction", lambda _configs: nullcontext())
-    monkeypatch.setattr("ezui.core.uci.show", show)
-    monkeypatch.setattr("ezui.core.uci.set_option", set_option)
-    monkeypatch.setattr("ezui.core.uci.commit", lambda config: writes.append(("commit", config)))
-    monkeypatch.setattr(
-        "ezui.core.application.apply_command",
-        lambda argv, action: applied.append((list(argv), action)),
-    )
-
-    assert core._save_ssh(True, False) is True
-    assert writes == [
-        ("dropbear", "main", "PasswordAuth", "off"),
-        ("dropbear", "main", "RootPasswordAuth", "off"),
-        ("commit", "dropbear"),
-    ]
-    assert applied == [(["/etc/init.d/dropbear", "restart"], "SSH settings application")]
-    writes.clear()
-    applied.clear()
-    assert core._save_ssh(True, False) is False
-    assert writes == [] and applied == []
-    assert core._save_ssh(False, True) is True
-    assert writes == [
-        ("dropbear", "main", "enable", "0"),
-        ("dropbear", "main", "PasswordAuth", "on"),
-        ("dropbear", "main", "RootPasswordAuth", "on"),
-        ("commit", "dropbear"),
-    ]
-    assert applied == [(["/etc/init.d/dropbear", "restart"], "SSH settings application")]
+        core.save_general_action("hostname", {"value": "router\n"})
 
 
 def test_settings_page_reports_password_login_only_when_both_options_enabled(
@@ -267,7 +221,7 @@ def test_hostname_change_reloads_system_and_dnsmasq(root: Path, monkeypatch: pyt
         lambda argv, action: applied.append((list(argv), action)),
     )
 
-    assert core._save_hostname("new") is True
+    assert core._save_hostname(" new ") is True
     assert writes == [("system", "main", "hostname", "new"), ("commit", "system")]
     assert applied == [
         (["/etc/init.d/system", "reload"], "hostname application"),
@@ -431,118 +385,116 @@ def test_restore_stops_tailscale_before_publishing_state(root: Path, monkeypatch
     ]
 
 
-def test_general_save_trims_hostname_before_validation(root: Path, monkeypatch: pytest.MonkeyPatch):
-    seen: list[str] = []
-    ssh_args: list[tuple[bool, bool]] = []
-    rebind_args: list[bool] = []
-    monkeypatch.setattr(core, "_save_hostname", lambda name: seen.append(name) or False)
-    monkeypatch.setattr(
-        core,
-        "_save_ssh",
-        lambda enabled, password_auth: ssh_args.append((enabled, password_auth)) or False,
-    )
-    monkeypatch.setattr(core, "_save_rebind", lambda enabled: rebind_args.append(enabled) or False)
-    assert core._save_general(" router ", True, False, True, None) is False
-    assert seen == ["router"]
-    assert ssh_args == [(True, False)]
-    assert rebind_args == [True]
-
-
-def test_general_save_rejects_invalid_update_schedule_before_mutation(
+def test_auto_update_actions_preserve_and_reset_custom_anchor(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    calls = []
-    monkeypatch.setattr(core, "_save_hostname", lambda name: calls.append(name) or True)
-    for kwargs in (
-        {"auto_update_time": "24:00"},
-        {"auto_update_month_day": "29"},
-        {"auto_update_unit": "years"},
-        {"auto_update_interval": 7},
-    ):
-        with pytest.raises(ValueError):
-            core._save_general("router", True, True, True, None, **kwargs)
-    assert calls == []
-
-
-def test_general_save_persists_auto_update_schedule(root: Path, monkeypatch: pytest.MonkeyPatch):
     from ezui import config as config_module
 
-    monkeypatch.setattr(core, "_save_hostname", lambda _name: False)
-    monkeypatch.setattr(core, "_save_ssh", lambda _enabled, _auth: False)
-    monkeypatch.setattr(core, "_save_rebind", lambda _enabled: False)
-    monkeypatch.setattr(core.discovery, "set_enabled", lambda _enabled: False)
     today = ["2026-12-21"]
     monkeypatch.setattr(core, "_router_date", lambda: today[0])
-    kwargs = {
-        "auto_update": True,
-        "auto_update_cadence": "custom",
-        "auto_update_time": "03:17",
-        "auto_update_weekday": "sun",
-        "auto_update_month_day": "last",
-        "auto_update_unit": "weeks",
-        "auto_update_interval": 2,
+    schedule = {
+        "cadence": "custom",
+        "time": "03:17",
+        "weekday": "sun",
+        "month_day": "last",
+        "unit": "weeks",
+        "interval": "2",
     }
-    assert core._save_general("router", True, True, True, None, **kwargs) is True
+    assert core.save_general_action("auto_update_schedule", schedule) is True
     cfg = config_module.load()
-    assert cfg.auto_update is True
+    assert cfg.auto_update is False
     assert cfg.auto_update_cadence == "custom"
     assert cfg.auto_update_time == "03:17"
     assert cfg.auto_update_weekday == "sun"
     assert cfg.auto_update_month_day == "last"
     assert cfg.auto_update_unit == "weeks"
     assert cfg.auto_update_interval == 2
-    assert cfg.auto_update_anchor == "2026-12-21"
-    assert core._save_general("router", True, True, True, None, **kwargs) is False
+    assert cfg.auto_update_anchor == ""
+    assert core.save_general_action("auto_update_schedule", schedule) is False
+    assert core.save_general_action("auto_update", {"value": "1"}) is True
+    assert config_module.load().auto_update_anchor == "2026-12-21"
+    assert core.save_general_action("auto_update", {"value": "1"}) is False
     today[0] = "2026-12-22"
-    weekday_only = {**kwargs, "auto_update_weekday": "mon"}
-    assert core._save_general("router", True, True, True, None, **weekday_only) is True
+    weekday_only = {**schedule, "weekday": "mon"}
+    assert core.save_general_action("auto_update_schedule", weekday_only) is True
     assert config_module.load().auto_update_weekday == "mon"
     assert config_module.load().auto_update_anchor == "2026-12-21"
-    disabled = {**weekday_only, "auto_update": False}
-    assert core._save_general("router", True, True, True, None, **disabled) is True
+    assert core.save_general_action("auto_update", {"value": "0"}) is True
     assert config_module.load().auto_update_anchor == "2026-12-21"
-    assert core._save_general("router", True, True, True, None, **weekday_only) is True
+    assert core.save_general_action("auto_update", {"value": "1"}) is True
     assert config_module.load().auto_update_anchor == "2026-12-22"
-    changed = {**weekday_only, "auto_update_interval": 3}
+    changed = {**weekday_only, "interval": "3"}
     today[0] = "2026-12-23"
-    assert core._save_general("router", True, True, True, None, **changed) is True
+    assert core.save_general_action("auto_update_schedule", changed) is True
     assert config_module.load().auto_update_anchor == "2026-12-23"
-    monthly = {**changed, "auto_update_cadence": "monthly"}
-    assert core._save_general("router", True, True, True, None, **monthly) is True
+    monthly = {**changed, "cadence": "monthly"}
+    assert core.save_general_action("auto_update_schedule", monthly) is True
     assert config_module.load().auto_update_anchor == ""
 
 
-def test_general_save_reports_hostname_when_ssh_step_fails(root: Path, monkeypatch):
-    from ezui.core.application import ApplicationError
+@pytest.mark.parametrize(
+    ("action", "values"),
+    [
+        ("cast_discovery", {"value": "true"}),
+        ("trusted_rebind_domains", {}),
+        ("ssh", {"value": "2"}),
+        ("ssh_password", {"value": ""}),
+        ("auto_update", {"value": "yes"}),
+        ("bogus", {"value": "1"}),
+    ],
+)
+def test_general_action_rejects_invalid_flag_values(
+    root: Path, action: str, values: dict[str, str]
+):
+    with pytest.raises(ValueError):
+        core.save_general_action(action, values)
 
-    monkeypatch.setattr(core, "_save_hostname", lambda _name: True)
 
-    def fail_ssh(_enabled, _password_auth):
-        raise ApplicationError("SSH settings application", saved=False)
+def test_general_action_ssh_updates_only_target_dropbear_options(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from contextlib import nullcontext
 
-    monkeypatch.setattr(core, "_save_ssh", fail_ssh)
-    with pytest.raises(ApplicationError) as caught:
-        core._save_general("router", True, True, True, None)
-    assert "Hostname saved and applied" in str(caught.value)
-    assert caught.value.saved is False
+    state = {"enable": "1", "PasswordAuth": "off", "RootPasswordAuth": "off"}
+    writes: list[tuple] = []
+    applied: list[tuple] = []
 
+    def show(_config):
+        return {"main": {".type": "dropbear", **state}}
 
-def test_general_save_reports_ssh_when_key_write_fails(root: Path, monkeypatch):
-    from ezui.core.application import ApplicationError
+    def set_option(config, section, option, value):
+        writes.append((config, section, option, value))
+        state[option] = str(value)
 
-    monkeypatch.setattr(core, "_save_hostname", lambda _name: True)
-    monkeypatch.setattr(core, "_save_ssh", lambda _enabled, _password_auth: True)
+    monkeypatch.setattr("ezui.core.uci.transaction", lambda _configs: nullcontext())
+    monkeypatch.setattr("ezui.core.uci.show", show)
+    monkeypatch.setattr("ezui.core.uci.set_option", set_option)
+    monkeypatch.setattr("ezui.core.uci.commit", lambda config: writes.append(("commit", config)))
+    monkeypatch.setattr(
+        "ezui.core.application.apply_command",
+        lambda argv, action: applied.append((list(argv), action)),
+    )
 
-    monkeypatch.setattr(core.sshkeys, "prepare_save", lambda *a, **k: object())
+    assert core.save_general_action("ssh", {"value": "0"}) is True
+    assert state == {"enable": "0", "PasswordAuth": "off", "RootPasswordAuth": "off"}
+    assert writes == [("dropbear", "main", "enable", "0"), ("commit", "dropbear")]
+    assert applied == [(["/etc/init.d/dropbear", "restart"], "SSH settings application")]
+    writes.clear()
+    applied.clear()
+    assert core.save_general_action("ssh", {"value": "0"}) is False
+    assert writes == [] and applied == []
 
-    def fail_keys(_plan):
-        raise OSError("key file unavailable")
-
-    monkeypatch.setattr(core, "_save_keys", fail_keys)
-    with pytest.raises(ApplicationError) as caught:
-        core._save_general("router", True, True, True, [{"kind": "new"}], "version")
-    assert "hostname and SSH settings processed" in str(caught.value)
-    assert caught.value.saved is False
+    assert core.save_general_action("ssh_password", {"value": "1"}) is True
+    assert state == {"enable": "0", "PasswordAuth": "on", "RootPasswordAuth": "on"}
+    assert writes == [
+        ("dropbear", "main", "PasswordAuth", "on"),
+        ("dropbear", "main", "RootPasswordAuth", "on"),
+        ("commit", "dropbear"),
+    ]
+    writes.clear()
+    applied.clear()
+    assert core.save_general_action("ssh_password", {"value": "1"}) is False
+    assert writes == [] and applied == []
 
 
 def _mock_dhcp_rebind(root: Path, monkeypatch: pytest.MonkeyPatch, domains: list[str]):

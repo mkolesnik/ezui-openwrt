@@ -89,7 +89,15 @@ function setShown(el, show, animate) {
   if (!el) return;
   const existing = el.parentElement && el.parentElement.classList.contains("fold") ? el.parentElement : null;
   const current = existing ? existing.classList.contains("open") : !el.classList.contains("hidden");
-  if (current === !!show) return;
+  if (current === !!show) {
+    if (!existing && el.classList.contains("toggle-card")) {
+      const wrap = foldOf(el);
+      wrap.hidden = !show;
+      wrap.classList.toggle("open", !!show);
+      wrap.style.maxHeight = show ? "none" : "0px";
+    }
+    return;
+  }
   const wrap = foldOf(el);
   if (!animate) {
     wrap.style.transition = "none";
@@ -131,6 +139,384 @@ function setShown(el, show, animate) {
   window.setTimeout(finishHide, 320);
 }
 window.setShown = setShown;
+
+function editMotionOn() {
+  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function stopEditTransition(el) {
+  const state = el?._editTransition;
+  if (!state) return;
+  state.anims.forEach((anim) => anim.cancel());
+  window.clearTimeout(state.timer);
+  el.classList.remove("edit-transition", "edit-resizing");
+  delete el._editTransition;
+}
+
+function animateEdit(el, mutate, options = {}) {
+  if (!el || typeof mutate !== "function") return undefined;
+  if (!editMotionOn() || typeof el.animate !== "function") return mutate();
+  stopEditTransition(el);
+  const before = el.isConnected ? el.getBoundingClientRect() : null;
+  const result = mutate();
+  if (!before || !el.isConnected) return result;
+  el.classList.add("edit-transition");
+  const after = el.getBoundingClientRect();
+  const anims = [];
+  if (
+    options.height !== false &&
+    before.height > 0 &&
+    after.height > 0 &&
+    Math.abs(after.height - before.height) > 0.5
+  ) {
+    el.classList.add("edit-resizing");
+    anims.push(
+      el.animate(
+        [{ height: `${before.height}px` }, { height: `${after.height}px` }],
+        { duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      ),
+    );
+  }
+  const state = { anims, timer: 0 };
+  el._editTransition = state;
+  const cleanup = () => {
+    if (el._editTransition !== state) return;
+    el.classList.remove("edit-transition", "edit-resizing");
+    delete el._editTransition;
+  };
+  if (anims.length) {
+    Promise.allSettled(anims.map((anim) => anim.finished)).then(cleanup);
+  } else {
+    state.timer = window.setTimeout(cleanup, 220);
+  }
+  return result;
+}
+window.animateEdit = animateEdit;
+
+const ROW_WIPE_MS = 280;
+const ROW_WIPE_EASE = "ease";
+
+function rowMotionHost(el) {
+  return el?.closest?.("form") || null;
+}
+
+function holdRowMotion(root, promise) {
+  const host = rowMotionHost(root);
+  if (!host || !promise) return promise;
+  const pending = host._rowAnimations || (host._rowAnimations = new Set());
+  let tracked;
+  tracked = Promise.resolve(promise)
+    .catch(() => {})
+    .finally(() => {
+      pending.delete(tracked);
+    });
+  pending.add(tracked);
+  return tracked;
+}
+
+async function settleRowAnimations(form) {
+  while (form?._rowAnimations?.size) {
+    await Promise.allSettled([...form._rowAnimations]);
+  }
+}
+window.settleRowAnimations = settleRowAnimations;
+
+function visibleRowRect(el) {
+  if (!(el instanceof HTMLElement) || el.hidden || el.classList.contains("is-out")) return null;
+  if (el.matches("script, template, style, link, meta")) return null;
+  const rect = el.getBoundingClientRect();
+  return rect.height > 0 ? rect : null;
+}
+
+function rowFollowerElements(row) {
+  const out = [];
+  let node = row;
+  while (node && node !== document.body && node !== document.documentElement) {
+    for (let sib = node.nextElementSibling; sib; sib = sib.nextElementSibling) {
+      if (sib instanceof HTMLElement && !sib.matches("script, template, style, link, meta")) {
+        out.push(sib);
+      }
+    }
+    node = node.parentElement;
+  }
+  return out;
+}
+
+function captureRowLayout(root) {
+  if (!root || !editMotionOn()) return null;
+  const positions = new Map();
+  const record = (el) => {
+    if (el.classList?.contains("row-leaving")) return;
+    const rect = visibleRowRect(el);
+    if (rect) positions.set(el, rect.top);
+  };
+  if (root.matches?.("ul, ol")) {
+    [...root.children].filter((el) => el.matches?.("li")).forEach(record);
+  } else {
+    root.querySelectorAll("tr").forEach(record);
+  }
+  let node = root;
+  while (node && node !== document.body && node !== document.documentElement) {
+    for (let sib = node.nextElementSibling; sib; sib = sib.nextElementSibling) record(sib);
+    node = node.parentElement;
+  }
+  return { root, positions };
+}
+window.captureRowLayout = captureRowLayout;
+
+function animateFollowingRowLayout(layout, duration, easing) {
+  const anims = [];
+  layout.positions.forEach((oldTop, el) => {
+    if (!el.isConnected || el.classList.contains("row-leaving")) return;
+    const rect = visibleRowRect(el);
+    if (!rect) return;
+    const delta = oldTop - rect.top;
+    if (Math.abs(delta) <= 0.5) return;
+    anims.push(
+      el.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], {
+        duration,
+        easing,
+      }),
+    );
+  });
+  return anims;
+}
+
+function animateRowLayout(layout, enteringRows = []) {
+  if (!layout || !layout.root?.isConnected || !editMotionOn()) return [];
+  const anims = animateFollowingRowLayout(layout, ROW_WIPE_MS, ROW_WIPE_EASE);
+  const rows = [...new Set(enteringRows.filter((row) => row?.isConnected && !row.hidden))];
+  const fadeOnly = rows.length > 1;
+  rows.forEach((row) => {
+    if (!visibleRowRect(row)) return;
+    anims.push(
+      row.animate(
+        fadeOnly
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [
+              { clipPath: "inset(0 0 100% 0)", opacity: 0 },
+              { clipPath: "inset(0 0 0 0)", opacity: 1 },
+            ],
+        { duration: ROW_WIPE_MS, easing: ROW_WIPE_EASE },
+      ),
+    );
+  });
+  if (anims.length) {
+    holdRowMotion(
+      layout.root,
+      Promise.allSettled(anims.map((anim) => anim.finished)),
+    );
+  }
+  return anims;
+}
+window.animateRowLayout = animateRowLayout;
+
+const DRAFT_FADE_MS = 180;
+const DRAFT_FADE_EASE = "cubic-bezier(0.2, 0, 0, 1)";
+
+function draftGhostRow(table, row, rect) {
+  const background = getComputedStyle(table).backgroundColor;
+  const solidBackground =
+    !background || background === "transparent" || background === "rgba(0, 0, 0, 0)"
+      ? "var(--card)"
+      : background;
+  const wrap = document.createElement("table");
+  wrap.className = `${table.className || "fixed"} row-ghost`;
+  wrap.inert = true;
+  wrap.setAttribute("aria-hidden", "true");
+  wrap.style.cssText =
+    `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;` +
+    `margin:0;z-index:60;pointer-events:none;background:${solidBackground};`;
+  const spacer = document.createElement("tr");
+  spacer.style.display = "none";
+  const clone = row.cloneNode(true);
+  clone.removeAttribute("id");
+  clone.removeAttribute("data-draft");
+  clone.removeAttribute("data-more");
+  clone.hidden = false;
+  clone.removeAttribute("hidden");
+  clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+  const sourceControls = [...row.querySelectorAll("input, select, textarea")];
+  [...clone.querySelectorAll("input, select, textarea")].forEach((field, index) => {
+    field.tabIndex = -1;
+    const source = sourceControls[index];
+    if (!source) return;
+    if (field.type === "checkbox" || field.type === "radio") field.checked = source.checked;
+    else if (field.tagName === "SELECT") field.selectedIndex = source.selectedIndex;
+    else field.value = source.value;
+  });
+  wrap.append(spacer, clone);
+  return wrap;
+}
+
+function prepareDraftCrossFade(table, draft) {
+  if (!table || !draft || !editMotionOn() || typeof draft?.animate !== "function") return null;
+  const layout = captureRowLayout(table);
+  const rect = visibleRowRect(draft);
+  if (!layout || !rect) return null;
+  return { layout, rect, ghost: draftGhostRow(table, draft, rect) };
+}
+window.prepareDraftCrossFade = prepareDraftCrossFade;
+
+function playDraftCrossFade(transition, newRow) {
+  if (!transition?.layout?.root?.isConnected) {
+    transition?.ghost?.remove();
+    return [];
+  }
+  const { layout, rect, ghost } = transition;
+  if (ghost && !ghost.isConnected) document.body.append(ghost);
+  const anims = animateFollowingRowLayout(layout, DRAFT_FADE_MS, DRAFT_FADE_EASE);
+  if (newRow?.isConnected && visibleRowRect(newRow)) {
+    anims.push(
+      newRow.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: DRAFT_FADE_MS,
+        easing: DRAFT_FADE_EASE,
+      }),
+    );
+  }
+  if (ghost) {
+    const target = newRow?.isConnected ? visibleRowRect(newRow) : null;
+    const delta = target ? target.top - rect.top : 0;
+    anims.push(
+      ghost.animate(
+        [
+          { opacity: 1, transform: "translateY(0)" },
+          { opacity: 0, transform: `translateY(${delta}px)` },
+        ],
+        { duration: DRAFT_FADE_MS, easing: DRAFT_FADE_EASE, fill: "forwards" },
+      ),
+    );
+  }
+  const done = Promise.allSettled(anims.map((anim) => anim.finished)).then(() => {
+    ghost?.remove();
+  });
+  if (anims.length) holdRowMotion(layout.root, done);
+  return anims;
+}
+window.playDraftCrossFade = playDraftCrossFade;
+
+function finishLastRowRemoval(table, row, note) {
+  if (table.isConnected) {
+    table.classList.add("is-empty");
+    table.classList.remove("row-leaving");
+    table.inert = false;
+    if (note) {
+      note.hidden = false;
+      note.style.visibility = "";
+      if (!note.isConnected) table.before(note);
+    }
+    row?.remove();
+  }
+  window.syncEmptyLists?.();
+}
+
+function removeLastRow(table, row) {
+  if (!table || !row) return Promise.resolve();
+  const existingNote = table.previousElementSibling?.classList?.contains("list-empty")
+    ? table.previousElementSibling
+    : null;
+  const note = existingNote || document.createElement("p");
+  if (!existingNote) note.className = "hint list-empty seen-empty";
+  note.textContent = table.dataset.empty || "";
+  note.hidden = false;
+  note.style.visibility = "hidden";
+  table.before(note);
+  const noteStyle = getComputedStyle(note);
+  const marginTop = parseFloat(noteStyle.marginTop);
+  const marginBottom = parseFloat(noteStyle.marginBottom);
+  const noteHeight =
+    note.getBoundingClientRect().height +
+    (Number.isFinite(marginTop) ? marginTop : 0) +
+    (Number.isFinite(marginBottom) ? marginBottom : 0);
+  note.remove();
+  const tableRect = visibleRowRect(table);
+  row.removeAttribute("data-set");
+  row.classList.remove("row-pending");
+  row.classList.add("row-leaving");
+  row.inert = true;
+  if (!tableRect || !editMotionOn() || typeof table.animate !== "function") {
+    finishLastRowRemoval(table, row, note);
+    return Promise.resolve();
+  }
+  const shift = Math.max(0, tableRect.height - noteHeight);
+  const followers = rowFollowerElements(table).filter(
+    (el) => !el.classList.contains("row-leaving") && !!visibleRowRect(el),
+  );
+  table.classList.add("row-leaving");
+  table.inert = true;
+  const anims = [
+    table.animate(
+      [
+        { clipPath: "inset(0 0 0 0)", opacity: 1 },
+        { clipPath: "inset(0 0 100% 0)", opacity: 0 },
+      ],
+      { duration: ROW_WIPE_MS, easing: ROW_WIPE_EASE, fill: "forwards" },
+    ),
+    ...followers.map((el) =>
+      el.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-shift}px)` }], {
+        duration: ROW_WIPE_MS,
+        easing: ROW_WIPE_EASE,
+        fill: "forwards",
+      }),
+    ),
+  ];
+  const done = Promise.allSettled(anims.map((anim) => anim.finished)).then(() => {
+    anims.forEach((anim) => anim.cancel());
+    finishLastRowRemoval(table, row, note);
+  });
+  holdRowMotion(table, done);
+  return done;
+}
+window.removeLastRow = removeLastRow;
+
+function removeRow(row, options = {}) {
+  if (!row) return Promise.resolve();
+  const opts = options || {};
+  if (!opts.keepSet) row.removeAttribute("data-set");
+  row.classList.remove("row-pending");
+  row.classList.add("row-leaving");
+  row.inert = true;
+  const finish = () => {
+    if (row.isConnected) row.remove();
+    if (typeof opts.after === "function") opts.after();
+  };
+  if (!row.isConnected) {
+    finish();
+    return Promise.resolve();
+  }
+  const rect = visibleRowRect(row);
+  if (!rect || !editMotionOn() || typeof row.animate !== "function") {
+    finish();
+    return Promise.resolve();
+  }
+  const height = rect.height;
+  const followers = rowFollowerElements(row).filter(
+    (el) => !el.classList.contains("row-leaving") && !!visibleRowRect(el),
+  );
+  const anims = [
+    row.animate(
+      [
+        { clipPath: "inset(0 0 0 0)", opacity: 1 },
+        { clipPath: "inset(0 0 100% 0)", opacity: 0 },
+      ],
+      { duration: ROW_WIPE_MS, easing: ROW_WIPE_EASE, fill: "forwards" },
+    ),
+    ...followers.map((el) =>
+      el.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-height}px)` }], {
+        duration: ROW_WIPE_MS,
+        easing: ROW_WIPE_EASE,
+        fill: "forwards",
+      }),
+    ),
+  ];
+  const done = Promise.allSettled(anims.map((anim) => anim.finished)).then(() => {
+    anims.forEach((anim) => anim.cancel());
+    finish();
+  });
+  holdRowMotion(row, done);
+  return done;
+}
+window.removeRow = removeRow;
 
 function needle(pct, prominent) {
   const rot = -90 + Math.max(0, Math.min(100, pct)) * 1.8;
@@ -280,7 +666,7 @@ function paintGauges(root, observation) {
         .map((row) => gauge(row.label, row.value, row.sub, Number(row.pct) || 0, !!row.heat))
         .join("");
     }
-    root.querySelectorAll("[data-speed-down]").forEach((el) => {
+    root.querySelectorAll(".iface-speed[data-iface]").forEach((el) => {
       const rate = (observation.ifaces || []).find((row) => row.name === el.dataset.iface) || {};
       const down = Number(rate.down) || 0;
       const up = Number(rate.up) || 0;
@@ -339,7 +725,7 @@ function actionButtons(card) {
   if (!card) return [];
   return [
     ...card.querySelectorAll(
-      "[data-net-edit], [data-set-edit], [data-kid-edit], [data-net-save], [data-set-save], [data-kid-save], [data-net-cancel], [data-set-cancel], [data-kid-cancel], [data-confirm-del], [data-kid-delete], [data-kid-mode] button[data-mode]",
+      "[data-draft-save], [data-draft-cancel], [data-confirm-del], [data-kid-delete], [data-kid-mode] button[data-mode]",
     ),
   ];
 }
@@ -361,46 +747,8 @@ function unlockActionButtons(card) {
 window.lockActionButtons = lockActionButtons;
 window.unlockActionButtons = unlockActionButtons;
 
-function lockCard(form) {
-  const locked = !form.classList.contains("editing");
-  const fieldset = form.querySelector("fieldset.net-fields");
-  const netPage = document.body.classList.contains("net");
-  const scope = netPage && fieldset ? fieldset : fieldset || form;
-  scope.querySelectorAll("input, select, textarea").forEach((el) => {
-    if (
-      el.type === "hidden" ||
-      el.dataset.keepDisabled === "1" ||
-      el.matches("[data-mode]") ||
-      el.matches("[data-live]")
-    )
-      return;
-    if (
-      locked &&
-      !form.dataset.applicationPending &&
-      el.matches("[data-key-enabled], .ssh-expiry-panel input[type='radio']")
-    )
-      return;
-    if (fieldset && el.closest(".checks") && !locked) return;
-    el.disabled = locked;
-  });
-  if (fieldset && locked) {
-    fieldset.querySelectorAll(".checks input").forEach((el) => {
-      if (el.dataset.keepDisabled !== "1") el.disabled = true;
-    });
-  }
-  if (fieldset && !locked && typeof window.syncPorts === "function") window.syncPorts();
-}
-window.lockCard = lockCard;
-
-function relockAllCards() {
-  document.querySelectorAll("form.card, form.set, form.plain, article.card").forEach((form) => {
-    if (form.querySelector("[data-net-edit], [data-set-edit], [data-kid-edit]")) lockCard(form);
-  });
-}
-window.relockAllCards = relockAllCards;
-
 function confirmDelete(button, done, detail, message) {
-  if (button.classList.contains("icon-trash")) {
+  if (button.closest(".draft-card") && button.matches("[data-row-del], [data-device-del]")) {
     done();
     return;
   }
@@ -425,21 +773,6 @@ function confirmDelete(button, done, detail, message) {
 }
 window.confirmDelete = confirmDelete;
 
-function holdOpenRows(form) {
-  form.querySelectorAll("tr[data-draft] :is(input, select, textarea), tr[data-more] :is(input, select, textarea), tr[data-editing] :is(input, select, textarea)").forEach((el) => {
-    if (el.disabled) return;
-    el.dataset.draftHold = "1";
-    el.disabled = true;
-  });
-}
-
-function releaseOpenRows(form) {
-  form.querySelectorAll("[data-draft-hold]").forEach((el) => {
-    el.disabled = false;
-    delete el.dataset.draftHold;
-  });
-}
-
 function discardOpenRows(root) {
   if (!root || discardOpenRows._busy) return false;
   discardOpenRows._busy = true;
@@ -456,8 +789,6 @@ function discardOpenRows(root) {
     discardOpenRows._busy = false;
   }
 }
-window.holdOpenRows = holdOpenRows;
-window.releaseOpenRows = releaseOpenRows;
 window.discardOpenRows = discardOpenRows;
 
 function pwOk(value) {
@@ -522,7 +853,6 @@ const trunkSelect = document.querySelector("#tz-trunk");
 const citySelect = document.querySelector("#tz-city");
 const zoneView = document.querySelector("[data-zone-view]");
 const weekSelect = document.querySelector("#week-start");
-const weekView = document.querySelector("[data-week-view]");
 
 const TZ_ALIASES = {
   "Asia/Calcutta": "Asia/Kolkata",
@@ -657,11 +987,9 @@ function paintTzCity() {
   if (!zones.length) {
     citySelect.innerHTML = "";
     citySelect.disabled = true;
-    citySelect.dataset.keepDisabled = "1";
     syncTzHidden();
     return;
   }
-  delete citySelect.dataset.keepDisabled;
   citySelect.disabled = false;
   const keep = citySelect.value;
   const pick = zones.includes(keep) ? keep : zones[0];
@@ -756,14 +1084,6 @@ function refreshClock() {
 function paintClock() {
   if (!clock) return;
   const date = routerClockDate();
-  const timeForm = document.querySelector("#time-settings");
-  if (timeForm?.classList.contains("editing") && zoneInput?.value) {
-    const text = formatClockText(date, zoneInput.value);
-    if (text) {
-      clock.textContent = text;
-      return;
-    }
-  }
   const text = formatClockText(date, zoneInput?.value || undefined);
   if (text) clock.textContent = text;
 }
@@ -780,7 +1100,6 @@ if (clock) {
 const syncReadouts = () => {
   if (hostInput && hostView) hostView.textContent = hostInput.value.trim();
   if (zoneInput && zoneView) zoneView.textContent = tzLabel(zoneInput.value);
-  if (weekSelect && weekView) weekView.textContent = weekSelect.selectedOptions[0]?.textContent || "";
 };
 [hostInput, weekSelect].forEach((el) => {
   if (el) el.addEventListener("input", syncReadouts);
@@ -800,61 +1119,7 @@ if (sshBox) {
   sshBox.addEventListener("change", syncSsh);
   syncSsh();
 }
-
-const sshPasswordBox = document.querySelector("#ssh-password");
-if (sshPasswordBox) {
-  let armedUntil = 0;
-  let armedTimer = 0;
-  sshPasswordBox.addEventListener("change", (event) => {
-    if (!event.isTrusted) armedUntil = 0;
-  });
-  sshPasswordBox.addEventListener("click", () => {
-    if (sshPasswordBox.checked) {
-      armedUntil = 0;
-      window.clearTimeout(armedTimer);
-      return;
-    }
-    const now = Date.now();
-    if (now < armedUntil) {
-      armedUntil = 0;
-      window.clearTimeout(armedTimer);
-      return;
-    }
-    armedUntil = now + 5000;
-    sshPasswordBox.checked = true;
-    toast(t("settings.ssh_password_confirm"));
-    window.clearTimeout(armedTimer);
-    armedTimer = window.setTimeout(() => {
-      armedUntil = 0;
-    }, 5000);
-  });
-}
-
-document.querySelector("#sync-time")?.addEventListener("click", () => {
-  const timeForm = document.querySelector("#time-settings");
-  if (timeForm && !timeForm.classList.contains("editing")) {
-    timeForm.querySelector("[data-set-edit]")?.click();
-  }
-  const clientMs = document.querySelector("#client-ms");
-  if (clientMs) clientMs.value = "1";
-  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const matched = resolveTz(browserZone, tzCatalog);
-  if (matched && setTimezone(matched)) {
-    if (weekSelect && typeof weekFromZone === "function") {
-      weekSelect.value = weekFromZone(matched);
-    }
-    syncReadouts();
-    paintClock();
-    toast(t("settings.synced_time"));
-    return;
-  }
-  if (weekSelect && typeof weekFromZone === "function") {
-    weekSelect.value = weekFromZone(browserZone);
-  }
-  syncReadouts();
-  paintClock();
-  toast(t("settings.timezone_missing"));
-});
+window.syncSshVisibility = syncSsh;
 
 const restoreButton = document.querySelector("#backup-restore");
 const restoreFile = document.querySelector("#backup-file");
@@ -880,10 +1145,7 @@ function showRestoreInspection(message, retry) {
     form.dataset.applicationPending = retry;
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      window.submitCardForm(form, {
-        applicationOnly: true,
-        waitMessage: t("settings.applying"),
-      });
+      void window.submitApplication(form);
     });
     const csrf = document.createElement("input");
     csrf.type = "hidden";
@@ -1044,7 +1306,35 @@ function applyAdblockControls(locked, enabled) {
       el.disabled = locked || (!el.hasAttribute("data-adblock-restart") && !enabled);
     }
   });
+  document.querySelectorAll(
+    '[data-adblock-config] :is(input:not([type="hidden"]), select, textarea, button)',
+  ).forEach((el) => {
+    if (el.matches("[data-mode], [data-feed-refresh], button.help")) return;
+    const config = el.closest("[data-adblock-config]");
+    const pending = !!config?.dataset.applicationPending;
+    const editField = el.closest(".edit-field");
+    if (editField) {
+      if (el.matches("[data-field-edit], [data-field-save], [data-field-cancel]")) {
+        el.disabled = locked || pending;
+      } else {
+        el.disabled = locked || pending || !editField.classList.contains("editing");
+      }
+      return;
+    }
+    el.disabled = locked || pending;
+  });
   adblockBusy = locked;
+}
+
+window.syncAdblockFieldLocks = () => {
+  applyAdblockControls(adblockLocked, adblockEnabledNow(null));
+};
+
+if (document.querySelector("[data-adblock-config]")) {
+  applyAdblockControls(
+    adblockLocked,
+    !!document.querySelector("[data-adblock-enabled]")?.checked,
+  );
 }
 
 function adblockSaveBlocked(form) {
@@ -1174,7 +1464,7 @@ function pageName() {
 }
 
 function basicKey(form) {
-  if (!form || form.dataset.netNew !== undefined || !form.id) return "";
+  if (!form || !form.id) return "";
   const page = pageName();
   return page ? `${page}.${form.id}.basic` : "";
 }
@@ -1227,6 +1517,11 @@ window.bindAdv = bindAdv;
 window.syncAdvPanels = syncAdvPanels;
 
 document.querySelectorAll("input[data-mode]").forEach((input) => bindAdv(input));
+document.addEventListener("ezui:card-refreshed", (event) => {
+  const form = event.detail?.form;
+  if (!form) return;
+  form.querySelectorAll("input[data-mode]").forEach((input) => bindAdv(input));
+});
 
 function csrfFromMeta() {
   return document.querySelector('meta[name="ezui-csrf"]')?.getAttribute("content") || "";
@@ -1241,40 +1536,15 @@ document.querySelectorAll("[data-nav-logout]").forEach((button) => {
   });
 });
 
-async function postAdblockForm(action, fields) {
-  const body = new FormData();
-  body.set("csrf", csrfFromMeta());
-  Object.entries(fields).forEach(([key, value]) => body.set(key, value));
-  return fetch(action, {
-    method: "POST",
-    body,
-    credentials: "same-origin",
-    redirect: "manual",
-    headers: { "X-EZUI-Submit": "1" },
-  });
-}
-
-function adblockPostOk(res) {
-  return res.ok || res.status === 303 || res.type === "opaqueredirect";
-}
-
-async function adblockFailureMessage(res, fallback) {
-  if (!res) return t("adblock.confirm_failed");
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {}
-  if (data?.recovery_uncertain) {
-    return t("adblock.recovery_uncertain");
-  }
-  if (data?.recovery_incomplete) {
+function adblockFailureText(data, fallback) {
+  if (!data) return t("adblock.confirm_failed");
+  if (data.recovery_uncertain) return t("adblock.recovery_uncertain");
+  if (data.recovery_incomplete) {
     return data.saved
       ? t("adblock.recovery_incomplete_saved")
       : t("adblock.recovery_incomplete_unsaved");
   }
-  if (data?.saved) {
-    return t("adblock.saved_not_applied");
-  }
+  if (data.saved) return t("adblock.saved_not_applied");
   return fallback;
 }
 
@@ -1286,14 +1556,25 @@ document.querySelectorAll("[data-adblock-pause-btn]").forEach((button) => {
     const wantPaused = !wasPaused;
     syncAdblockPause(wantPaused);
     beginAdblockAction({ paused: wantPaused });
-    const res = await postAdblockForm("/adblock/pause", {
-      paused: wantPaused ? "1" : "0",
-    }).catch(() => null);
-    if (!res || !adblockPostOk(res)) {
+    let failure = null;
+    const data = await window.submitAction(
+      null,
+      "/adblock/pause",
+      { paused: wantPaused ? "1" : "0" },
+      {
+        stay: true,
+        noToast: true,
+        onFailure: async (problem) => {
+          failure = problem;
+          return true;
+        },
+      },
+    );
+    if (!data) {
       adblockDesired = null;
       toast(
-        await adblockFailureMessage(
-          res,
+        adblockFailureText(
+          failure,
           wantPaused ? t("adblock.pause_failed") : t("adblock.resume_failed"),
         ),
       );
@@ -1311,12 +1592,18 @@ document.querySelectorAll("[data-adblock-restart]").forEach((button) => {
   button.dataset.adblockRestartBound = "1";
   button.addEventListener("click", async () => {
     beginAdblockAction({ restart: true });
-    const res = await postAdblockForm("/adblock/restart", {}).catch(() => null);
-    if (!res || !adblockPostOk(res)) {
+    let failure = null;
+    const data = await window.submitAction(null, "/adblock/restart", {}, {
+      stay: true,
+      noToast: true,
+      onFailure: async (problem) => {
+        failure = problem;
+        return true;
+      },
+    });
+    if (!data) {
       adblockDesired = null;
-      toast(
-        await adblockFailureMessage(res, t("adblock.restart_failed")),
-      );
+      toast(adblockFailureText(failure, t("adblock.restart_failed")));
       endAdblockAction();
       return;
     }
@@ -1335,17 +1622,23 @@ document.querySelectorAll("[data-adblock-enabled]").forEach((box) => {
       toast(wantOn ? box.dataset.toastOn : box.dataset.toastOff);
     }
     beginAdblockAction({ enabled: wantOn });
-    const res = await postAdblockForm("/adblock/enabled", {
-      enabled: wantOn ? "1" : "0",
-    }).catch(() => null);
-    if (!res || !adblockPostOk(res)) {
+    let failure = null;
+    const data = await window.submitAction(
+      null,
+      "/adblock/enabled",
+      { enabled: wantOn ? "1" : "0" },
+      {
+        stay: true,
+        noToast: true,
+        onFailure: async (problem) => {
+          failure = problem;
+          return true;
+        },
+      },
+    );
+    if (!data) {
       adblockDesired = null;
-      toast(
-        await adblockFailureMessage(
-          res,
-          t("adblock.toggle_failed"),
-        ),
-      );
+      toast(adblockFailureText(failure, t("adblock.toggle_failed")));
       box.checked = !wantOn;
       endAdblockAction();
       return;
@@ -1357,6 +1650,11 @@ document.querySelectorAll("[data-adblock-enabled]").forEach((box) => {
 function isAdblockForm(form) {
   return !!form && /^\/adblock(?:\/|$)/.test(form.getAttribute("action") || "");
 }
+
+document.addEventListener("ezui:card-refreshed", () => {
+  if (!document.querySelector("[data-adblock-config]")) return;
+  applyAdblockControls(adblockAction > 0 || adblockLocked, adblockEnabledNow(null));
+});
 
 document.addEventListener("ezui:save-start", (event) => {
   const form = event.detail?.form;
@@ -1451,12 +1749,12 @@ document.querySelectorAll(".hamburger").forEach((button) => {
   });
 });
 
-document.querySelectorAll(".eye").forEach((button) => {
-  button.addEventListener("click", () => {
-    const input = button.parentElement?.querySelector("input");
-    if (!input) return;
-    input.type = input.type === "password" ? "text" : "password";
-  });
+document.addEventListener("click", (event) => {
+  const button = event.target instanceof Element ? event.target.closest(".eye") : null;
+  if (!button) return;
+  const input = button.parentElement?.querySelector("input");
+  if (!input) return;
+  input.type = input.type === "password" ? "text" : "password";
 });
 
 function mountTips() {

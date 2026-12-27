@@ -1,7 +1,7 @@
 """Unauthenticated quick parental controls for parents' phones."""
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from ezui.core import parental, uci
@@ -53,8 +53,8 @@ async def set_mode(request: Request):
     mode = str(form.get("mode") or "")
     try:
         await run_in_threadpool(parental.control.set_mode, ids, mode)
-    except (ValueError, KeyError):
-        return RedirectResponse("/quick-toggle", status_code=303)
+    except (ValueError, KeyError) as exc:
+        return async_submit.submit_error(request, str(exc))
     except parental.PolicyApplyError as exc:
         return JSONResponse(async_submit.policy_failure_payload(exc), status_code=503)
-    return RedirectResponse("/quick-toggle", status_code=303)
+    return async_submit.submit_ok(request, "/quick-toggle")

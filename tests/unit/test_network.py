@@ -25,6 +25,7 @@ from ezui.core.network.logic import (
     overlaps_existing,
     parse_prefix,
     save_host,
+    save_hosts,
     save_wan,
     update_lan,
     update_network,
@@ -34,7 +35,6 @@ from ezui.core.network.logic import (
 )
 from ezui.core.network.ports import has_link as port_has_link
 from ezui.core.network.recovery import project_lan
-from ezui.web.network import hosts_from_form
 
 
 def _patch_delete(monkeypatch: pytest.MonkeyPatch, snapshots: dict, delete) -> None:
@@ -193,27 +193,6 @@ def test_live_prefix_and_overlap():
     overlaps_existing("10.10.0.1", "255.255.255.0", [("192.168.0.2", "255.255.255.0")])
     with pytest.raises(ValueError):
         overlaps_existing("192.168.0.1", "255.255.255.0", [("192.168.0.2", "255.255.255.0")])
-
-
-class _Form:
-    def __init__(self, **lists: list[str]):
-        self._lists = lists
-
-    def getlist(self, key: str) -> list[str]:
-        return list(self._lists.get(key, []))
-
-
-def test_hosts_from_form_keeps_every_row():
-    form = _Form(
-        host_section=["ezui_h_abc", ""],
-        host_mac=["aa:bb:cc:dd:ee:ff", "11:22:33:44:55:66"],
-        host_ip=["10.0.0.10", "10.0.0.11"],
-        host_name=["phone", "laptop"],
-    )
-    assert hosts_from_form(form) == [
-        {"mac": "aa:bb:cc:dd:ee:ff", "ip": "10.0.0.10", "name": "phone"},
-        {"mac": "11:22:33:44:55:66", "ip": "10.0.0.11", "name": "laptop"},
-    ]
 
 
 def test_pool_enabled_follows_dhcpv4_and_ignore(monkeypatch):
@@ -548,6 +527,149 @@ def test_host_write_sets_dns_for_reservations(monkeypatch: pytest.MonkeyPatch):
     assert ("dhcp", section, "dns", "1") in options
 
 
+def test_save_host_with_old_ip_replaces_reservation(monkeypatch: pytest.MonkeyPatch):
+    snapshots = {
+        "network": {
+            "lan": {
+                ".type": "interface",
+                "ipaddr": "10.0.0.1",
+                "netmask": "255.255.255.0",
+            }
+        },
+        "dhcp": {},
+    }
+    facts = [{"mac": "02:00:00:00:03:01", "ip": "10.0.0.10", "hostname": "old"}]
+    deletes = []
+    writes = []
+    commits = []
+    monkeypatch.setattr("ezui.core.uci.show", lambda config: snapshots[config])
+    monkeypatch.setattr("ezui.core.network.logic.hosts.list", lambda: facts)
+    monkeypatch.setattr(
+        "ezui.core.network.logic.hosts.delete",
+        lambda mac, **fields: deletes.append((mac, fields)) or True,
+    )
+    monkeypatch.setattr(
+        "ezui.core.network.logic.hosts.write",
+        lambda mac, **fields: writes.append((mac, fields)) or True,
+    )
+    monkeypatch.setattr("ezui.core.uci.commit", lambda config: commits.append(config))
+    monkeypatch.setattr("ezui.core.pending.commit_now", lambda _configs, mutate: mutate())
+
+    save_host("02:00:00:00:03:02", "10.0.0.20", "new", old_ip="10.0.0.10")
+
+    assert deletes == [("02:00:00:00:03:01", {"ip": "10.0.0.10"})]
+    assert writes == [
+        (
+            "02:00:00:00:03:02",
+            {"ip": "10.0.0.20", "hostname": "new", "interface": "lan"},
+        )
+    ]
+    assert commits == ["dhcp"]
+
+
+def test_save_host_with_old_ip_same_mac_updates_in_place(monkeypatch: pytest.MonkeyPatch):
+    snapshots = {
+        "network": {
+            "lan": {
+                ".type": "interface",
+                "ipaddr": "10.0.0.1",
+                "netmask": "255.255.255.0",
+            }
+        },
+        "dhcp": {},
+    }
+    facts = [
+        {"mac": "02:00:00:00:03:01", "ip": "10.0.0.10", "hostname": "old"},
+        {"mac": "02:00:00:00:03:02", "ip": "10.0.0.20", "hostname": "other"},
+    ]
+    writes = []
+    monkeypatch.setattr("ezui.core.uci.show", lambda config: snapshots[config])
+    monkeypatch.setattr("ezui.core.network.logic.hosts.list", lambda: facts)
+    monkeypatch.setattr(
+        "ezui.core.network.logic.hosts.delete",
+        lambda *args, **kwargs: pytest.fail("same-MAC edit deleted the reservation"),
+    )
+    monkeypatch.setattr(
+        "ezui.core.network.logic.hosts.write",
+        lambda mac, **fields: writes.append((mac, fields)) or True,
+    )
+    monkeypatch.setattr("ezui.core.uci.commit", lambda _config: None)
+    monkeypatch.setattr("ezui.core.pending.commit_now", lambda _configs, mutate: mutate())
+
+    save_host("02:00:00:00:03:01", "10.0.0.30", "new", old_ip="10.0.0.10")
+
+    assert writes == [
+        (
+            "02:00:00:00:03:01",
+            {"ip": "10.0.0.30", "hostname": "new", "interface": "lan"},
+        )
+    ]
+
+    writes.clear()
+    with pytest.raises(ValueError, match="that IP address is already pinned"):
+        save_host("02:00:00:00:03:01", "10.0.0.20", "new", old_ip="10.0.0.10")
+    assert writes == []
+
+
+def test_save_host_with_missing_old_ip_fails(monkeypatch: pytest.MonkeyPatch):
+    snapshots = {
+        "network": {
+            "lan": {
+                ".type": "interface",
+                "ipaddr": "10.0.0.1",
+                "netmask": "255.255.255.0",
+            }
+        },
+        "dhcp": {},
+    }
+    monkeypatch.setattr("ezui.core.uci.show", lambda config: snapshots[config])
+    monkeypatch.setattr("ezui.core.network.logic.hosts.list", lambda: [])
+    monkeypatch.setattr(
+        "ezui.core.network.logic.hosts.write",
+        lambda *args, **kwargs: pytest.fail("stale edit wrote a reservation"),
+    )
+    monkeypatch.setattr("ezui.core.pending.commit_now", lambda _configs, mutate: mutate())
+
+    with pytest.raises(ValueError, match="previous pinned IP was not found"):
+        save_host("02:00:00:00:03:01", "10.0.0.20", "new", old_ip="10.0.0.10")
+
+
+def test_save_hosts_writes_batch_in_one_transaction(monkeypatch: pytest.MonkeyPatch):
+    snapshots = {
+        "network": {
+            "lan": {
+                ".type": "interface",
+                "ipaddr": "10.0.0.1",
+                "netmask": "255.255.255.0",
+            }
+        },
+        "dhcp": {},
+    }
+    writes = []
+    commits = []
+    monkeypatch.setattr("ezui.core.uci.show", lambda config: snapshots[config])
+    monkeypatch.setattr("ezui.core.network.logic.hosts.list", lambda: [])
+    monkeypatch.setattr(
+        "ezui.core.network.logic.hosts.write",
+        lambda mac, **fields: writes.append((mac, fields)) or True,
+    )
+    monkeypatch.setattr("ezui.core.uci.commit", lambda config: commits.append(config))
+    monkeypatch.setattr("ezui.core.pending.commit_now", lambda _configs, mutate: mutate())
+
+    save_hosts(
+        [
+            {"mac": "02:00:00:00:03:01", "ip": "10.0.0.10", "name": "one"},
+            {"mac": "02:00:00:00:03:02", "ip": "10.0.0.11", "name": "two"},
+        ]
+    )
+
+    assert writes == [
+        ("02:00:00:00:03:01", {"ip": "10.0.0.10", "hostname": "one", "interface": "lan"}),
+        ("02:00:00:00:03:02", {"ip": "10.0.0.11", "hostname": "two", "interface": "lan"}),
+    ]
+    assert commits == ["dhcp"]
+
+
 def test_save_host_identical_is_noop(monkeypatch: pytest.MonkeyPatch):
     snapshots = {
         "network": {
@@ -706,6 +828,122 @@ def test_update_network_preserves_hosts_when_omitted_and_clears_when_empty(
         hosts=[],
     )
     assert calls and calls[0][2] == []
+
+
+def test_update_lan_updates_bridge_ports(monkeypatch: pytest.MonkeyPatch):
+    snapshots = {
+        "network": {
+            "lan": {
+                ".type": "interface",
+                "proto": "static",
+                "device": "br-lan",
+                "ipaddr": "10.0.0.1",
+                "netmask": "255.255.255.0",
+            },
+            "br-lan": {
+                ".type": "device",
+                "type": "bridge",
+                "name": "br-lan",
+                "ports": ["eth0:u*", "wlan0"],
+            },
+        },
+        "dhcp": {
+            "lan": {
+                ".type": "dhcp",
+                "interface": "lan",
+                "start": "100",
+                "limit": "150",
+                "leasetime": "12h",
+                "dhcpv4": "server",
+            }
+        },
+        "firewall": {},
+        "wireless": {},
+    }
+    _patch_uci_snapshots(monkeypatch, snapshots)
+    monkeypatch.setattr("ezui.core.network.logic.tailscale.sync_if_enabled", lambda: None)
+
+    update_lan(
+        ipaddr="10.0.0.1",
+        prefix=24,
+        start=100,
+        limit=150,
+        leasetime="12h",
+        dhcp_enabled=True,
+        ipv6_enabled=False,
+        internet=None,
+        hosts=None,
+        origin="",
+        owner="owner",
+        ports=["eth0", "eth1"],
+    )
+
+    assert snapshots["network"]["br-lan"]["ports"] == ["eth0:u*", "eth1", "wlan0"]
+
+
+def test_update_network_updates_bridge_ports_and_rejects_wan(monkeypatch: pytest.MonkeyPatch):
+    snapshots = {
+        "network": {
+            "wan": {".type": "interface", "proto": "dhcp", "device": "eth1"},
+            "ezui_bd_guest": {
+                ".type": "device",
+                "type": "bridge",
+                "name": "br_guest",
+                "ports": ["eth2"],
+            },
+            "guest": {
+                ".type": "interface",
+                "proto": "static",
+                "device": "br_guest",
+                "ipaddr": "10.20.0.1",
+                "netmask": "255.255.255.0",
+            },
+        },
+        "dhcp": {
+            "guest": {
+                ".type": "dhcp",
+                "interface": "guest",
+                "dhcpv4": "server",
+                "start": "100",
+                "limit": "150",
+                "leasetime": "12h",
+            }
+        },
+        "firewall": {},
+        "wireless": {},
+    }
+    _patch_uci_snapshots(monkeypatch, snapshots)
+    monkeypatch.setattr("ezui.core.network.logic._sync_internet", lambda *args: None)
+    monkeypatch.setattr("ezui.core.network.logic.tailscale.sync_if_enabled", lambda: None)
+    monkeypatch.setattr("ezui.core.network.logic.run", lambda *args, **kwargs: "")
+    monkeypatch.setattr("ezui.core.network.logic.discovery.enabled", lambda: False)
+    monkeypatch.setattr("ezui.core.network.logic._check_firewall", lambda: None)
+
+    update_network(
+        "guest",
+        ipaddr="10.20.0.1",
+        prefix=24,
+        start=100,
+        limit=150,
+        leasetime="12h",
+        dhcp_enabled=True,
+        internet=False,
+        ports=["eth2", "eth3"],
+    )
+    assert snapshots["network"]["ezui_bd_guest"]["ports"] == ["eth2", "eth3"]
+
+    with pytest.raises(ValueError, match="used by another network"):
+        update_network(
+            "guest",
+            ipaddr="10.20.0.1",
+            prefix=24,
+            start=100,
+            limit=150,
+            leasetime="12h",
+            dhcp_enabled=True,
+            internet=False,
+            ports=["eth1"],
+        )
 
 
 def test_create_and_update_share_private_network_validation(
@@ -2292,7 +2530,6 @@ def test_network_page_reads_pool_by_interface_association(monkeypatch):
     page = network_page()
 
     guest = next(card for card in page["networks"] if card["name"] == "guest")
-    assert guest["pool"] is not None
     assert guest["start"] == 110
     assert guest["limit"] == 40
     assert guest["ignore"] is False
@@ -3446,6 +3683,7 @@ def _lan_kwargs(**overrides):
         "ipv6_enabled": False,
         "internet": None,
         "hosts": None,
+        "ports": None,
         "origin": "",
         "owner": "owner",
     }

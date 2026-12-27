@@ -351,40 +351,59 @@ def test_save_child_caches_after_apply(tmp_path, monkeypatch, firewall):
     assert firewall[f"ezui_pc_block_{kid.id}"]["src_mac"] == ["02:00:00:00:00:01"]
 
 
-def test_update_child_preserves_omitted_fields(firewall, monkeypatch):
+def test_child_actions_update_only_their_target(firewall, monkeypatch):
     monkeypatch.setattr("ezui.core.leases.read_leases", lambda: [])
     device = Device(label="Laptop", match="mac", mac="02:00:00:00:00:01")
     kid = child(mode="deny", schedule=always(), devices=[device])
     control = parental.ParentalControl()
     control.children[kid.id] = kid
 
-    updated = control.update_child(kid.id, name="Renamed")
+    renamed = control.rename_child(kid.id, "Renamed")
+    assert renamed is not None and renamed.name == "Renamed"
+    assert renamed.mode == "deny"
+    assert renamed.schedule == kid.schedule
+    assert renamed.devices == [device]
+    assert control.children[kid.id] is renamed
 
-    assert updated is not None
-    assert updated.name == "Renamed"
-    assert updated.mode == "deny"
-    assert updated.schedule == kid.schedule
-    assert updated.devices == [device]
-    assert control.children[kid.id] is updated
+    added = control.add_schedule_window(kid.id, [1], "07:00", "08:00")
+    assert added is not None
+    assert Window.parse("07:00", "08:00") in added.schedule[1]
+    assert control.add_schedule_window(kid.id, [1], "07:00", "08:00") is control.children[kid.id]
+    edited = control.update_schedule_window(kid.id, [1], "07:00", "08:00", [1, 2], "09:00", "10:00")
+    assert edited is not None
+    assert Window.parse("09:00", "10:00") in edited.schedule[1]
+    assert Window.parse("09:00", "10:00") in edited.schedule[2]
+    deleted = control.delete_schedule_window(kid.id, [1, 2], "09:00", "10:00")
+    assert deleted is not None
+    assert Window.parse("09:00", "10:00") not in deleted.schedule.get(1, [])
+    assert (
+        control.delete_schedule_window(kid.id, [1, 2], "09:00", "10:00") is control.children[kid.id]
+    )
+
+    phone = Device(label="Phone", match="mac", mac="02:00:00:00:00:02")
+    control.add_device(kid.id, label="Phone", match="mac", mac="02:00:00:00:00:02")
+    assert control.children[kid.id].devices == [device, phone]
+    assert (
+        control.add_device(kid.id, label="Phone", match="mac", mac="02:00:00:00:00:02")
+        is control.children[kid.id]
+    )
+    control.remove_device(kid.id, label="Phone", match="mac", mac="02:00:00:00:00:02")
+    assert control.children[kid.id].devices == [device]
+    assert (
+        control.remove_device(kid.id, label="Phone", match="mac", mac="02:00:00:00:00:02")
+        is control.children[kid.id]
+    )
 
 
-def test_update_child_noop_does_not_reapply(firewall, monkeypatch):
+def test_child_action_noop_does_not_reapply(firewall, monkeypatch):
     monkeypatch.setattr("ezui.core.leases.read_leases", lambda: [])
     kid = child(schedule=always())
     control = parental.ParentalControl()
     control.children[kid.id] = kid
     monkeypatch.setattr(control, "save_child", lambda _candidate: pytest.fail("reapplied"))
 
-    assert control.update_child(kid.id, name=kid.name) is kid
-
-
-def test_update_child_rejects_unknown_child(firewall, monkeypatch):
-    monkeypatch.setattr("ezui.core.leases.read_leases", lambda: [])
-    kid = child()
-    control = parental.ParentalControl()
-    control.children[kid.id] = kid
-
-    assert control.update_child("missing") is None
+    assert control.rename_child(kid.id, kid.name) is kid
+    assert control.rename_child("missing", "Name") is None
 
 
 def test_set_mode_only_toggles_enabled(tmp_path, monkeypatch, firewall):
@@ -470,8 +489,8 @@ def test_delete_reports_removed_restrictions_when_profile_unlink_fails(
     assert kid.applied is False
     assert not any(name.startswith("ezui_pc_") for name in firewall)
 
-    # An unchanged Save must reapply the saved policy after rules were removed.
-    updated = control.update_child(kid.id)
+    # An unchanged action must reapply the saved policy after rules were removed.
+    updated = control.rename_child(kid.id, kid.name)
     assert updated is not None and updated.applied is True
     assert any(name.startswith("ezui_pc_") for name in firewall)
 
@@ -646,12 +665,7 @@ def test_save_application_failure_keeps_saved_child_and_retry_applies(
     assert firewall == before
     assert firewall[f"ezui_pc_block_{kid.id}"]["src_mac"] == ["02:00:00:00:00:01"]
 
-    updated = control.update_child(
-        kid.id,
-        name=changed.name,
-        devices=changed.devices,
-        schedule=changed.schedule,
-    )
+    updated = control.rename_child(kid.id, changed.name)
     assert updated is control.children[kid.id]
     assert firewall[f"ezui_pc_block_{kid.id}"]["src_mac"] == ["02:00:00:00:00:02"]
     assert calls["count"] == 2

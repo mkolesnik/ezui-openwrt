@@ -50,7 +50,6 @@ def _update_status_auth(request: Request) -> Session:
 @router.get("/", response_class=HTMLResponse)
 def home(request: Request, sess: Session = Depends(common.require_admin)):
     info = _payload()
-    rates = {row["name"]: row for row in info["ifaces"]}
     cards = network_logic.network_cards()
     ts = tailscale_core.status(timeout=2)
     if ts.get("enabled"):
@@ -61,11 +60,7 @@ def home(request: Request, sess: Session = Depends(common.require_admin)):
                 "kind": "tailscale",
                 "proto": "tailscale",
                 "device": tailscale_core.DEVICE,
-                "member_ports": [],
-                "tagged_ports": [],
-                "ports": {},
                 "ipaddr": ts.get("ip") or "",
-                "prefix": 32,
                 "zone": "tailscale",
                 "vid": "",
                 "tailscale": ts,
@@ -74,9 +69,6 @@ def home(request: Request, sess: Session = Depends(common.require_admin)):
     for card in cards:
         parts = str(card["device"] or "").split()
         dev = parts[0] if parts else ""
-        rate = rates.get(dev, {})
-        card["down_bps"] = int(rate.get("down") or 0)
-        card["up_bps"] = int(rate.get("up") or 0)
         roots = list(
             dict.fromkeys([*(card.get("member_ports") or []), *(card.get("tagged_ports") or [])])
         )

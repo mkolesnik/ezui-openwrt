@@ -4,9 +4,7 @@ function bindVlan(input) {
   const form = input.closest("form");
   const badge = form?.querySelector("[data-vlan-badge]");
   const idInput = form?.querySelector("[data-vlan-id]");
-  const state = form?.querySelector("[data-vlan-state]");
   const syncVlan = () => {
-    if (state) state.value = input.checked ? "1" : "0";
     const card = form?.querySelector("[data-vlan-on]");
     if (card) window.setShown(card, input.checked, input.dataset.vlanShown === "1");
     input.dataset.vlanShown = "1";
@@ -62,6 +60,29 @@ function directPorts(form) {
   return [...box.querySelectorAll("input:checked")].map(portId).filter(Boolean);
 }
 
+function taggedPorts(root) {
+  return [...root.querySelectorAll("[data-vlan-tagged] input:checked")]
+    .map((input) => input.value)
+    .filter(Boolean);
+}
+
+function vlanIdValue(idInput) {
+  idInput?.classList.remove("bad");
+  const raw = idInput?.value.trim() || "";
+  const value = Number(raw);
+  if (!raw) {
+    idInput?.classList.add("bad");
+    window.toast(t("network.vlan_required"));
+    return null;
+  }
+  if (!Number.isInteger(value) || value < 2 || value > 4094) {
+    idInput?.classList.add("bad");
+    window.toast(t("network.vlan_range"));
+    return null;
+  }
+  return value;
+}
+
 function wanPortIds() {
   const wan = document.querySelector("form.card#wan");
   return wan ? new Set(directPorts(wan)) : new Set();
@@ -93,7 +114,7 @@ function syncPorts() {
     const wanPorts = wanPortIds();
     forms.forEach((form) => {
       if (form.id === "wan") return;
-      const editing = form.classList.contains("editing");
+      const draft = form.classList.contains("draft-card");
       form.querySelectorAll(".checks input").forEach((input) => {
         const id = portId(input);
         if (!id) return;
@@ -101,11 +122,13 @@ function syncPorts() {
         const mine = held === form;
         const tagged = !!input.closest("[data-vlan-tagged]");
         const onWan = wanPorts.has(id);
+        const field = input.closest("[data-edit-field]");
+        const editing = draft || !field || field.classList.contains("editing");
         setChipText(
           input,
           onWan ? `${id} · WAN` : mine || !held || tagged ? id : `${id} · ${chipName(held)}`,
         );
-        if (editing && input.dataset.keepDisabled !== "1") {
+        if (editing) {
           // WAN's port stays off every other net (member or tagged).
           if (onWan || (held && !mine && !tagged)) {
             input.disabled = true;
@@ -118,25 +141,17 @@ function syncPorts() {
       });
     });
   } finally {
-    relockAllCards();
     syncPorts._busy = false;
   }
 }
-window.syncPorts = syncPorts;
 
 function blankNet() {
   const form = document.getElementById("net-blank")?.content?.querySelector("form")?.cloneNode(true);
-  if (!(form instanceof HTMLFormElement)) return document.createElement("form");
-  form.querySelectorAll("[data-mode], [data-vlan], input[name='internet'], input[name='ipv6']").forEach((input) => {
-    delete input.dataset.advBound;
-    delete input.dataset.vlanSync;
-    delete input.dataset.inetBound;
-    delete input.dataset.ipv6Bound;
-  });
-  return form;
+  return form instanceof HTMLFormElement ? form : document.createElement("form");
 }
 
 function exclusiveVlanPorts(form, input) {
+  if (!form?.classList.contains("draft-card")) return;
   if (!(input instanceof HTMLInputElement) || !input.checked) return;
   const member = input.closest("[data-net-ports]");
   const tagged = input.closest("[data-vlan-tagged]");
@@ -164,12 +179,23 @@ function wireNewNetForm(form) {
   const table = form.querySelector("table[data-fixed]");
   if (table && picker) mountFixed(table, picker);
   if (table) labelHeads(table);
-  mountSeen(form);
   syncFieldReadouts(form);
   const adv = form.querySelector("input[data-mode]");
   if (adv) bindAdv(adv);
   bindDhcpToggle(form);
   syncPorts();
+}
+
+function draftHostRows(form) {
+  const table = form.querySelector("table[data-fixed]");
+  if (!table) return [];
+  return [...table.querySelectorAll("tr[data-set]:not(.row-leaving):not(.row-pending)")]
+    .map((row) => ({
+      name: (row.dataset.name || row.children[0]?.textContent || "").trim(),
+      mac: (row.dataset.mac || row.children[1]?.textContent || "").trim(),
+      ip: (row.dataset.ip || row.children[2]?.textContent || "").trim(),
+    }))
+    .filter((row) => row.mac && row.ip);
 }
 
 async function submitNewNet(form) {
@@ -186,36 +212,13 @@ async function submitNewNet(form) {
     window.toast(t("network.name_limit"));
     return;
   }
-  const taken = [...document.querySelectorAll("body.net form.card")].some((other) => {
-    if (other === form) return false;
-    const named = other.querySelector("[data-net-name]");
-    const text = named
-      ? [...named.childNodes]
-          .filter((node) => node.nodeType === 3)
-          .map((node) => node.textContent)
-          .join("")
-      : other.id;
-    return String(text).trim().toLowerCase() === name.toLowerCase();
-  });
-  if (taken) {
+  if (networkNameTaken(form, name)) {
     nameInput.classList.add("bad");
     window.toast(t("network.name_taken"));
     return;
   }
-  form
-    .querySelectorAll(
-      'input[name="name"], input[name="parent"], input[name="port"], input[name="port_tagged"], input[name="bridge"]',
-    )
-    .forEach((el) => el.remove());
-  const hiddenName = document.createElement("input");
-  hiddenName.type = "hidden";
-  hiddenName.name = "name";
-  hiddenName.value = name;
-  form.append(hiddenName);
   const ports = directPorts(form);
-  const tagged = [...form.querySelectorAll("[data-vlan-tagged] input:checked")]
-    .map(portId)
-    .filter(Boolean);
+  const tagged = taggedPorts(form);
   if (ports.some((port) => tagged.includes(port))) {
     window.toast(t("network.port_tagged_untagged"));
     return;
@@ -226,82 +229,44 @@ async function submitNewNet(form) {
     return;
   }
   const vlanOn = form.querySelector("[data-vlan]")?.checked;
+  let vid = "";
   if (vlanOn) {
     const idInput = form.querySelector("[data-vlan-id]");
-    idInput?.classList.remove("bad");
-    const vidRaw = idInput?.value.trim() || "";
-    const vid = Number(vidRaw);
-    if (!vidRaw) {
-      idInput?.classList.add("bad");
-      window.toast(t("network.vlan_required"));
-      return;
-    }
-    if (!Number.isInteger(vid) || vid < 2 || vid > 4094) {
-      idInput?.classList.add("bad");
-      window.toast(t("network.vlan_range"));
-      return;
-    }
-    const vidTaken = [...document.querySelectorAll("form.card:not([data-net-new]) [data-vlan-badge]")].some(
+    const value = vlanIdValue(idInput);
+    if (value === null) return;
+    const vidTaken = [...document.querySelectorAll('form.card:not([data-draft-card]) [data-vlan-badge]')].some(
       (badge) => {
         const match = badge.textContent.match(/\bVLAN\s+(\d+)/);
-        return match && Number(match[1]) === vid;
+        return match && Number(match[1]) === value;
       },
     );
     if (vidTaken) {
-      idInput.classList.add("bad");
+      idInput?.classList.add("bad");
       window.toast(t("network.vlan_taken"));
       return;
     }
-    tagged.forEach((port) => {
-      const field = document.createElement("input");
-      field.type = "hidden";
-      field.name = "port_tagged";
-      field.value = port;
-      form.append(field);
-    });
-  } else {
-    const bridge = document.createElement("input");
-    bridge.type = "hidden";
-    bridge.name = "bridge";
-    bridge.value = "1";
-    form.append(bridge);
-  }
-  ports.forEach((port) => {
-    const field = document.createElement("input");
-    field.type = "hidden";
-    field.name = "port";
-    field.value = port;
-    form.append(field);
-  });
-  if (!form.querySelector("[name=internet]:checked")) {
-    const inet = document.createElement("input");
-    inet.type = "hidden";
-    inet.name = "internet";
-    inet.value = "0";
-    form.append(inet);
+    vid = String(value);
   }
   if (!discardOpenRows(form)) return;
-  await submitCardForm(form, {
+  const fields = {
+    name,
+    ipaddr: form.querySelector('input[name="ipaddr"]')?.value.trim() || "",
+    prefix: form.querySelector('input[name="prefix"]')?.value.trim() || "",
+    start: form.querySelector('input[name="start"]')?.value.trim() || "100",
+    limit: form.querySelector('input[name="limit"]')?.value.trim() || "150",
+    leasetime: form.querySelector('input[name="leasetime"], select[name="leasetime"]')?.value || "12h",
+    ignore: form.querySelector("[data-dhcp-toggle]")?.checked ? "0" : "1",
+    internet: form.querySelector('input[name="internet"]')?.checked ? "1" : "0",
+    ipv6: form.querySelector('input[name="ipv6"]')?.checked ? "1" : "0",
+    vlan_on: vlanOn ? "1" : "0",
+    ...(vlanOn ? { vid } : {}),
+    port: ports,
+    port_tagged: vlanOn ? tagged : [],
+    hosts_json: JSON.stringify(draftHostRows(form)),
+  };
+  await window.submitAction(form, "/network/add", fields, {
     waitMessage: form.dataset.waitSave,
-    pack: (card) => prepareNetworkPack(card),
   });
-}
-
-function syncDhcpIgnore(form) {
-  const toggle = form?.querySelector("[data-dhcp-toggle]");
-  const hidden = form?.querySelector("[data-dhcp-ignore]");
-  if (toggle && hidden) hidden.value = toggle.checked ? "0" : "1";
-}
-
-function prepareNetworkPack(form) {
-  syncDhcpIgnore(form);
-  packFixedHosts(form);
-  const vlan = form.querySelector("[data-vlan]");
-  if (vlan && !vlan.checked) {
-    form.querySelectorAll("[data-vlan-on] input, [data-vlan-on] select, [data-vlan-on] textarea").forEach((el) => {
-      el.disabled = true;
-    });
-  }
 }
 
 function syncDhcpCard(form, animate) {
@@ -316,13 +281,382 @@ function bindDhcpToggle(form) {
   if (!toggle || toggle.dataset.dhcpBound) return;
   toggle.dataset.dhcpBound = "1";
   toggle.addEventListener("change", () => {
-    syncDhcpIgnore(form);
     syncDhcpCard(form, true);
   });
   const animate = toggle.dataset.dhcpShown === "1";
-  syncDhcpIgnore(form);
   syncDhcpCard(form, animate);
   toggle.dataset.dhcpShown = "1";
+}
+
+function fieldPicker(form) {
+  return form.querySelector("[data-picker]");
+}
+
+function snapshotPickerState(form) {
+  const picker = fieldPicker(form);
+  return picker?._state ? JSON.parse(JSON.stringify(picker._state)) : null;
+}
+
+function restorePickerState(form, snapshot) {
+  const picker = fieldPicker(form);
+  if (!picker || !snapshot) return;
+  const clone = JSON.parse(JSON.stringify(snapshot));
+  if (picker._state) {
+    Object.keys(picker._state).forEach((key) => {
+      if (!(key in clone)) delete picker._state[key];
+    });
+    Object.assign(picker._state, clone);
+  } else {
+    picker._state = clone;
+  }
+  picker._redraw?.(false);
+  picker.dispatchEvent(
+    new CustomEvent("ezui-net", { detail: { hosts: picker._hosts || [] } }),
+  );
+}
+
+function lockInactiveNetworkFields(form) {
+  form.querySelectorAll("[data-edit-field]").forEach((field) => {
+    if (field.classList.contains("editing")) return;
+    field.querySelectorAll("input, select, textarea").forEach((el) => {
+      if (el.type === "hidden") return;
+      el.disabled = true;
+    });
+  });
+}
+
+function setNetworkFieldEditing(form, field, editing) {
+  field.querySelectorAll("input, select, textarea").forEach((el) => {
+    if (el.type === "hidden") return;
+    el.disabled = !editing;
+  });
+  if (editing) {
+    if (field.dataset.editField === "ports" || field.dataset.editField === "vlan") syncPorts();
+    return;
+  }
+  lockInactiveNetworkFields(form);
+  syncNetworkAddressReadout(form);
+  if (field.dataset.editField === "dhcp") {
+    syncDhcpCard(form, false);
+  }
+}
+
+function networkNameTaken(form, name) {
+  const wanted = name.trim().toLowerCase();
+  return [...document.querySelectorAll("body.net form.card")].some((other) => {
+    if (other === form) return false;
+    const named = other.querySelector("[data-net-name]");
+    const text = named
+      ? [...named.childNodes]
+          .filter((node) => node.nodeType === 3)
+          .map((node) => node.textContent)
+          .join("")
+      : other.id;
+    return String(text).trim().toLowerCase() === wanted || other.id.toLowerCase() === wanted;
+  });
+}
+
+function applyNetworkRename(form, oldName, newName) {
+  if (!newName || newName === oldName) return;
+  form.id = newName;
+  form.action = `/network/${newName}/action`;
+  const title = form.querySelector("[data-net-name]");
+  if (title) title.textContent = newName;
+  const input = form.querySelector("[data-net-name-input]");
+  if (input) input.value = newName;
+  const del = form.querySelector("[data-confirm-del]");
+  if (del) del.dataset.deleteAction = `/network/${newName}/delete`;
+  if (window.location.hash === `#${oldName}`) {
+    history.replaceState(null, "", `#${newName}`);
+  }
+  syncPorts();
+}
+
+function syncNetworkAddressReadout(form) {
+  const field = form?.querySelector('[data-edit-field="network"]');
+  if (!field || field.querySelector("[data-picker]")) return;
+  const ip = field.querySelector('input[name="ipaddr"]');
+  const prefix = field.querySelector('input[name="prefix"]');
+  const readout = field.querySelector(".addr > .readout");
+  if (ip && prefix && readout) readout.textContent = `${ip.value}/${prefix.value}`;
+}
+
+function afterNetworkFieldSave(form, field, kind) {
+  syncNetworkAddressReadout(form);
+  syncFieldReadouts(form);
+  if (kind === "vlan" && !field.querySelector("input[data-vlan]")?.checked) {
+    const vid = field.querySelector("[data-vlan-id]");
+    if (vid) vid.value = "";
+    const readout = vid?.closest("label")?.querySelector(".readout");
+    if (readout) readout.textContent = "";
+    field.querySelectorAll("[data-vlan-tagged] input[type='checkbox']").forEach((input) => {
+      input.checked = false;
+      input.parentElement?.classList.toggle("on", false);
+    });
+  }
+  if (kind === "dhcp") syncDhcpCard(form, false);
+  syncPorts();
+}
+
+function fieldSavePlan(form, field, kind) {
+  const endpoint = form.getAttribute("action");
+  if (form.id === "wan") {
+    if (kind === "wan-port") {
+      const chosen = field.querySelector('input[name="wan-port"]:checked')?.value || "";
+      if (!chosen) {
+        window.toast(t("network.port_required"));
+        return null;
+      }
+      return { endpoint, fields: { action: "port", value: chosen } };
+    }
+    if (kind === "wan-dhcp") {
+      const proto = form.querySelector("#wan-proto")?.checked ? "dhcp" : "static";
+      return {
+        endpoint,
+        fields: {
+          action: "connection",
+          proto,
+          ipaddr: field.querySelector('input[name="ipaddr"]')?.value.trim() || "",
+          prefix: field.querySelector('select[name="prefix"]')?.value || "24",
+          gateway: field.querySelector('input[name="gateway"]')?.value.trim() || "",
+          dns: field.querySelector('input[name="dns"]')?.value.trim() || "",
+          dns2: field.querySelector('input[name="dns2"]')?.value.trim() || "",
+        },
+      };
+    }
+    return null;
+  }
+  if (kind === "name") {
+    const input = field.querySelector("[data-net-name-input]");
+    const name = input?.value.trim() || "";
+    input?.classList.remove("bad");
+    if (!name) {
+      input?.classList.add("bad");
+      window.toast(t("network.name_required"));
+      return null;
+    }
+    if (input?.pattern && !new RegExp(`^(?:${input.pattern})$`).test(name)) {
+      input.classList.add("bad");
+      window.toast(t("network.name_limit"));
+      return null;
+    }
+    if (name.toLowerCase() !== form.id.toLowerCase() && networkNameTaken(form, name)) {
+      input?.classList.add("bad");
+      window.toast(t("network.name_taken"));
+      return null;
+    }
+    if (input) input.value = name;
+    const oldName = form.id;
+    return {
+      endpoint,
+      fields: { action: "name", name },
+      afterSuccess: () => applyNetworkRename(form, oldName, name),
+    };
+  }
+  if (kind === "ports") {
+    const ports = [...field.querySelectorAll('input[name="port"]:checked')]
+      .map((input) => input.value)
+      .filter(Boolean);
+    return { endpoint, fields: { action: "ports", port: ports } };
+  }
+  if (kind === "network") {
+    return {
+      endpoint,
+      fields: {
+        action: "network",
+        ipaddr: form.querySelector('input[name="ipaddr"]')?.value.trim() || "",
+        prefix: form.querySelector('input[name="prefix"]')?.value.trim() || "",
+      },
+    };
+  }
+  if (kind === "dhcp") {
+    return {
+      endpoint,
+      fields: {
+        action: "dhcp",
+        start: form.querySelector('input[name="start"]')?.value.trim() || "",
+        limit: form.querySelector('input[name="limit"]')?.value.trim() || "",
+        leasetime: form.querySelector('input[name="leasetime"], select[name="leasetime"]')?.value || "",
+        ignore: form.querySelector("[data-dhcp-toggle]")?.checked ? "0" : "1",
+        ipv6: form.querySelector('input[name="ipv6"]')?.checked ? "1" : "0",
+      },
+    };
+  }
+  if (kind === "vlan") {
+    const on = field.querySelector("input[data-vlan]")?.checked;
+    const idInput = field.querySelector("input[name='vid']");
+    idInput?.classList.remove("bad");
+    const value = on ? vlanIdValue(idInput) : null;
+    if (on && value === null) return null;
+    const tagged = taggedPorts(field);
+    return {
+      endpoint,
+      fields: {
+        action: "vlan",
+        vlan_on: on ? "1" : "0",
+        ...(on ? { vid: String(value) } : {}),
+        port_tagged: on ? tagged : [],
+      },
+    };
+  }
+  return null;
+}
+
+function networkFieldEditOptions(form, field, kind) {
+  let beforeSave = () => true;
+  const options = {
+    beforeEnter: () => {
+      if (form.dataset.submitting === "1" || form.dataset.applicationPending) {
+        window.toast(t("common.saving_changes"));
+        return false;
+      }
+      return true;
+    },
+    onEditingChange: (editing) => setNetworkFieldEditing(form, field, editing),
+  };
+  if (kind === "name") {
+    options.capture = () => field.querySelector("[data-net-name-input]")?.value || "";
+    options.restore = (value) => {
+      const input = field.querySelector("[data-net-name-input]");
+      if (input && typeof value === "string") {
+        input.value = value;
+        input.classList.remove("bad");
+      }
+    };
+  } else if (kind === "network" || kind === "dhcp" || kind === "wan-dhcp") {
+    options.capture = () => ({
+      picker: snapshotPickerState(form),
+      controls: captureFieldEdit(field),
+    });
+    options.restore = (snapshot) => {
+      if (!snapshot) return;
+      restorePickerState(form, snapshot.picker);
+      restoreFieldEdit(field, snapshot.controls, false);
+      if (kind === "dhcp") syncDhcpCard(form, true);
+      syncNetworkAddressReadout(form);
+      syncFieldReadouts(form);
+    };
+  } else {
+    let linkedPorts = [];
+    const portInputs = () => {
+      if (kind === "ports") return [...field.querySelectorAll('input[name="port"]')];
+      if (kind === "vlan") {
+        return [...field.querySelectorAll("[data-vlan-tagged] input[type='checkbox']")];
+      }
+      return [];
+    };
+    options.capture = () => {
+      delete field.dataset.portArmUntil;
+      linkedPorts = portInputs()
+        .filter((box) => box.checked && box.parentElement?.querySelector(".port-link.on"))
+        .map((box) => box.value);
+      return captureFieldEdit(field);
+    };
+    options.restore = (snapshot) => {
+      restoreFieldEdit(field, snapshot);
+      syncPorts();
+      syncFieldReadouts(form);
+    };
+    const removeConfirmation = () => {
+      if (kind !== "ports" && kind !== "vlan") return true;
+      const removed =
+        kind === "vlan" && !field.querySelector("input[data-vlan]")?.checked
+          ? linkedPorts.length > 0
+          : linkedPorts.some((value) => {
+              const box = portInputs().find((item) => item.value === value);
+              return box && !box.checked;
+            });
+      if (!removed) {
+        delete field.dataset.portArmUntil;
+        return true;
+      }
+      const now = Date.now();
+      if (Number(field.dataset.portArmUntil || 0) > now) {
+        delete field.dataset.portArmUntil;
+        return true;
+      }
+      field.dataset.portArmUntil = String(now + 5000);
+      window.toast(t("network.ports_remove_confirm"));
+      window.setTimeout(() => {
+        if (field.isConnected) delete field.dataset.portArmUntil;
+      }, 5000);
+      return false;
+    };
+    beforeSave = removeConfirmation;
+  }
+  options.save = async () => {
+    if (form.dataset.submitting === "1" || form.dataset.applicationPending) return false;
+    if (!beforeSave()) return false;
+    const plan = fieldSavePlan(form, field, kind);
+    if (!plan) return false;
+    const result = await window.submitAction(form, plan.endpoint, plan.fields, {
+      waitMessage: form.dataset.waitSave || t("network.saving_settings"),
+      stay: true,
+      onSuccess: () => {
+        if (typeof plan.afterSuccess === "function") plan.afterSuccess();
+        afterNetworkFieldSave(form, field, kind);
+      },
+    });
+    if (!result && form.dataset.applicationPending) {
+      if (typeof plan.afterSuccess === "function") plan.afterSuccess();
+      afterNetworkFieldSave(form, field, kind);
+      return true;
+    }
+    if (!result) {
+      lockInactiveNetworkFields(form);
+      syncPorts();
+      return false;
+    }
+    return true;
+  };
+  return options;
+}
+
+function bindImmediateNetworkInternet(form) {
+  const box = form.querySelector('.toggle input[name="internet"]');
+  if (!box || box.dataset.internetBound === "1") return;
+  box.dataset.internetBound = "1";
+  box.addEventListener("change", async () => {
+    if (box.disabled) return;
+    if (form.dataset.submitting === "1" || form.dataset.applicationPending) {
+      box.checked = !box.checked;
+      window.toast(t("common.saving_changes"));
+      return;
+    }
+    const wanted = box.checked;
+    box.disabled = true;
+    const result = await window.submitAction(
+      form,
+      form.getAttribute("action"),
+      { action: "internet", value: wanted ? "1" : "0" },
+      {
+        waitMessage: form.dataset.waitSave || t("network.saving_settings"),
+        stay: true,
+      },
+    );
+    lockInactiveNetworkFields(form);
+    syncPorts();
+    if (form.isConnected) box.disabled = !!form.dataset.applicationPending;
+    if (!result && !form.dataset.applicationPending) box.checked = !wanted;
+  });
+}
+
+function initFieldEditedCards() {
+  document.querySelectorAll("form.card.field-edited").forEach((form) => {
+    if (form.dataset.fieldEditedReady === "1") return;
+    form.dataset.fieldEditedReady = "1";
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+    });
+    form.querySelectorAll("[data-edit-field]").forEach((field) => {
+      const kind = field.dataset.editField || "";
+      if (!kind || !window.bindFieldEdit) return;
+      window.bindFieldEdit(field, networkFieldEditOptions(form, field, kind));
+    });
+    bindImmediateNetworkInternet(form);
+    lockInactiveNetworkFields(form);
+    syncNetworkAddressReadout(form);
+  });
 }
 
 function initNetPage() {
@@ -345,7 +679,7 @@ function initNetPage() {
   const showAdd = document.querySelector("#show-add");
   if (showAdd) {
     showAdd.addEventListener("click", () => {
-      if (document.querySelector("form.card[data-net-new]")) {
+      if (document.querySelector('form.card[data-draft-card="network"]')) {
         window.toast(t("network.open_first"));
         return;
       }
@@ -353,9 +687,8 @@ function initNetPage() {
       const form = blankNet();
       box?.before(form);
       wireNewNetForm(form);
-      form.querySelector("[data-net-save]")?.addEventListener("click", () => submitNewNet(form));
-      form.querySelector("[data-net-cancel]")?.addEventListener("click", () => {
-        lockActionButtons(form);
+      form.querySelector("[data-draft-save]")?.addEventListener("click", () => submitNewNet(form));
+      form.querySelector("[data-draft-cancel]")?.addEventListener("click", () => {
         form.remove();
         document.querySelectorAll("[data-picker]").forEach((node) => node._redraw?.(false));
         syncPorts();
@@ -363,94 +696,9 @@ function initNetPage() {
     });
   }
   syncPorts();
-  guardLanSave();
-}
-
-function guardLanSave() {
-  const lan = document.querySelector("form.card#lan");
-  if (!lan) return;
-  const save = lan.querySelector(".net-actions [data-net-save], .net-actions button[type='submit']");
-  if (!save) return;
-  const update = () => {
-    if (lan.dataset.submitting === "1") return;
-    if (!lan.classList.contains("editing")) {
-      save.disabled = false;
-      return;
-    }
-    save.disabled = directPorts(lan).length === 0;
-  };
-  lan.addEventListener("change", update);
-  document.querySelectorAll("form.card [data-net-edit], form.card [data-net-cancel]").forEach((button) => {
-    button.addEventListener("click", () => window.setTimeout(update, 0));
-  });
-  update();
 }
 
 window.submitNewNet = submitNewNet;
 
 initNetPage();
-
-function captureNetworkCard(form) {
-  const picker = form.querySelector("[data-picker]");
-  const table = form.querySelector("table[data-fixed]");
-  return {
-    fields: captureCardFields(form),
-    picker: picker?._state ? { ...picker._state } : null,
-    hosts: [...(table?.querySelectorAll("tr[data-set]") || [])].map((row) => ({
-      name: row.dataset.name || row.children[0]?.textContent.trim() || "",
-      mac: row.dataset.mac || row.children[1]?.textContent.trim() || "",
-      ip: row.dataset.ip || row.children[2]?.textContent.trim() || "",
-    })),
-  };
-}
-
-function renderNetworkCard(form, state) {
-  renderCardFields(form, state.fields);
-  const picker = form.querySelector("[data-picker]");
-  if (picker?._state && state.picker) {
-    Object.assign(picker._state, state.picker);
-    picker._redraw?.(false);
-  }
-  picker?.querySelectorAll(".bad").forEach((field) => field.classList.remove("bad"));
-  const table = form.querySelector("table[data-fixed]");
-  const draft = table?.querySelector("tr[data-draft]");
-  if (table && draft) {
-    draft.querySelectorAll("input, select, textarea").forEach((field) => {
-      field.value = "";
-      field.classList.remove("bad");
-    });
-    table.querySelectorAll("tr[data-set]").forEach((row) => row.remove());
-    state.hosts.forEach((host) => {
-      const row = document.createElement("tr");
-      row.dataset.set = "";
-      row.dataset.name = host.name;
-      row.dataset.mac = host.mac.trim().toLowerCase();
-      row.dataset.ip = host.ip;
-      row.innerHTML = "<td></td><td></td><td></td><td></td>";
-      row.children[0].textContent = host.name;
-      row.children[1].textContent = host.mac.trim().toUpperCase();
-      row.children[2].textContent = host.ip;
-      row.children[3].innerHTML = rowViewButtons();
-      draft.before(row);
-      markMarquees(row);
-    });
-    labelHeads(table);
-    picker?.dispatchEvent(new CustomEvent("ezui-net", { detail: { hosts: picker._hosts || [] } }));
-    applySeenFilters(false);
-  }
-  syncPorts();
-}
-
-document.querySelectorAll("body.net form.card[id]").forEach((form) => {
-  if (form.hasAttribute("data-net-new")) return;
-  bindEditableCard(form, {
-    capture: captureNetworkCard,
-    render: renderNetworkCard,
-    prepare: (card) => commitOpenFixedHosts(card),
-    pack: (card) => prepareNetworkPack(card),
-    afterCancel: (card) => {
-      if (card.querySelector("table[data-fixed]")) packFixedHosts(card);
-      syncPorts();
-    },
-  });
-});
+initFieldEditedCards();

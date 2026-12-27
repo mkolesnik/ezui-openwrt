@@ -40,15 +40,11 @@ Feature: Device filter behavior
     When I view Devices seen on the LAN network card
     Then seen device sorting should order and toggle name, MAC, and address
 
-  Scenario: Devices seen Add is edit-only on LAN
+  Scenario: Devices seen Pin IP is direct on LAN
     When I view Devices seen on the LAN network card
-    Then the green Add action should be hidden until I edit that card
-    When I edit the LAN network card for device rows
-    Then the green Add action should be visible on Devices seen rows
+    Then the Pin IP action should be visible on Devices seen rows
 
-  Scenario: Seen Add creates one fixed address
+  Scenario: Seen Pin creates one fixed address
     When I view Devices seen on the LAN network card
-    And I edit the LAN network card for device rows
     And I add a seen device to the fixed-address list
-    And I save the LAN network card
     Then that seen device should be a fixed address

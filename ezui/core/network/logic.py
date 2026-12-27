@@ -37,6 +37,7 @@ def valid_host_name(value: str) -> bool:
 
 
 log = logging.getLogger(__name__)
+_UNSET = object()
 
 
 def _check_firewall() -> None:
@@ -334,6 +335,7 @@ def update_lan(
     hosts: list[dict] | None,
     origin: str,
     owner: str,
+    ports: list[str] | None = None,
 ):
     """Select the ordinary LAN save or managed recovery before planning."""
     from ezui import config as config_module
@@ -363,13 +365,15 @@ def update_lan(
                 ipv6_enabled=ipv6_enabled,
                 internet=internet,
                 hosts=hosts,
+                ports=ports,
             )
             return None
         wan_networks = zones.networks(cfg.wan_zone)
         if "lan" in wan_networks:
             raise ValueError("Refusing WAN-zone LAN listener")
         with uci.application_guard(["network"]):
-            body = uci.show("network").get("lan") or {}
+            network_now = uci.show("network")
+            body = network_now.get("lan") or {}
             if body.get(".type") != "interface":
                 raise ValueError("LAN interface is missing")
             old_ip, old_mask = _addr_mask(body)
@@ -384,8 +388,13 @@ def update_lan(
                 ipv6_enabled=ipv6_enabled,
                 internet=internet,
                 hosts=hosts,
+                ports=ports,
             )
             return None
+        if ports is not None:
+            cleaned = _clean_ports(ports)
+            if cleaned != iface_member_ports(body.get("device"), network_now):
+                raise ValueError("Apply LAN port changes separately from address changes")
         with uci.application_guard(["network", "dhcp", "firewall"]):
             before = {config: uci.show(config) for config in ("network", "dhcp", "firewall")}
             body = before["network"].get("lan") or {}
@@ -430,6 +439,101 @@ def update_lan(
             )
 
 
+def _lan_update_values() -> dict:
+    network = uci.show("network")
+    dhcp = uci.show("dhcp")
+    body = network.get("lan") or {}
+    if body.get(".type") != "interface":
+        raise ValueError("LAN interface is missing")
+    address, mask = _addr_mask(body)
+    if not address or not mask:
+        raise ValueError("LAN address is missing")
+    pool_found = _pool_section("lan", dhcp)
+    raw_pool = pool_found[1] if pool_found else {}
+    pool_facts = pools._facts("lan", raw_pool) if pool_found else None
+    default_start, default_limit = _pool_defaults(_net(address, mask), address)
+    return {
+        "ipaddr": address,
+        "prefix": prefix_of(mask),
+        "start": pool_facts["start"] if pool_facts else default_start,
+        "limit": pool_facts["limit"] if pool_facts else default_limit,
+        "leasetime": pool_facts["leasetime"] if pool_facts else "12h",
+        "dhcp_enabled": bool(pool_facts and pool_facts["enabled"]),
+        "ipv6_enabled": _ipv6_enabled(body, raw_pool),
+    }
+
+
+def save_lan_network(ipaddr: str, prefix: int, *, origin: str = "", owner: str = ""):
+    """Change only the LAN IPv4 address/prefix, preserving saved DHCP and hosts."""
+    current = _lan_update_values()
+    return update_lan(
+        ipaddr=ipaddr,
+        prefix=prefix,
+        start=current["start"],
+        limit=current["limit"],
+        leasetime=current["leasetime"],
+        dhcp_enabled=current["dhcp_enabled"],
+        ipv6_enabled=current["ipv6_enabled"],
+        internet=None,
+        hosts=None,
+        ports=None,
+        origin=origin,
+        owner=owner,
+    )
+
+
+def save_lan_ports(ports: list[str]) -> None:
+    """Change only the LAN physical member ports."""
+    current = _lan_update_values()
+    return update_lan(
+        **current,
+        internet=None,
+        hosts=None,
+        ports=ports,
+        origin="",
+        owner="",
+    )
+
+
+def save_lan_dhcp(
+    *,
+    dhcp_enabled: bool,
+    start: int,
+    limit: int,
+    leasetime: str,
+    ipv6_enabled: bool,
+) -> None:
+    """Change only the LAN DHCP options and IPv6 addressing switch."""
+    current = _lan_update_values()
+    return update_lan(
+        ipaddr=current["ipaddr"],
+        prefix=current["prefix"],
+        start=start,
+        limit=limit,
+        leasetime=leasetime,
+        dhcp_enabled=dhcp_enabled,
+        ipv6_enabled=ipv6_enabled,
+        internet=None,
+        hosts=None,
+        ports=None,
+        origin="",
+        owner="",
+    )
+
+
+def save_lan_internet(enabled: bool) -> None:
+    """Change only LAN's WAN forwarding."""
+    current = _lan_update_values()
+    return update_lan(
+        **current,
+        internet=enabled,
+        hosts=None,
+        ports=None,
+        origin="",
+        owner="",
+    )
+
+
 def _save_lan(
     *,
     ipaddr: str,
@@ -441,6 +545,7 @@ def _save_lan(
     ipv6_enabled: bool,
     internet: bool | None = None,
     hosts: list[dict] | None = None,
+    ports: list[str] | None = None,
 ) -> None:
     netmask = netmask_for(prefix)
     configs = ["network", "dhcp"]
@@ -468,6 +573,12 @@ def _save_lan(
         )
         if networks.write("lan", ipaddr=ipaddr, netmask=netmask, ipv6=ipv6_enabled):
             touched.add("network")
+        if ports is not None:
+            cleaned = _clean_ports(ports)
+            if cleaned != iface_member_ports((network.get("lan") or {}).get("device"), network):
+                _validate_port_change("lan", cleaned, network)
+                if _apply_bridge_ports("lan", cleaned, network):
+                    touched.add("network")
         if dhcp_enabled or ipv6_enabled or _pool_section("lan", snap["dhcp"]) is not None:
             if pools.write(
                 "lan",
@@ -580,6 +691,42 @@ def save_wan(
         adblock.sync_wan_target(device=selected)
 
 
+def save_wan_port(device: str) -> None:
+    """Set only the WAN physical port, preserving its addressing settings."""
+    raw = str(device or "")
+    if has_control(raw):
+        raise ValueError("bad WAN port")
+    selected = raw.strip()
+    changed = False
+
+    def mutate() -> bool:
+        nonlocal changed
+        network = uci.show("network")
+        current_device = _wan_device((network.get("wan") or {}).get("device"))
+        if not selected or selected == current_device:
+            return False
+        _check_wan_port(selected)
+        touched: set[str] = set()
+        _detach_ports([selected], network)
+        wan6 = network.get("wan6") or {}
+        if wan6.get(".type") == "interface" and _wan_device(wan6.get("device")) == current_device:
+            if networks.write("wan6", device=selected):
+                touched.add("network")
+        if networks.write("wan", device=selected):
+            touched.add("network")
+        if touched:
+            uci.commit("network")
+            changed = True
+            return True
+        return False
+
+    pending.commit_now(["network"], mutate)
+    if changed:
+        from ezui.core import adblock
+
+        adblock.sync_wan_target(device=selected)
+
+
 def bounce_interface(name: str) -> None:
     from ezui.core import lan_transition
 
@@ -608,6 +755,75 @@ def _bounce_interface(name: str) -> None:
 
 def iface_member_ports(device: str | list | None, network: dict) -> list[str]:
     return bridges._members(device, network)
+
+
+def _current_ports(name: str, network: dict) -> list[str]:
+    if is_ezui_vlan(name, network):
+        return vlan_port_roles(name, network)[0]
+    return iface_member_ports((network.get(name) or {}).get("device"), network)
+
+
+def _used_ports(network: dict, skip: str) -> set[str]:
+    used: set[str] = set()
+    for name, body in network.items():
+        if name == skip or name == "loopback" or body.get(".type") != "interface":
+            continue
+        if not body.get("device"):
+            continue
+        used.update(iface_member_ports(body.get("device"), network))
+        if is_ezui_vlan(name, network):
+            used.update(vlan_port_roles(name, network)[1])
+    return used
+
+
+def _validate_port_change(name: str, cleaned: list[str], network: dict) -> list[str]:
+    if name == "lan" and not cleaned:
+        raise ValueError("choose at least one port for LAN")
+    if set(cleaned) & _used_ports(network, name):
+        raise ValueError("port is used by another network")
+    if is_ezui_vlan(name, network):
+        tagged = set(vlan_port_roles(name, network)[1])
+        if tagged & set(cleaned):
+            raise ValueError("Port cannot be both tagged and untagged")
+    return cleaned
+
+
+def _apply_bridge_ports(name: str, cleaned: list[str], network: dict) -> bool:
+    iface = network.get(name) or {}
+    raw_device = iface.get("device")
+    if isinstance(raw_device, list):
+        raw_device = raw_device[0] if raw_device else ""
+    device = str(raw_device or "").split()
+    wanted = device[0] if device else ""
+    found: dict = {}
+    for body in network.values():
+        if (
+            body.get(".type") == "device"
+            and body.get("type") == "bridge"
+            and body.get("name") == wanted
+        ):
+            found = body
+            break
+    if not found:
+        raise ValueError("network bridge is missing")
+    owned_vlans: list[str] = []
+    if is_ezui_vlan(name, network):
+        for section in _vlan_device_keys(name, network):
+            vlan_name = str((network.get(section) or {}).get("name") or "")
+            if vlan_name:
+                owned_vlans.append(vlan_name)
+    physical = set(ports.physical())
+    raw_for = {}
+    external: list[str] = []
+    for raw in (str(item) for item in uci.as_list(found.get("ports"))):
+        base = raw.split(":", 1)[0].split("@", 1)[0]
+        if base in physical:
+            if base in cleaned:
+                raw_for.setdefault(base, raw)
+        elif raw not in owned_vlans:
+            external.append(raw)
+    written = [raw_for.get(port, port) for port in cleaned] + owned_vlans + external
+    return bridges.write(str(found.get("name")), ports=written)
 
 
 def _bridge(name: str, network: dict) -> tuple[str, dict]:
@@ -903,7 +1119,7 @@ def _apply_editable_network(
     leasetime: str,
     dhcp_enabled: bool,
     ipv6_enabled: bool,
-    internet: bool,
+    internet: bool | None,
     hosts: list[dict] | None,
     previous_subnet: ipaddress.IPv4Network | None,
     dhcp: dict,
@@ -933,7 +1149,8 @@ def _apply_editable_network(
         previous_subnet,
     ):
         touched.add("dhcp")
-    _sync_internet(firewall, touched, active, internet, wan_zone)
+    if internet is not None:
+        _sync_internet(firewall, touched, active, internet, wan_zone)
     return touched
 
 
@@ -1358,13 +1575,35 @@ def _replace_hosts(
     return hosts.replace(current, desired)
 
 
-def save_host(mac: str, ip: str, hostname: str) -> None:
+def save_host(mac: str, ip: str, hostname: str, old_ip: str = "") -> None:
     mac, ip, hostname = _normalize_host_value(mac, ip, hostname)
+    old_raw = str(old_ip or "").strip()
+    old_addr = ""
+    if old_raw:
+        try:
+            old_addr = str(ipaddress.IPv4Address(old_raw))
+        except ValueError:
+            raise ValueError("bad previous address") from None
 
     def mutate() -> bool:
         network = uci.show("network")
         target = interface_for_ip(ip, network)
         all_hosts = hosts.list()
+        old = next((host for host in all_hosts if old_addr and host["ip"] == old_addr), None)
+        if old_addr and old is None:
+            raise ValueError("previous pinned IP was not found")
+        if old is not None:
+            outside = [host for host in all_hosts if host is not old]
+            _validate_host_rows([(mac, ip, hostname)], outside)
+            if old["mac"].lower() == mac:
+                if not hosts.write(mac, ip=ip, hostname=hostname, interface=target):
+                    return False
+            else:
+                if not hosts.delete(old["mac"], ip=old["ip"]):
+                    raise ValueError("previous pinned IP was not found")
+                hosts.write(mac, ip=ip, hostname=hostname, interface=target)
+            uci.commit("dhcp")
+            return True
         existing = next((host for host in all_hosts if host["mac"].lower() == mac), None)
         if existing and existing["ip"] == ip and existing["hostname"] == hostname:
             return False
@@ -1372,6 +1611,26 @@ def save_host(mac: str, ip: str, hostname: str) -> None:
         _validate_host_rows([(mac, ip, hostname)], outside)
         if not hosts.write(mac, ip=ip, hostname=hostname, interface=target):
             return False
+        uci.commit("dhcp")
+        return True
+
+    pending.commit_now(["dhcp"], mutate)
+
+
+def save_hosts(rows: list[dict]) -> None:
+    normalized = [
+        _normalize_host_value(row.get("mac"), row.get("ip"), row.get("name")) for row in rows
+    ]
+    if not normalized:
+        return
+
+    def mutate() -> bool:
+        network = uci.show("network")
+        all_hosts = hosts.list()
+        _validate_host_rows(normalized, all_hosts)
+        for mac, ip, hostname in normalized:
+            target = interface_for_ip(ip, network)
+            hosts.write(mac, ip=ip, hostname=hostname, interface=target)
         uci.commit("dhcp")
         return True
 
@@ -1747,18 +2006,19 @@ def update_network(
     name: str,
     *,
     old_name: str | None = None,
-    ipaddr: str,
-    prefix: int,
-    start: int,
-    limit: int,
-    leasetime: str,
-    dhcp_enabled: bool,
-    internet: bool,
+    ipaddr=_UNSET,
+    prefix=_UNSET,
+    start=_UNSET,
+    limit=_UNSET,
+    leasetime=_UNSET,
+    dhcp_enabled=_UNSET,
+    internet=_UNSET,
     hosts: list[dict] | None = None,
-    vlan_id: int | None = None,
+    ports: list[str] | None = None,
+    vlan_id=_UNSET,
     tagged: list[str] | None = None,
     vlan_on: bool | None = None,
-    ipv6_enabled: bool = False,
+    ipv6_enabled=_UNSET,
 ) -> None:
     needs_discovery = False
 
@@ -1770,20 +2030,70 @@ def update_network(
         if current in {"lan", "wan"} or not _is_ezui_extra_net(current, network):
             raise ValueError("not an EZUI network")
         requested = normalize_net_name(name)
-        netmask = netmask_for(prefix)
+        body = network.get(current) or {}
+        cur_addr, cur_mask = _addr_mask(body)
+        address = ipaddr
+        prefix_value = prefix
+        if address is _UNSET or prefix_value is _UNSET:
+            if not cur_addr or not cur_mask:
+                raise ValueError("network address is missing")
+            if address is _UNSET:
+                address = cur_addr
+            if prefix_value is _UNSET:
+                prefix_value = prefix_of(cur_mask)
+        netmask = netmask_for(prefix_value)
         if current in (getattr(cfg, "listen_interfaces", None) or []) and (
-            requested != current or _addr_mask(network[current]) != (ipaddr, netmask)
+            requested != current or _addr_mask(network[current]) != (address, netmask)
         ):
             raise ValueError("Address changes to an extra EZUI listener are unsupported")
-        _validate_editable_network(
-            ipaddr, netmask, start, limit, leasetime, dhcp_enabled, network, {current}
+
+        resolved_start = start
+        resolved_limit = limit
+        resolved_leasetime = leasetime
+        resolved_dhcp = dhcp_enabled
+        resolved_ipv6 = ipv6_enabled
+        dhcp_snapshot = None
+        needs_pool = any(
+            value is _UNSET for value in (start, limit, leasetime, dhcp_enabled, ipv6_enabled)
         )
-        dhcp = uci.show("dhcp")
+        if needs_pool:
+            dhcp_snapshot = uci.show("dhcp")
+            pool_found = _pool_section(current, dhcp_snapshot)
+            raw_pool = pool_found[1] if pool_found else {}
+            pool_facts = pools._facts(current, raw_pool) if pool_found else None
+            default_start, default_limit = _pool_defaults(_subnet(body), cur_addr or "")
+            if resolved_start is _UNSET:
+                resolved_start = pool_facts["start"] if pool_facts else default_start
+            if resolved_limit is _UNSET:
+                resolved_limit = pool_facts["limit"] if pool_facts else default_limit
+            if resolved_leasetime is _UNSET:
+                resolved_leasetime = pool_facts["leasetime"] if pool_facts else "12h"
+            if resolved_dhcp is _UNSET:
+                resolved_dhcp = bool(pool_facts and pool_facts["enabled"])
+            if resolved_ipv6 is _UNSET:
+                resolved_ipv6 = _ipv6_enabled(body, raw_pool)
+
+        _validate_editable_network(
+            address,
+            netmask,
+            resolved_start,
+            resolved_limit,
+            resolved_leasetime,
+            resolved_dhcp,
+            network,
+            {current},
+        )
+        dhcp = dhcp_snapshot if dhcp_snapshot is not None else uci.show("dhcp")
         firewall = uci.show("firewall")
         needs_discovery = discovery.enabled()
+        clean_ports: list[str] | None = None
+        if ports is not None:
+            requested_ports = _clean_ports(ports)
+            if requested_ports != _current_ports(current, network):
+                clean_ports = _validate_port_change(current, requested_ports, network)
         clean_tagged: list[str] | None = None
         clear_vlan = False
-        target_vlan_id = vlan_id
+        target_vlan_id = None if vlan_id is _UNSET else vlan_id
         if vlan_on is False:
             clear_vlan = is_ezui_vlan(current, network)
             target_vlan_id = None
@@ -1826,23 +2136,28 @@ def update_network(
             touched.add("network")
         if networks.write(
             active,
-            ipaddr=ipaddr,
+            ipaddr=address,
             netmask=netmask,
             vlan_id=target_vlan_id,
             clear_vlan=clear_vlan,
-            ipv6=ipv6_enabled,
+            ipv6=resolved_ipv6,
         ):
             touched.add("network")
+        if clean_ports is not None:
+            current_network = uci.show("network")
+            if _apply_bridge_ports(active, clean_ports, current_network):
+                touched.add("network")
+        internet_value = None if internet is _UNSET else bool(internet)
         touched |= _apply_editable_network(
             active,
-            ipaddr=ipaddr,
+            ipaddr=address,
             netmask=netmask,
-            start=start,
-            limit=limit,
-            leasetime=leasetime,
-            dhcp_enabled=dhcp_enabled,
-            ipv6_enabled=ipv6_enabled,
-            internet=internet,
+            start=resolved_start,
+            limit=resolved_limit,
+            leasetime=resolved_leasetime,
+            dhcp_enabled=resolved_dhcp,
+            ipv6_enabled=resolved_ipv6,
+            internet=internet_value,
             hosts=hosts,
             previous_subnet=previous_subnet,
             dhcp=dhcp,
@@ -1994,10 +2309,8 @@ def _network_facts(
                     "mac": row["mac"],
                     "ip": row["ip"],
                     "hostname": row.get("hostname") or "",
-                    "randomized": row.get("randomized"),
                     "iot": row.get("iot"),
                     "category": row.get("category") or "",
-                    "label": row.get("label") or "",
                     "ago": row.get("ago"),
                     "last_seen": row.get("last_seen", 0),
                     "in_range": row.get("in_range", True),
@@ -2016,10 +2329,8 @@ def _network_facts(
         "leasetime": pool_facts["leasetime"] if pool_facts else "12h",
         "ignore": not (pool_facts is not None and pool_facts["enabled"]),
         "internet": forwardings._enabled(zone, wan_zone, firewall),
-        "untagged_ports": untagged_ports,
         "hosts": own,
         "seen": seen,
-        "pool": pool_facts,
         "pool_ips": pool_ips(name, body, raw_pool, own, net),
     }
 

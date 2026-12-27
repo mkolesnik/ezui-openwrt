@@ -1,99 +1,101 @@
-function captureAdblockGlobal(form) {
-  return {
-    boxes: [...form.querySelectorAll('input[type="checkbox"]')].map((box) => box.checked),
-    key: form.querySelector('input[name="pollinations_key"]')?.value || "",
-  };
-}
-
-function renderAdblockGlobal(form, state) {
-  [...form.querySelectorAll('input[type="checkbox"]')].forEach((box, index) => {
-    box.checked = !!state.boxes[index];
-    box.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  const key = form.querySelector('input[name="pollinations_key"]');
-  if (key) {
-    key.value = state.key || "";
-  }
-}
-
 function syncAdblockAiToggle(form, animate) {
-  const box = form.querySelector('input[name="ai_descriptions"][type="checkbox"]');
-  const card = form.querySelector("[data-ai-key-card]");
+  const box = form?.querySelector('input[name="ai_descriptions"][type="checkbox"]');
+  const card = form?.querySelector("[data-ai-key-card]");
   if (!box || !card) return;
   window.setShown(card, box.checked, animate);
 }
 
-const adblockGlobal = document.querySelector("form[action='/adblock/global']");
-if (adblockGlobal) {
-  const aiToggle = adblockGlobal.querySelector('input[name="ai_descriptions"][type="checkbox"]');
-  aiToggle?.addEventListener("change", () => syncAdblockAiToggle(adblockGlobal, true));
-  syncAdblockAiToggle(adblockGlobal, false);
-  window.bindEditableCard(adblockGlobal, {
-    capture: captureAdblockGlobal,
-    render: renderAdblockGlobal,
-  });
-}
-
-function captureAdblockFeeds(form) {
-  return {
-    feeds: [...form.querySelectorAll("input[data-list]")].map((box) => [box.value, box.checked]),
-    advanced: !!form.querySelector("#show-advanced")?.checked,
-  };
-}
-
-function renderAdblockFeeds(form, state) {
-  const boxes = [...form.querySelectorAll("input[data-list]")];
-  const checked = new Map(state.feeds);
-  boxes.forEach((box) => {
-    if (checked.has(box.value)) box.checked = checked.get(box.value);
-  });
-  boxes[0]?.dispatchEvent(new Event("change", { bubbles: true }));
-  const advanced = form.querySelector("#show-advanced");
-  if (advanced) {
-    advanced.checked = !!state.advanced;
-    advanced.dispatchEvent(new Event("change", { bubbles: true }));
+function initAdblockGlobalForm(form) {
+  if (!form || form.dataset.adblockGlobalBound === "1") return;
+  form.dataset.adblockGlobalBound = "1";
+  const aiToggle = form.querySelector('input[name="ai_descriptions"][type="checkbox"]');
+  aiToggle?.addEventListener("change", () => syncAdblockAiToggle(form, true));
+  syncAdblockAiToggle(form, false);
+  const aiField = form.querySelector('[data-edit-field="ai"]');
+  if (aiField) {
+    window.bindFieldEdit(aiField, {
+      onEditingChange: () => window.syncAdblockFieldLocks?.(),
+      save: async () => {
+        if (form.dataset.submitting === "1" || form.dataset.applicationPending) return false;
+        const box = aiField.querySelector('input[name="ai_descriptions"][type="checkbox"]');
+        const keyInput = form.querySelector("#pollinations-key");
+        const result = await window.submitAction(
+          form,
+          form.getAttribute("action"),
+          {
+            action: "ai",
+            ai_descriptions: box?.checked ? "1" : "0",
+            pollinations_key: keyInput?.value || "",
+          },
+          {
+            waitMessage: form.dataset.waitSave || t("adblock.will_restart"),
+            refresh: true,
+          },
+        );
+        return !!result;
+      },
+    });
   }
-}
 
-const adblockFeeds = document.querySelector("form[action='/adblock/feeds']");
-if (adblockFeeds) {
-  window.bindEditableCard(adblockFeeds, {
-    capture: captureAdblockFeeds,
-    render: renderAdblockFeeds,
+  ["nftforce", "safesearch"].forEach((name) => {
+    const box = form.querySelector(`input[name="${name}"]`);
+    box?.addEventListener("change", async () => {
+      if (box.disabled || form.dataset.submitting === "1") return;
+      const wanted = box.checked;
+      let failure = null;
+      const result = await window.submitAction(
+        form,
+        form.getAttribute("action"),
+        { action: "flag", flag: name, value: wanted ? "1" : "0" },
+        {
+          waitMessage: form.dataset.waitSave || t("adblock.will_restart"),
+          stay: true,
+          noToast: true,
+          onFailure: async (problem) => {
+            failure = problem;
+            return true;
+          },
+        },
+      );
+      if (!result) {
+        toast(adblockFailureText(failure, t("adblock.toggle_failed")));
+        if (!failure?.saved) box.checked = !wanted;
+        return;
+      }
+      toast(t("common.changes_saved"));
+    });
   });
 }
 
-function captureAdblockNames(form) {
-  return {
-    names: [...form.querySelectorAll("table[data-kind='domain'] tr[data-set]")]
-      .map((row) => row.children[0]?.textContent.trim() || "")
-      .filter(Boolean),
-  };
-}
-
-function renderAdblockNames(form, state) {
-  const table = form.querySelector("table[data-kind='domain']");
-  const draft = table?.querySelector("tr[data-draft]");
-  if (!table || !draft) return;
-  draft.querySelectorAll("input").forEach((field) => {
-    field.value = "";
-    field.classList.remove("bad");
-  });
-  table.querySelectorAll("tr[data-set]").forEach((row) => row.remove());
-  state.names.forEach((name) => {
-    const row = document.createElement("tr");
-    row.dataset.set = "";
-    row.innerHTML = `<td data-h="${t('table.domain')}"></td><td>${rowViewButtons()}</td>`;
-    row.children[0].textContent = name;
-    draft.before(row);
+function initAdblockFeedsForm(form) {
+  if (!form || form.dataset.adblockFeedsBound === "1") return;
+  form.dataset.adblockFeedsBound = "1";
+  form.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    if (!target.matches("input[data-list], input[data-bundle]")) return;
+    if (target.disabled || form.dataset.submitting === "1") return;
+    const selected = [...form.querySelectorAll("input[data-list]:checked")].map((box) => box.value);
+    void window.submitAction(
+      form,
+      form.getAttribute("action"),
+      { feed: selected },
+      {
+        waitMessage: form.dataset.waitSave || t("adblock.will_restart"),
+        refresh: true,
+        onFailure: window.actionFailureRefresh?.(form),
+      },
+    );
   });
 }
 
-document.querySelectorAll("form[action^='/adblock/names/']").forEach((form) => {
-  window.bindEditableCard(form, {
-    capture: captureAdblockNames,
-    render: renderAdblockNames,
-    pack: (card) => window.packDomains(card),
-    afterCancel: (card) => window.packDomains(card),
-  });
+function initAdblockState(root = document) {
+  initAdblockGlobalForm(root.querySelector("form[action='/adblock/global/action']"));
+  initAdblockFeedsForm(root.querySelector("form[action='/adblock/feeds']"));
+}
+
+initAdblockState(document);
+document.addEventListener("ezui:card-refreshed", (event) => {
+  const form = event.detail?.form;
+  if (form) initAdblockState(form.parentNode || document);
 });

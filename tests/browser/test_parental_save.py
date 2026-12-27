@@ -98,30 +98,27 @@ def test_changed_schedule_save_and_reload(ezui):
     open_parental_page(ezui)
     card = _create_child(ezui)
     identity = ezui._child_id
-    card.locator("[data-kid-edit]").click()
-    for button in card.locator("table.time-table tr[data-set] [data-row-del]").all():
-        button.click()
+    card.locator(".table-add-bar [data-add-open]").click()
     draft = card.locator("table.time-table tr[data-draft]")
     draft.locator('[data-day="0"]').click()
     for field, value in {"sh": "07", "sm": "00", "eh": "08", "em": "00"}.items():
         draft.locator(f'[data-t="{field}"]').select_option(value)
-    draft.locator("[data-row-add]").click()
     with ezui.page.expect_response(
-        lambda r: r.request.method == "POST" and urlsplit(r.url).path == f"/parental/{identity}"
+        lambda r: (
+            r.request.method == "POST" and urlsplit(r.url).path == f"/parental/{identity}/action"
+        )
     ) as response:
-        card.locator("[data-kid-save]").click()
-    assert response.value.status == 303
-    expect(ezui.page.locator(f'article.card[id="{identity}"]')).not_to_have_class(
-        re.compile(r"\bediting\b")
-    )
-    ezui.page.wait_for_load_state("domcontentloaded")
-    ezui.page.reload(wait_until="domcontentloaded")
-    card = ezui.page.locator(f'article.card[id="{identity}"]')
+        draft.locator("[data-row-add]").click()
+    assert response.value.status < 400
     expect(card.locator("table.time-table tr[data-set]")).to_have_count(1)
     expect(card.locator("table.time-table tr[data-set]")).to_contain_text("07:00 - 08:00")
     saved = _child(identity)
     assert saved["mode"] == "schedule"
     assert saved["schedule"] == {"0": [["07:00", "08:00"]]}
+    ezui.page.reload(wait_until="domcontentloaded")
+    card = ezui.page.locator(f'article.card[id="{identity}"]')
+    expect(card.locator("table.time-table tr[data-set]")).to_have_count(1)
+    expect(card.locator("table.time-table tr[data-set]")).to_contain_text("07:00 - 08:00")
 
 
 @pytest.mark.browser
@@ -129,7 +126,7 @@ def test_changed_schedule_save_and_reload(ezui):
 def test_created_child_remains_manageable_after_application_failure(ezui):
     open_parental_page(ezui)
     ezui.page.locator("#add-child").click()
-    draft = ezui.page.locator("article[data-kid-new]")
+    draft = ezui.page.locator('article[data-draft-card="child"]')
     name = f"Saved {uuid.uuid4().hex[:6]}"
     draft.locator("[data-kid-name-input]").fill(name)
     before = set(_child_ids())
@@ -140,51 +137,57 @@ def test_created_child_remains_manageable_after_application_failure(ezui):
             route.continue_()
             return
         upstream = route.fetch(max_redirects=0)
-        location = upstream.headers.get("location") or ""
-        saved["id"] = urlsplit(location).path.rsplit("/", 1)[-1]
-        assert upstream.status == 303 and re.fullmatch(r"[0-9a-f]{8}", saved["id"])
+        body = upstream.json()
+        redirect = body.get("redirect") or ""
+        saved["id"] = redirect.rsplit("#", 1)[-1]
+        assert upstream.status == 200 and body.get("ok") is True
+        assert re.fullmatch(r"[0-9a-f]{8}", saved["id"])
         lab_router.own_child(saved["id"])
         route.fulfill(
             status=503,
             content_type="application/json",
             body=json.dumps(
                 {
-                    "error": "Child saved, but its restrictions could not be applied. Retry Save.",
+                    "error": "Child saved, but its restrictions could not be applied. Try again.",
                     "saved": True,
                     "child_id": saved["id"],
                 }
             ),
         )
 
-    ezui.page.route("**/parental", save_then_report_unapplied)
+    parent_route = re.compile(r"/parental$")
+    ezui.page.route(parent_route, save_then_report_unapplied)
     try:
         with ezui.page.expect_response(
             lambda response: (
                 response.request.method == "POST" and urlsplit(response.url).path == "/parental"
             )
         ):
-            draft.locator("[data-kid-save]").click()
+            draft.locator("[data-draft-save]").click()
         identity = saved["id"]
         card = ezui.page.locator(f'article.card[id="{identity}"]')
         expect(card).to_have_count(1)
         expect(ezui.page.locator(".toast")).to_contain_text("could not be applied")
         assert set(_child_ids()) == before | {identity}
-
-        if "editing" not in (card.get_attribute("class") or ""):
-            card.locator("[data-kid-edit]").click()
-        with ezui.page.expect_request(
-            lambda request: (
-                request.method == "POST" and urlsplit(request.url).path == f"/parental/{identity}"
+        ezui.page.unroute(parent_route)
+        new_name = f"Saved again {uuid.uuid4().hex[:6]}"
+        card.locator("[data-kid-name]").click()
+        input = card.locator("[data-kid-name-input]")
+        input.fill(new_name)
+        with ezui.page.expect_response(
+            lambda response: (
+                response.request.method == "POST"
+                and urlsplit(response.url).path == f"/parental/{identity}/action"
             )
-        ):
-            card.locator("[data-kid-save]").click()
-        expect(ezui.page.locator(f'article.card[id="{identity}"] [data-kid-name]')).to_have_text(
-            name, timeout=BROWSER_TIMEOUT_MS
-        )
+        ) as retried:
+            input.press("Enter")
+        assert retried.value.status == 200
+        expect(card.locator("[data-kid-name]")).to_have_text(new_name, timeout=BROWSER_TIMEOUT_MS)
         assert set(_child_ids()) == before | {identity}
+        assert lab_router.child(identity)["name"] == new_name
         _accept_expected_failure(ezui, 503)
     finally:
-        ezui.page.unroute("**/parental")
+        ezui.page.unroute(parent_route)
 
 
 @pytest.mark.browser
@@ -234,7 +237,7 @@ def test_delete_transport_failure_restores_controls_and_keeps_child(ezui):
         ):
             card.locator("[data-kid-delete]").click()
             card.locator("[data-kid-delete]").click()
-        expect(card.locator("[data-kid-edit]")).to_be_enabled()
+        expect(card.locator("[data-add-open]").first).to_be_enabled()
         expect(card.locator("[data-kid-delete]")).to_be_enabled()
         expect(ezui.page.locator(".toast")).to_contain_text("Could not confirm")
         expect(ezui.page.locator(f'article.card[id="{identity}"]')).to_have_count(1)
@@ -250,37 +253,40 @@ def test_pending_child_save_locks_mode_buttons(ezui):
     open_parental_page(ezui)
     card = _create_child(ezui)
     identity = ezui._child_id
-    card.locator("[data-kid-edit]").click()
     pending = []
     ezui.page.route(
-        f"**/parental/{identity}",
+        f"**/parental/{identity}/action",
         lambda route: pending.append(route),
     )
     try:
+        card.locator("[data-kid-name]").click()
+        input = card.locator("[data-kid-name-input]")
+        input.fill(f"{ezui._child_name} pending")
         with ezui.page.expect_request(
             lambda request: (
-                request.method == "POST" and urlsplit(request.url).path == f"/parental/{identity}"
+                request.method == "POST"
+                and urlsplit(request.url).path == f"/parental/{identity}/action"
             )
         ):
-            card.locator("[data-kid-save]").click()
+            input.press("Enter")
         mode_buttons = card.locator("[data-kid-mode] button[data-mode]")
         assert mode_buttons.evaluate_all(
             "buttons => buttons.length >= 1 && buttons.every(button => button.disabled)"
         )
+        expect(card.locator("[data-add-open]").first).to_be_disabled()
         all_tri = ezui.page.locator(".tri[data-all-mode]")
         all_tri.locator("button[data-mode='block']").click()
         expect(ezui.page.locator(".toast")).to_contain_text("Wait for the current change to finish")
         assert pending
-        pending[0].fulfill(status=303, headers={"Location": "/parental"}, body="")
-        ezui.page.wait_for_load_state("domcontentloaded")
-        expect(ezui.page.locator(f'article.card[id="{identity}"]')).to_have_count(1)
-        expect(
-            ezui.page.locator(
-                f'article.card[id="{identity}"] [data-kid-mode] button[data-mode]'
-            ).first
-        ).to_be_enabled()
+        pending[0].fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"ok": True, "redirect": f"/parental#{identity}"}),
+        )
+        expect(mode_buttons.first).to_be_enabled()
+        expect(card.locator("[data-add-open]").first).to_be_enabled()
     finally:
-        ezui.page.unroute(f"**/parental/{identity}")
+        ezui.page.unroute(f"**/parental/{identity}/action")
 
 
 @pytest.mark.browser
@@ -342,36 +348,6 @@ def test_stale_status_response_does_not_clear_unapplied_state(ezui):
 
 @pytest.mark.browser
 @pytest.mark.slow
-def test_mode_acts_immediately_during_edit_and_cancel_keeps_it(ezui):
-    open_parental_page(ezui)
-    card = _create_child(ezui)
-    identity = ezui._child_id
-    card.locator("[data-kid-edit]").click()
-    card.locator("[data-kid-name-input]").fill("unrelated draft")
-    with ezui.page.expect_response(
-        lambda r: r.request.method == "POST" and urlsplit(r.url).path == "/parental/mode"
-    ):
-        card.locator("[data-kid-mode] button[data-mode='block']").click()
-    expect(card.locator("[data-kid-status]")).to_have_text("Temporarily blocked")
-    assert _child(identity)["mode"] == "deny"
-    card.locator("[data-kid-cancel]").click()
-    card = ezui.page.locator(f'article.card[id="{identity}"]')
-    expect(card.locator("[data-kid-mode] button[data-mode='block']")).to_have_class(
-        re.compile(r"\bon\b")
-    )
-    assert _child(identity)["mode"] == "deny"
-
-    card.locator("[data-kid-edit]").click()
-    card.locator("[data-kid-name-input]").fill("saved unrelated draft")
-    with ezui.page.expect_response(
-        lambda r: r.request.method == "POST" and urlsplit(r.url).path == f"/parental/{identity}"
-    ):
-        card.locator("[data-kid-save]").click()
-    assert _child(identity)["mode"] == "deny"
-
-
-@pytest.mark.browser
-@pytest.mark.slow
 def test_schedule_mode_status_refreshes_from_backend(ezui):
     open_parental_page(ezui)
     card = _create_child(ezui)
@@ -415,7 +391,7 @@ def test_child_override_precedence_and_failed_change_keeps_visible_state(ezui):
             lambda r: r.request.method == "POST" and urlsplit(r.url).path == path
         ) as response:
             target.locator(f"button[data-mode='{mode}']").click()
-        assert response.value.status == 303
+        assert response.value.status == 200
 
     try:
         choose(all_tri, "/parental/mode", "block")
@@ -471,8 +447,8 @@ def test_mode_change_locks_clicked_child_until_the_response(ezui):
         assert tri.locator("button[data-mode]").evaluate_all(
             "buttons => buttons.every(button => button.disabled)"
         )
-        expect(card.locator("[data-kid-edit]")).to_be_disabled()
-        expect(other.locator("[data-kid-edit]")).to_be_enabled()
+        expect(card.locator("[data-add-open]").first).to_be_disabled()
+        expect(other.locator("[data-add-open]").first).to_be_enabled()
         assert pending
         pending[0].fulfill(
             status=503,
@@ -483,7 +459,7 @@ def test_mode_change_locks_clicked_child_until_the_response(ezui):
             """() => [...document.querySelectorAll('[data-kid-mode] button[data-mode]')]
                 .every(button => !button.disabled)"""
         )
-        expect(card.locator("[data-kid-edit]")).to_be_enabled()
+        expect(card.locator("[data-add-open]").first).to_be_enabled()
         expect(tri.locator("button[data-mode='schedule']")).to_have_class(re.compile(r"\bon\b"))
         expect(ezui.page.locator(".toast")).to_contain_text("Policy application failed")
         _accept_expected_failure(ezui, 503)
@@ -510,13 +486,13 @@ def test_bulk_change_locks_every_child_until_the_response(ezui):
         assert ezui.page.locator(
             "article.card[id] .tri[data-kid-mode] button[data-mode]"
         ).evaluate_all("buttons => buttons.length >= 6 && buttons.every(button => button.disabled)")
-        expect(first.locator("[data-kid-edit]")).to_be_disabled()
-        expect(second.locator("[data-kid-edit]")).to_be_disabled()
+        expect(first.locator("[data-add-open]").first).to_be_disabled()
+        expect(second.locator("[data-add-open]").first).to_be_disabled()
         assert pending
         pending[0].fulfill(
-            status=303,
-            headers={"Location": "/parental"},
-            body="",
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"ok": True, "redirect": "/parental"}),
         )
         ezui.page.wait_for_function(
             """() => [...document.querySelectorAll('[data-kid-mode] button[data-mode]')]
@@ -532,44 +508,11 @@ def test_bulk_change_locks_every_child_until_the_response(ezui):
 
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_mobile_child_edit_keeps_actions_with_name_field(sweep_lab_resources, ezui):
-    open_parental_page(ezui)
-    card = _create_child(ezui)
-    ezui.page.set_viewport_size({"width": 300, "height": 700})
-    tri = card.locator("[data-kid-mode]")
-    expect(tri).to_be_visible()
-    card.locator("[data-kid-edit]").click()
-    expect(tri).to_be_hidden()
-    name_input = card.locator("[data-kid-name-input]")
-    save = card.locator("[data-kid-save]")
-    cancel = card.locator("[data-kid-cancel]")
-    delete = card.locator("[data-kid-delete]")
-    for control in (name_input, save, cancel, delete):
-        expect(control).to_be_visible()
-    boxes = {
-        name: card.locator(selector).bounding_box()
-        for name, selector in (
-            ("name", "[data-kid-name-input]"),
-            ("save", "[data-kid-save]"),
-            ("cancel", "[data-kid-cancel]"),
-            ("delete", "[data-kid-delete]"),
-        )
-    }
-    assert all(boxes.values())
-    centers = [box["y"] + box["height"] / 2 for box in boxes.values()]
-    assert max(centers) - min(centers) <= 2
-    assert boxes["name"]["width"] >= 128
-    assert boxes["name"]["x"] + boxes["name"]["width"] <= boxes["save"]["x"] + 1
-    assert boxes["delete"]["x"] + boxes["delete"]["width"] <= 300
-
-
-@pytest.mark.browser
-@pytest.mark.smoke
 def test_bulk_mode_leaves_unsaved_child_on_schedule(ezui):
     open_parental_page(ezui)
     saved = _create_child(ezui)
     ezui.page.locator("#add-child").click()
-    draft = ezui.page.locator("article[data-kid-new]")
+    draft = ezui.page.locator('article[data-draft-card="child"]')
     draft.locator("[data-kid-name-input]").fill(f"Draft {uuid.uuid4().hex[:6]}")
     expect(draft.locator("[data-kid-mode]")).to_have_count(0)
 
@@ -603,14 +546,18 @@ def test_saved_mode_stays_visible_and_retry_applies(ezui):
                 body=json.dumps(
                     {
                         "error": (
-                            "Mode saved, but its restrictions could not be applied. Retry Save."
+                            "Mode saved, but its restrictions could not be applied. Try again."
                         ),
                         "saved": True,
                     }
                 ),
             )
         else:
-            route.fulfill(status=303, headers={"Location": "/parental"}, body="")
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"ok": True, "redirect": "/parental"}),
+            )
 
     ezui.page.route("**/parental/mode", handler)
     try:
@@ -639,7 +586,7 @@ def test_saved_mode_stays_visible_and_retry_applies(ezui):
 def test_new_child_has_no_mode_control_before_save(ezui):
     open_parental_page(ezui)
     ezui.page.locator("#add-child").click()
-    draft = ezui.page.locator("article[data-kid-new]")
+    draft = ezui.page.locator('article[data-draft-card="child"]')
     expect(draft.locator("[data-kid-mode]")).to_have_count(0)
     expect(draft.locator("[data-kid-status]")).to_have_text("Blocked")
     draft.locator("[data-kid-name-input]").fill(f"btestkid {uuid.uuid4().hex[:6]}")
@@ -656,13 +603,13 @@ def test_new_child_has_no_mode_control_before_save(ezui):
         ),
     )
     try:
-        draft.locator("[data-kid-save]").click()
+        draft.locator("[data-draft-save]").click()
         expect(ezui.page.locator(".toast")).to_contain_text("Could not save this child.")
         expect(draft.locator("[data-kid-mode]")).to_have_count(0)
         _accept_expected_failure(ezui, 503)
     finally:
         ezui.page.unroute("**/parental")
-    draft.locator("[data-kid-cancel]").click()
+    draft.locator(".draft-actions [data-draft-cancel]").click()
     expect(draft).to_have_count(0)
 
 
@@ -671,7 +618,7 @@ def test_new_child_has_no_mode_control_before_save(ezui):
 def test_lost_creation_response_preserves_draft_and_refuses_duplicate(ezui):
     open_parental_page(ezui)
     ezui.page.locator("#add-child").click()
-    draft = ezui.page.locator("article[data-kid-new]")
+    draft = ezui.page.locator('article[data-draft-card="child"]')
     name = f"Unknown {uuid.uuid4().hex[:6]}"
     draft.locator("[data-kid-name-input]").fill(name)
     before = set(_child_ids())
@@ -690,16 +637,14 @@ def test_lost_creation_response_preserves_draft_and_refuses_duplicate(ezui):
             },
         )
         upstream = route.fetch(max_redirects=0)
-        identity = (
-            urlsplit(upstream.headers["location"]).path.rsplit("/", 1)[-1]
-            if upstream.status == 303
-            else ""
-        )
+        body = upstream.json() if upstream.status == 200 else {}
+        redirect = body.get("redirect") or ""
+        identity = redirect.rsplit("#", 1)[-1] if redirect else ""
         if re.fullmatch(r"[0-9a-f]{8}", identity):
             saved["id"] = identity
             lab_router.own_child(identity)
         lab_router.recover_child_creations()
-        assert upstream.status == 303
+        assert upstream.status == 200 and body.get("ok") is True
         route.abort("failed")
 
     ezui.page.route("**/parental", lose_after_save)
@@ -710,11 +655,11 @@ def test_lost_creation_response_preserves_draft_and_refuses_duplicate(ezui):
                 request.method == "POST" and urlsplit(request.url).path == "/parental"
             ),
         ):
-            draft.locator("[data-kid-save]").click()
+            draft.locator("[data-draft-save]").click()
         expect(draft.locator("[data-kid-create-unknown]")).to_contain_text("may have been saved")
         expect(draft.locator("[data-kid-name-input]")).to_have_value(name)
         expect(draft.locator("[data-kid-name-input]")).to_be_editable()
-        expect(draft.locator("[data-kid-save]")).to_be_enabled()
+        expect(draft.locator("[data-draft-save]")).to_be_enabled()
         expect(draft.get_by_role("button", name="Reload to inspect")).to_be_visible()
         assert set(_child_ids()) == before | {saved["id"]}
         _accept_expected_failure(ezui, None)
@@ -725,7 +670,7 @@ def test_lost_creation_response_preserves_draft_and_refuses_duplicate(ezui):
                 ),
                 timeout=500,
             ):
-                draft.locator("[data-kid-save]").click()
+                draft.locator("[data-draft-save]").click()
         assert set(_child_ids()) == before | {saved["id"]}
         expect(draft.locator("[data-kid-name-input]")).to_have_value(name)
         # Explicit inspection reload is the recovery path; no automatic claim

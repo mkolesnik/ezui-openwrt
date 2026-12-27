@@ -37,7 +37,7 @@ EZUI restart is requested after response; acceptance does not prove completion.
 Restore temporarily requires imported network and wireless packages to match current ordered semantics completely.
 Guest, network and Wi-Fi changes cannot currently be restored; omitted packages remain untouched; this includes adding the Tailscale network interface on a router whose current network package does not already match the backup.
 Listener identity/port changes are also refused.
-LAN-card recovery covers selected LAN address/prefix changes only.
+LAN-card recovery covers selected LAN address/prefix field changes only; port and DHCP edits apply immediately.
 General archive network/Wi-Fi recovery remains unsupported and needs separate design and validation.
 Real-router firewall restore remains user-selected policy and can affect connectivity; no arbitrary reachability guarantee is provided.
 Restore has no test-specific policy and does not interpret installer-local test identity.

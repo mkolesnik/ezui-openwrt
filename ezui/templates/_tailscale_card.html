@@ -2,14 +2,13 @@
 {% import "_icons.html" as i %}
 {% set ts = page.tailscale %}
 {% set ts_connected = ts.state == 'connected' %}
-<form class="card" method="post" action="/network/tailscale" id="tailscale" data-wait-save="{{ t('network.saving_settings') }}">
+<form class="card immediate" method="post" action="/network/tailscale/action" id="tailscale" data-wait-save="{{ t('network.saving_settings') }}">
   {{ m.csrf(csrf) }}
   <div class="card-head">
     <h2><span class="note-line">{{ zone_display_name('tailscale') }} {{ m.help_note('tailscale-help', t('tailscale.about')) }}</span></h2>
     <div class="card-tools">
       {% if ts.enabled %}<button type="button" class="quiet with-ico" data-tailscale-restart data-toast="{{ t('dashboard.restarting', name=zone_display_name('tailscale')) }}" aria-label="{{ t('dashboard.restart') }}">{{ i.iface_restart() }}<span class="btn-label">{{ t('dashboard.restart') }}</span></button>{% endif %}
       {% if page.tailscale_zone_exists %}<button type="button" class="quiet with-ico" data-go="/firewall#tailscale" aria-label="{{ t('nav.firewall') }}">{{ i.firewall() }}<span class="btn-label">{{ t('nav.firewall') }}</span></button>{% endif %}
-      {{ m.edit_tools('net') }}
     </div>
   </div>
   <p class="hint hidden" id="tailscale-help">{{ t('tailscale.help_1') }}<br>{{ t('tailscale.help_2') }}<br>{{ t('tailscale.help_3') }}</p>

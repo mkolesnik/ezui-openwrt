@@ -204,17 +204,10 @@ def _save_hostname(name: str) -> bool:
     return True
 
 
-def _save_ssh(enabled: bool, password_auth: bool) -> bool:
-    enable_value = "1" if enabled else "0"
-    auth_value = "on" if password_auth else "off"
+def _apply_dropbear_options(values: dict[str, str]) -> bool:
     with uci.transaction(["dropbear"]):
         main = uci.show("dropbear").get("main", {})
-        updates = []
-        if main.get("enable") != enable_value:
-            updates.append(("enable", enable_value))
-        for option in ("PasswordAuth", "RootPasswordAuth"):
-            if main.get(option) != auth_value:
-                updates.append((option, auth_value))
+        updates = [(option, value) for option, value in values.items() if main.get(option) != value]
         if not updates:
             return False
         for option, value in updates:
@@ -222,10 +215,6 @@ def _save_ssh(enabled: bool, password_auth: bool) -> bool:
         uci.commit("dropbear")
     application.apply_command(["/etc/init.d/dropbear", "restart"], "SSH settings application")
     return True
-
-
-def _save_keys(plan: sshkeys.Plan) -> bool:
-    return sshkeys.commit_save(plan)
 
 
 def save_key_action(
@@ -236,6 +225,8 @@ def save_key_action(
     *,
     preset: str = "",
     confirm_last: bool = False,
+    line: str = "",
+    comment: str = "",
 ) -> dict:
     plan = sshkeys.prepare_action(
         action,
@@ -244,6 +235,8 @@ def save_key_action(
         version,
         preset=preset,
         confirm_last=confirm_last,
+        line=line,
+        comment=comment,
     )
     try:
         sshkeys.commit_save(plan)
@@ -394,189 +387,65 @@ def reconcile_saved_rebind_domains() -> bool:
         return dns_changed or allow_changed
 
 
-def save_general(
-    name: str,
-    ssh: bool,
-    password_auth: bool,
-    trusted_rebind_domains: bool,
-    keys: list[dict] | None,
-    keys_version: str = "",
-    confirm_last: bool = False,
-    *,
-    cast_discovery: bool = False,
-    auto_update: bool = False,
-    auto_update_cadence: str = "daily",
-    auto_update_time: str = "04:00",
-    auto_update_weekday: str = "mon",
-    auto_update_month_day: str = "1",
-    auto_update_unit: str = "days",
-    auto_update_interval: int = 1,
-) -> bool:
+def _desired_flag(value) -> bool:
+    if value not in {"0", "1"}:
+        raise ValueError("bad setting value")
+    return value == "1"
+
+
+def save_general_action(action: str, values: dict[str, str]) -> bool:
+    """Apply one immediate General-card action from explicit desired state."""
     from ezui.core import service_restart
 
     with service_restart.mutation_guard():
-        return _save_general(
-            name,
-            ssh,
-            password_auth,
-            trusted_rebind_domains,
-            keys,
-            keys_version,
-            confirm_last,
-            cast_discovery=cast_discovery,
-            auto_update=auto_update,
-            auto_update_cadence=auto_update_cadence,
-            auto_update_time=auto_update_time,
-            auto_update_weekday=auto_update_weekday,
-            auto_update_month_day=auto_update_month_day,
-            auto_update_unit=auto_update_unit,
-            auto_update_interval=auto_update_interval,
-        )
-
-
-def _save_general(
-    name: str,
-    ssh: bool,
-    password_auth: bool,
-    trusted_rebind_domains: bool,
-    keys: list[dict] | None,
-    keys_version: str = "",
-    confirm_last: bool = False,
-    *,
-    cast_discovery: bool = False,
-    auto_update: bool = False,
-    auto_update_cadence: str = "daily",
-    auto_update_time: str = "04:00",
-    auto_update_weekday: str = "mon",
-    auto_update_month_day: str = "1",
-    auto_update_unit: str = "days",
-    auto_update_interval: int = 1,
-) -> bool:
-    raw = str(name or "")
-    if has_control(raw):
-        raise ValueError("bad hostname")
-    name = raw.strip()
-    if not _HOST.fullmatch(name):
-        raise ValueError("bad hostname")
-    (
-        auto_update_cadence,
-        auto_update_time,
-        auto_update_weekday,
-        auto_update_month_day,
-        auto_update_unit,
-        auto_update_interval,
-        _,
-    ) = config_module.validate_update_schedule(
-        auto_update_cadence,
-        auto_update_time,
-        auto_update_weekday,
-        auto_update_month_day,
-        auto_update_unit,
-        auto_update_interval,
-    )
-    key_plan = None
-    if keys is not None:
-        key_plan = sshkeys.prepare_save(keys, keys_version, confirm_last=confirm_last)
-    try:
-        changed = _save_hostname(name)
-    except ApplicationError as exc:
-        exc.add_context("SSH and key changes not saved")
-        raise
-    try:
-        changed = _save_ssh(ssh, password_auth) or changed
-    except uci.ConflictError as exc:
-        failure = ApplicationError(
-            "SSH configuration conflict; inspect UCI state before saving", saved=False
-        )
-        failure.add_context(
-            "Hostname saved and applied; SSH and key changes not saved"
-            if changed
-            else "Hostname unchanged; SSH and key changes not saved"
-        )
-        raise failure from exc
-    except ApplicationError as exc:
-        exc.add_context(
-            "Hostname saved and applied; key changes not saved"
-            if changed
-            else "Hostname unchanged; key changes not saved"
-        )
-        raise
-    if key_plan is not None:
-        try:
-            changed = _save_keys(key_plan) or changed
-        except OSError as exc:
-            raise ApplicationError(
-                "key file write; key changes not saved, hostname and SSH settings processed",
-                saved=False,
-            ) from exc
-        except ValueError as exc:
-            failure = ApplicationError("key file conflict; key changes not saved", saved=False)
-            failure.add_context(
-                "Hostname and SSH settings processed; inspect SSH keys before saving again"
+        if action == "hostname":
+            return _save_hostname(str(values.get("value") or ""))
+        if action == "cast_discovery":
+            return discovery.set_enabled(_desired_flag(values.get("value")))
+        if action == "trusted_rebind_domains":
+            return _save_rebind(_desired_flag(values.get("value")))
+        if action == "ssh":
+            return _apply_dropbear_options(
+                {"enable": "1" if _desired_flag(values.get("value")) else "0"}
             )
-            raise failure from exc
-    try:
-        changed = _save_rebind(trusted_rebind_domains) or changed
-    except uci.ConflictError as exc:
-        failure = ApplicationError(
-            "DNS domain configuration conflict; inspect UCI state before saving",
-            saved=False,
-        )
-        failure.add_context(
-            "Hostname, SSH, and key changes processed; DNS domain changes not saved"
-        )
-        raise failure from exc
-    except ApplicationError as exc:
-        if exc.saved:
-            exc.add_context("Hostname, SSH, and key settings processed")
-        else:
-            exc.add_context(
-                "Hostname, SSH, and key changes processed; DNS domain changes not saved"
+        if action == "ssh_password":
+            auth_value = "on" if _desired_flag(values.get("value")) else "off"
+            return _apply_dropbear_options(
+                {"PasswordAuth": auth_value, "RootPasswordAuth": auth_value}
             )
-        raise
-    except (OSError, ValueError) as exc:
-        failure = ApplicationError("DNS domain settings save", saved=False)
-        failure.add_context(
-            "Hostname, SSH, and key changes processed; DNS domain changes not saved"
-        )
-        raise failure from exc
-    try:
-        changed = discovery.set_enabled(cast_discovery) or changed
-    except ApplicationError as exc:
-        if exc.saved:
-            exc.add_context("Hostname, SSH, key, and DNS settings processed")
-        else:
-            exc.add_context(
-                "Hostname, SSH, key, and DNS changes processed; cast and discovery not saved"
+        if action == "auto_update":
+            cfg = config_module.load()
+            return _save_auto_update(
+                _desired_flag(values.get("value")),
+                cfg.auto_update_cadence,
+                cfg.auto_update_time,
+                cfg.auto_update_weekday,
+                cfg.auto_update_month_day,
+                cfg.auto_update_unit,
+                cfg.auto_update_interval,
             )
-        raise
-    except (OSError, ValueError) as exc:
-        failure = ApplicationError("cast and discovery settings save", saved=False)
-        failure.add_context(
-            "Hostname, SSH, key, and DNS changes processed; cast and discovery not saved"
-        )
-        raise failure from exc
-    try:
-        changed = (
-            _save_auto_update(
-                auto_update,
-                auto_update_cadence,
-                auto_update_time,
-                auto_update_weekday,
-                auto_update_month_day,
-                auto_update_unit,
-                auto_update_interval,
+        if action == "auto_update_schedule":
+            cfg = config_module.load()
+            (
+                cadence,
+                time,
+                weekday,
+                month_day,
+                unit,
+                interval,
+                _,
+            ) = config_module.validate_update_schedule(
+                str(values.get("cadence") or ""),
+                str(values.get("time") or ""),
+                str(values.get("weekday") or ""),
+                str(values.get("month_day") or ""),
+                str(values.get("unit") or ""),
+                values.get("interval", ""),
             )
-            or changed
-        )
-    except (OSError, ValueError) as exc:
-        failure = ApplicationError("automatic update settings save", saved=False)
-        failure.add_context(
-            "Hostname, SSH, key, DNS, and cast and discovery settings processed; "
-            "automatic update settings not saved"
-        )
-        raise failure from exc
-    return changed
+            return _save_auto_update(
+                cfg.auto_update, cadence, time, weekday, month_day, unit, interval
+            )
+        raise ValueError("unknown setting action")
 
 
 def apply_general() -> None:
@@ -721,7 +590,7 @@ def _save_week_start(value: str) -> bool:
 
 
 def save_time(timezone: str, week_start: str, *, client_ms: int | None = None) -> bool:
-    """Complete Time-card save: validate all inputs, then apply in order."""
+    """Apply time settings and optional browser clock synchronization."""
     from ezui.core import service_restart
 
     zones = load_timezones()

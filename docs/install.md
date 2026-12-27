@@ -34,7 +34,7 @@ LuCI backup: `http://192.168.1.1:8080/cgi-bin/luci/`.
 ## Adblock feed descriptions
 
 EZUI fills adblock feed names, help text, and tags with Pollinations' free text models.
-Create a secret key at https://enter.pollinations.ai/keys and save it in the AI API Key field on the Ad blocking page under Global settings, Advanced. EZUI stores it root-only at `/etc/ezui/pollinations.key`; leave the key field blank when saving other settings to keep the current key while AI descriptions are on. Turning AI descriptions on requires a key, and turning them off deletes the stored key. Saving a new key checks it with Pollinations first; a rejected or unverifiable key shows an error toast and leaves the saved settings unchanged.
+Create a secret key at https://enter.pollinations.ai/keys and save it in the AI API Key field on the Ad blocking page under Global settings, Advanced. EZUI stores it root-only at `/etc/ezui/pollinations.key`; leave the key field blank when saving the AI description setting to keep the current key while AI descriptions stay on. Turning AI descriptions on requires a key, and turning them off deletes the stored key. Saving a new key checks it with Pollinations first; a rejected or unverifiable key shows an error toast and leaves the saved settings unchanged.
 
 You can also write the key over SSH:
 
@@ -50,7 +50,7 @@ EZUI backup archives include the key; treat backup files as secrets. `make unins
 
 ## Install onto a disk (x86_64)
 
-Flash OpenWrt x86_64 ext4 combined image, grow root filesystem, put every `eth*` on LAN as the initial bridge, retain unbound `wan`/`wan6` interfaces and the WAN zone for EZUI's WAN card, bake Python and core runtime packages (including adblock, mdns-repeater, openssl-util, tailscale, and kmod-tun), and stage EZUI for first boot. Choose the WAN port in EZUI; saving a changed WAN port moves that physical port out of LAN or another network.
+Flash OpenWrt x86_64 ext4 combined image, grow root filesystem, put every `eth*` on LAN as the initial bridge, retain unbound `wan`/`wan6` interfaces and the WAN zone for EZUI's WAN card, bake Python and core runtime packages (including adblock, mdns-repeater, openssl-util, tailscale, and kmod-tun), and stage EZUI for first boot. Choose the WAN port in EZUI; applying a changed WAN port moves that physical port out of LAN or another network.
 Disk installer supports OpenWrt `25.12.x` with bundle Python `3.13`.
 It checks latest release and refuses incompatible release families without falling back silently.
 

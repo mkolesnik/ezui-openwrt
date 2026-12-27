@@ -117,14 +117,14 @@ def test_all_pages_and_protected_endpoints_require_login(ezui) -> None:
         assert response.headers.get("location", "").endswith("/login"), path
 
     for path, form in (
-        ("/network/lan", {"csrf": "pre-login"}),
+        ("/network/lan/action", {"csrf": "pre-login"}),
         ("/network/add", {"csrf": "pre-login"}),
-        ("/firewall/rules", {"csrf": "pre-login"}),
+        ("/firewall/rules/action", {"csrf": "pre-login"}),
         ("/adblock/enabled", {"csrf": "pre-login"}),
         ("/adblock/pause", {"csrf": "pre-login"}),
         ("/parental", {"csrf": "pre-login"}),
         ("/parental/mode", {"csrf": "pre-login"}),
-        ("/settings/general", {"csrf": "pre-login"}),
+        ("/settings/general/action", {"csrf": "pre-login"}),
         ("/settings/password", {"csrf": "pre-login"}),
         ("/settings/reboot", {"csrf": "pre-login"}),
     ):

@@ -9,7 +9,7 @@
     <h2>{{ t('dashboard.overview') }}</h2>
     {{ m.box_tools('/settings#general-form') }}
   </header>
-  <div class="box-body" data-live data-dashboard-live>
+  <div class="box-body" data-dashboard-live>
     <div class="info-row overview-info" data-overview>
       <span class="info-cell" data-overview-clock></span>
       <span class="info-cell" data-overview-uptime></span>
@@ -51,7 +51,7 @@
           </div>
         </header>
         <div class="box-rule"></div>
-        <div class="iface-speed" data-iface="{{ card.device }}" data-speed-down="{{ card.down_bps }}" data-speed-up="{{ card.up_bps }}"></div>
+        <div class="iface-speed" data-iface="{{ card.device }}"></div>
         <dl>
           <dt>{{ t('dashboard.ports') }}</dt><dd>{% if card.kind == 'tailscale' %}{% set ts_connected = card.tailscale.state == 'connected' %}<span class="port-chips"><span class="port-chip">{{ card.device }}<span class="port-link {{ 'on' if ts_connected else 'off' }}" role="img" aria-label="{{ t('dashboard.connected') if ts_connected else t('tailscale.disconnected') }}" title="{{ t('dashboard.connected') if ts_connected else t('tailscale.disconnected') }}">{{ i.plug(ts_connected) }}</span></span></span>{% elif card.ports %}<span class="port-chips">{% for port, connected in card.ports.items() %}{{ m.port_chip(port, connected, card.zone or card.name) }}{% endfor %}</span>{% else %}{{ t('dashboard.no_ports') }}{% endif %}</dd>
           <dt>{{ t('dashboard.up_for') }}</dt><dd data-iface-up="{{ card.name }}"></dd>
@@ -86,7 +86,7 @@
     <table class="fixed" id="clients" data-dash>
       <tr><th aria-sort="none"><button type="button" class="sort-btn" data-sort="name">{{ t('dashboard.device') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th aria-sort="none"><button type="button" class="sort-btn" data-sort="ip">{{ t('dashboard.address') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th aria-sort="none"><button type="button" class="sort-btn" data-sort="down">{{ t('dashboard.down') }}<span class="sort-arrow" aria-hidden="true"></span></button> / <button type="button" class="sort-btn" data-sort="up">{{ t('dashboard.up') }}<span class="sort-arrow" aria-hidden="true"></span></button></th><th></th></tr>
       {% for row in seen %}
-      <tr data-ago="{{ row.ago }}" data-last-seen="{{ row.last_seen }}" data-name="{{ row.hostname }}" data-mac="{{ row.mac }}" data-ip="{{ row.ip }}"{% if row.iot %} data-iot="1"{% endif %}{% if not row.in_range %} data-outside="1"{% endif %}>
+      <tr data-ago="{{ row.ago }}" data-last-seen="{{ row.last_seen }}" data-name="{{ row.hostname }}" data-mac="{{ row.mac }}" data-ip="{{ row.ip }}"{% if row.iot %} data-iot="1"{% endif %}>
         <td class="who">{{ m.device_name(row) }}<span class="device-tags">{{ m.kind_tag(row.category) }}{% if row.kid_id %}{{ m.kid_tag(row.kid, row.kid_id) }}{% endif %}</span></td>
         <td>{{ row.ip }}</td>
         <td data-device-speed data-down-bps="{{ row.down_bps }}" data-up-bps="{{ row.up_bps }}"></td>

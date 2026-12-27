@@ -380,3 +380,78 @@ def test_immediate_key_actions_prepare_only_target_state(keys_file: Path):
         sshkeys.prepare_action("enable", 0, "SHA256:wrong", cleared.version)
     with pytest.raises(ValueError, match="public key|changed|invalid"):
         sshkeys.prepare_action("enable", 9, fingerprint, cleared.version)
+
+
+def test_immediate_key_add_comment_and_delete_actions(keys_file: Path):
+    key_c = _key(b"c" * 32, "c@host")
+    keys_file.write_text(f"# note\n\n{KEY_A}\n# {KEY_B}\nnot a key\n", encoding="utf-8")
+    snapshot = sshkeys.snapshot()
+    plan = sshkeys.prepare_action("add", -1, "", snapshot.version, line=f"no-pty {key_c}")
+    assert sshkeys.commit_save(plan) is True
+    assert len(sshkeys.snapshot().lines) == 6
+    assert keys_file.read_text(encoding="utf-8").splitlines()[5] == f"no-pty {key_c}"
+
+    added = sshkeys.snapshot()
+    with pytest.raises(ValueError, match="already listed"):
+        sshkeys.prepare_action("add", -1, "", added.version, line=key_c)
+    with pytest.raises(ValueError, match="full public key"):
+        sshkeys.prepare_action("add", -1, "", added.version, line="  ")
+
+    index_a = next(
+        line.index for line in added.lines if line.key and line.key.comment == "a@laptop"
+    )
+    fingerprint_a = added.lines[index_a].key.fingerprint
+    commented = sshkeys.prepare_action(
+        "comment", index_a, fingerprint_a, added.version, comment="renamed@host"
+    )
+    assert sshkeys.commit_save(commented) is True
+    lines = keys_file.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "# note" and lines[4] == "not a key"
+    assert "renamed@host" in lines[2]
+    before = keys_file.read_bytes()
+    with pytest.raises(ValueError, match="changed"):
+        sshkeys.prepare_action(
+            "comment", index_a, fingerprint_a, added.version, comment="stale@host"
+        )
+    assert keys_file.read_bytes() == before
+
+    current = sshkeys.snapshot()
+    index_b = next(
+        line.index for line in current.lines if line.key and line.key.comment == "b@desktop"
+    )
+    plan = sshkeys.prepare_action(
+        "delete", index_b, current.lines[index_b].key.fingerprint, current.version
+    )
+    assert sshkeys.commit_save(plan) is True
+    assert KEY_B not in keys_file.read_text(encoding="utf-8")
+
+    current = sshkeys.snapshot()
+    index_a = next(
+        line.index for line in current.lines if line.key and line.key.comment == "renamed@host"
+    )
+    with pytest.raises(ValueError, match="changed"):
+        sshkeys.prepare_action("delete", index_a, "SHA256:wrong", current.version)
+    plan = sshkeys.prepare_action(
+        "delete", index_a, current.lines[index_a].key.fingerprint, current.version
+    )
+    assert sshkeys.commit_save(plan) is True
+
+    current = sshkeys.snapshot()
+    index_c = next(
+        line.index for line in current.lines if line.key and line.key.comment == "c@host"
+    )
+    before = keys_file.read_bytes()
+    with pytest.raises(ValueError, match="Confirm disabling"):
+        sshkeys.prepare_action(
+            "delete", index_c, current.lines[index_c].key.fingerprint, current.version
+        )
+    assert keys_file.read_bytes() == before
+    plan = sshkeys.prepare_action(
+        "delete",
+        index_c,
+        current.lines[index_c].key.fingerprint,
+        current.version,
+        confirm_last=True,
+    )
+    assert sshkeys.commit_save(plan) is True
+    assert keys_file.read_text(encoding="utf-8").splitlines() == ["# note", "", "not a key"]

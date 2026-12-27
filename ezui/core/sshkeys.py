@@ -606,50 +606,73 @@ def prepare_action(
     *,
     preset: str = "",
     confirm_last: bool = False,
+    line: str = "",
+    comment: str = "",
     now: int | None = None,
 ) -> Plan:
-    """Build a save plan for one immediate existing-key enable or timer action."""
-    if action not in {"enable", "disable", "timer", "cancel_timer"}:
+    """Build a save plan for one immediate existing-key action or key addition."""
+    if action not in {
+        "enable",
+        "disable",
+        "timer",
+        "cancel_timer",
+        "add",
+        "delete",
+        "comment",
+    }:
         raise ValueError(INVALID_KEY_ERROR)
     snap = snapshot()
     if snap.version != str(expected_version or ""):
         raise ValueError(KEY_CHANGED_ERROR)
-    if type(index) is not int or index < 0 or index >= len(snap.lines):
-        raise ValueError(KEY_CHANGED_ERROR)
-    line = snap.lines[index]
-    if (
-        line.key is None
-        or line.kind not in {KIND_KEY, KIND_DISABLED}
-        or line.key.fingerprint != str(fingerprint or "")
-    ):
-        raise ValueError(KEY_CHANGED_ERROR)
+    if action != "add":
+        if type(index) is not int or index < 0 or index >= len(snap.lines):
+            raise ValueError(KEY_CHANGED_ERROR)
+        target = snap.lines[index]
+        if (
+            target.key is None
+            or target.kind not in {KIND_KEY, KIND_DISABLED}
+            or target.key.fingerprint != str(fingerprint or "")
+        ):
+            raise ValueError(KEY_CHANGED_ERROR)
     rows = []
     for item in snap.lines:
         if item.key is None or item.kind not in {KIND_KEY, KIND_DISABLED}:
             continue
-        enabled = item.enabled
-        expiry = "keep" if item.key.expires_at else "none"
+        if action == "delete" and item.index == index:
+            continue
+        row = {
+            "kind": "existing",
+            "index": item.index,
+            "fingerprint": item.key.fingerprint,
+            "enabled": item.enabled,
+            "expiry": "keep" if item.key.expires_at else "none",
+        }
         if item.index == index:
             if action == "enable":
-                enabled = True
+                row["enabled"] = True
             elif action == "disable":
-                enabled = False
-                expiry = "cancel" if item.key.expires_at else "none"
+                row["enabled"] = False
+                row["expiry"] = "cancel" if item.key.expires_at else "none"
             elif action == "timer":
                 if preset not in EXPIRY_PRESETS:
                     raise ValueError(INVALID_KEY_ERROR)
-                enabled = True
-                expiry = preset
-            else:
-                expiry = "cancel"
-        rows.append(
-            {
-                "kind": "existing",
-                "index": item.index,
-                "fingerprint": item.key.fingerprint,
-                "enabled": enabled,
-                "expiry": expiry,
-            }
+                row["enabled"] = True
+                row["expiry"] = preset
+            elif action == "cancel_timer":
+                row["expiry"] = "cancel"
+            elif action == "comment":
+                row["comment"] = comment
+        rows.append(row)
+    if action == "add":
+        lines = [
+            item.strip()
+            for item in str(line or "").splitlines()
+            if item.strip() and not item.strip().startswith("#")
+        ]
+        if not lines:
+            raise ValueError("Paste a full public key line")
+        rows.extend(
+            {"kind": "new", "line": item, "enabled": True, "expiry": "none"} for item in lines
         )
     return prepare_save(rows, snap.version, confirm_last=confirm_last, now=now)
 

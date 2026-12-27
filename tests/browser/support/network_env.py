@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from playwright.sync_api import Locator, Page
-from tests.browser.support.waits import wait_for_post_save
+from tests.browser.support.waits import arm_delete, wait_for_action, wait_for_post_save
 from tests.lab_env import CustomNetwork
 from tests.timeouts import E2E_NETWORK_TIMEOUT_MS
 
@@ -15,7 +15,7 @@ def add_network(page: Page) -> None:
 
 
 def blank_form(page: Page) -> Locator:
-    return page.locator("form.card[data-net-new]").first
+    return page.locator('form.card[data-draft-card="network"]').first
 
 
 def wait_fold(page: Page, selector: str) -> None:
@@ -71,7 +71,7 @@ def fill_network(form: Locator, spec: CustomNetwork, *, tag_ports: bool = False)
     else:
         if not vlan.is_checked():
             vlan.click()
-        wait_fold(form.page, "form.card[data-net-new] [data-vlan-on]")
+        wait_fold(form.page, 'form.card[data-draft-card="network"] [data-vlan-on]')
         field = form.locator("[data-vlan-id]")
         field.wait_for(state="visible")
         field.fill(str(spec.vlan_id))
@@ -85,7 +85,7 @@ def fill_network(form: Locator, spec: CustomNetwork, *, tag_ports: bool = False)
 
 
 def save_form(page: Page, form: Locator) -> None:
-    wait_for_post_save(page, form.locator("[data-net-save]"))
+    wait_for_post_save(page, form.locator("[data-draft-save]"))
 
 
 def create_network(page: Page, spec: CustomNetwork, *, tag_ports: bool = False) -> None:
@@ -112,32 +112,46 @@ def delete_network(page: Page, name: str) -> None:
     card.wait_for(state="detached", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
-def _ensure_editing(page: Page, name: str) -> Locator:
-    card = page.locator(f"form.card#{name}")
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
-    assert "editing" in (card.get_attribute("class") or "")
-    return card
+def edit_field(card: Locator, kind: str) -> Locator:
+    field = card.locator(f'[data-edit-field="{kind}"]')
+    assert field.count() == 1, f"network field {kind} missing"
+    if "editing" not in (field.get_attribute("class") or ""):
+        field.locator("[data-field-edit]").click()
+    assert "editing" in (field.get_attribute("class") or ""), (
+        f"network field {kind} did not enter edit"
+    )
+    return field
+
+
+def save_field(page: Page, field: Locator) -> None:
+    wait_for_action(page, field.locator("[data-field-save]").click)
+
+
+def cancel_field(field: Locator) -> None:
+    field.locator("[data-field-cancel]").click()
+    assert "editing" not in (field.get_attribute("class") or "")
 
 
 def rename_network(page: Page, old: str, new: str) -> None:
-    card = _ensure_editing(page, old)
-    card.locator("[data-net-name-input]").fill(new)
-    save_form(page, card)
+    card = page.locator(f"form.card#{old}")
+    field = edit_field(card, "name")
+    field.locator("[data-net-name-input]").fill(new)
+    save_field(page, field)
     page.locator(f"form.card#{new}").wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 def set_address(page: Page, name: str, spec: CustomNetwork) -> None:
-    card = _ensure_editing(page, name)
+    card = page.locator(f"form.card#{name}")
+    field = edit_field(card, "network")
     values = spec.address_fields()
     for key, value in values.items():
-        card.locator(f"select[data-k={key}]").select_option(value)
-    save_form(page, card)
+        field.locator(f"select[data-k={key}]").select_option(value)
+    save_field(page, field)
     page.locator(f"form.card#{name}").wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 def add_fixed_host(page: Page, name: str, hostname: str, mac: str) -> str:
-    card = _ensure_editing(page, name)
+    card = page.locator(f"form.card#{name}")
     table = card.locator("table[data-fixed]")
     used = {
         table.locator("tr[data-set]").nth(index).get_attribute("data-ip") or ""
@@ -152,50 +166,54 @@ def add_fixed_host(page: Page, name: str, hostname: str, mac: str) -> str:
             break
     assert ip, "no free fixed-address choice"
     draft = table.locator("tr[data-draft]")
+    if draft.is_hidden():
+        card.locator("[data-fixed-add-open]").click()
     draft.locator("[data-f=name]").fill(hostname)
     draft.locator("[data-f=mac]").fill(mac)
     draft.locator("[data-f=ip]").select_option(ip)
-    draft.locator(".icon-ok").click()
-    assert table.locator("tr[data-set]", has_text=hostname).count() == 1
-    save_form(page, card)
+    wait_for_action(page, draft.locator(".icon-ok").click, "/network/hosts")
+    table.locator("tr[data-set]", has_text=hostname).wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
     return ip
 
 
 def edit_fixed_host(page: Page, name: str, hostname: str, new_hostname: str) -> None:
-    card = _ensure_editing(page, name)
+    card = page.locator(f"form.card#{name}")
     table = card.locator("table[data-fixed]")
     row = table.locator(f"tr[data-set][data-name='{hostname}']")
     assert row.count() == 1, f"fixed address {hostname} not found on {name}"
     row.locator("[data-row-edit]").click()
     row.locator("[data-f=name]").fill(new_hostname)
-    row.locator("[data-row-save]").click()
-    assert table.locator("tr[data-set]", has_text=new_hostname).count() == 1
-    save_form(page, card)
+    wait_for_action(page, row.locator("[data-row-save]").click, "/network/hosts")
+    table.locator("tr[data-set]", has_text=new_hostname).wait_for(
+        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    )
 
 
 def remove_fixed_host(page: Page, name: str, hostname: str) -> None:
-    card = _ensure_editing(page, name)
+    card = page.locator(f"form.card#{name}")
     rows = card.locator("table[data-fixed] tr[data-set]", has_text=hostname)
     assert rows.count() == 1, f"fixed address {hostname} not found on {name}"
-    rows.locator("[data-row-del]").click()
-    save_form(page, card)
+    row = rows.first
+    arm_delete(page, row.locator("[data-row-del]"), "/network/hosts/unpin")
+    rows.wait_for(state="detached", timeout=E2E_NETWORK_TIMEOUT_MS)
 
 
 def toggle_dhcp(page: Page, name: str, on: bool) -> None:
-    card = _ensure_editing(page, name)
-    card.locator("input[data-mode]").first.click()
-    box = card.locator("[data-dhcp-toggle]")
+    card = page.locator(f"form.card#{name}")
+    open_advanced(card)
+    field = edit_field(card, "dhcp")
+    box = field.locator("[data-dhcp-toggle]")
     box.wait_for(state="visible")
     if box.is_checked() != on:
         box.click()
-    save_form(page, card)
+    save_field(page, field)
 
 
 def dhcp_enabled(page: Page, name: str) -> bool:
-    card = _ensure_editing(page, name)
-    card.locator("input[data-mode]").first.click()
+    card = page.locator(f"form.card#{name}")
+    open_advanced(card)
     box = card.locator("[data-dhcp-toggle]")
-    box.wait_for(state="visible")
-    enabled = box.is_checked()
-    card.locator("[data-net-cancel]").click()
-    return enabled
+    box.wait_for(state="attached")
+    return box.is_checked()

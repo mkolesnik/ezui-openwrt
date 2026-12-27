@@ -18,7 +18,7 @@ def test_seen_filter_independent(sweep_lab_resources) -> None:
     pass
 
 
-@scenario(str(FEATURE), "Seen Add creates one fixed address")
+@scenario(str(FEATURE), "Seen Pin creates one fixed address")
 @pytest.mark.browser
 @pytest.mark.slow
 def test_seen_add_fixed_address(sweep_lab_resources) -> None:
@@ -53,7 +53,7 @@ def test_network_device_sort() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Devices seen Add is edit-only on LAN")
+@scenario(str(FEATURE), "Devices seen Pin IP is direct on LAN")
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_lan_seen_add_edit_only() -> None:

@@ -16,16 +16,23 @@
 <span class="port-chip">{{ name }}{% if zone %} · {{ zone_display_name(zone).split('(')[0].strip() }}{% endif %}{{ port_plug(link) }}</span>
 {%- endmacro %}
 
-{% macro edit_tools(kind) -%}
-{{ tool(t('common.edit'), i.edit(), 'data-' ~ kind ~ '-edit') }}
-<span class="{{ kind }}-actions">
-{{ tool(t('common.save'), i.save(), 'data-' ~ kind ~ '-save') }}
-{{ tool(t('common.cancel'), i.cancel(), 'data-' ~ kind ~ '-cancel') }}
+{% macro draft_actions() -%}
+<span class="draft-actions">
+<button type="button" class="quiet with-ico" data-draft-save aria-label="{{ t('common.save') }}">{{ i.save() }}<span class="btn-label">{{ t('common.save') }}</span></button>
+<button type="button" class="quiet with-ico" data-draft-cancel aria-label="{{ t('common.cancel') }}">{{ i.cancel() }}<span class="btn-label">{{ t('common.cancel') }}</span></button>
+</span>
+{%- endmacro %}
+
+{% macro field_edit_actions(save_label=None) -%}
+<span class="edit-actions field-edit-actions">
+<button type="button" class="icon icon-edit" data-field-edit aria-label="{{ t('common.edit') }}" title="{{ t('common.edit') }}">{{ i.edit() }}</button>
+<button type="button" class="icon icon-ok" data-field-save aria-label="{{ save_label or t('common.save') }}" title="{{ save_label or t('common.save') }}">{{ i.save() }}</button>
+<button type="button" class="icon icon-x" data-field-cancel aria-label="{{ t('common.cancel') }}" title="{{ t('common.cancel') }}">{{ i.cancel() }}</button>
 </span>
 {%- endmacro %}
 
 {% macro delete_tool(action) -%}
-<button type="submit" class="quiet with-ico trash-text" formaction="{{ action }}" data-confirm-del formnovalidate aria-label="{{ t('common.delete') }}">{{ i.trash() }}<span class="btn-label">{{ t('common.delete') }}</span></button>
+<button type="button" class="quiet with-ico trash-text" data-delete-action="{{ action }}" data-confirm-del aria-label="{{ t('common.delete') }}">{{ i.trash() }}<span class="btn-label">{{ t('common.delete') }}</span></button>
 {%- endmacro %}
 
 {% macro box_tools(settings="") -%}

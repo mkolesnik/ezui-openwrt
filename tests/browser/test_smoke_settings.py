@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 from pytest_bdd import scenario
 from tests.browser.steps import settings_steps
 from tests.browser.support.navigation import goto
+from tests.browser.support.waits import wait_for_action
 from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_SERVICE_TIMEOUT_MS
 
 FEATURE = Path(__file__).resolve().parent / "features" / "settings_cards.feature"
@@ -26,7 +27,10 @@ def test_settings_card_order_and_general_ux() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Trusted local DNS domains toggle saves dnsmasq and adblock entries")
+@scenario(
+    str(FEATURE),
+    "Trusted local DNS domains toggle saves dnsmasq and adblock entries immediately",
+)
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_settings_trusted_rebind_domains() -> None:
@@ -34,7 +38,8 @@ def test_settings_trusted_rebind_domains() -> None:
 
 
 @scenario(
-    str(FEATURE), "SSH password login switch confirms disabling and saves both Dropbear options"
+    str(FEATURE),
+    "SSH password login switch confirms disabling and saves both Dropbear options immediately",
 )
 @pytest.mark.browser
 @pytest.mark.smoke
@@ -42,35 +47,23 @@ def test_settings_ssh_password_toggle() -> None:
     pass
 
 
-@scenario(str(FEATURE), "General hostname and key save together")
+@scenario(str(FEATURE), "Hostname saves on direct action and preserves SSH settings")
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_settings_general_save_together() -> None:
+def test_settings_hostname_direct_save() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Hostname save preserves SSH settings")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_settings_hostname_save_preserves_ssh() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "General settings cancel restores the edit-start values")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_settings_general_cancel() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Password card uses live rules and cancel resets")
+@scenario(
+    str(FEATURE), "Password field editor reveals its toggle options card with live rules and cancel"
+)
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_settings_password_card() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Week start persists after save")
+@scenario(str(FEATURE), "Week start persists after direct save")
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_settings_week_start_persists() -> None:
@@ -314,45 +307,31 @@ def test_service_restart_uses_distinct_control_and_waits_for_stack(ezui) -> None
     ezui.console._metadata.clear()
 
 
-@scenario(str(FEATURE), "Sync then cancel restores time settings")
+@scenario(str(FEATURE), "Sync applies browser timezone immediately")
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_sync_cancel_restores_time_settings() -> None:
+def test_sync_applies_timezone() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Settings cards edit independently")
+@scenario(str(FEATURE), "SSH key enable and timer controls work immediately")
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_settings_cards_edit_independently() -> None:
+def test_settings_ssh_key_immediate_actions() -> None:
     pass
 
 
-@scenario(str(FEATURE), "SSH key temporary access and enable switches save with General")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_settings_ssh_key_timer_and_switch() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "SSH key enable and timer controls work from view mode")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_settings_ssh_key_view_actions() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "SSH key last-key guard warns and Cancel restores draft switches")
+@scenario(str(FEATURE), "SSH key last-key guard warns and confirms immediate disable")
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_settings_ssh_key_last_key_guard() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Quoted special draft SSH keys are excluded from login guard")
+@scenario(str(FEATURE), "Quoted special SSH keys are excluded from login guard")
 @pytest.mark.browser
 @pytest.mark.smoke
-def test_settings_ssh_key_special_draft() -> None:
+def test_settings_ssh_key_special() -> None:
     pass
 
 
@@ -363,21 +342,14 @@ def test_settings_ssh_key_round_trip() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Password change shows a mask after reload")
+@scenario(str(FEATURE), "Password change updates the current password row in place")
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_settings_password_change() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Hostname saves and reloads")
-@pytest.mark.browser
-@pytest.mark.smoke
-def test_settings_hostname_save() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Timezone saves and reloads")
+@scenario(str(FEATURE), "Timezone saves in place")
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_settings_timezone_save() -> None:
@@ -411,64 +383,16 @@ def _capture_time_save(ezui) -> dict:
 def test_time_save_without_sync_leaves_the_clock_alone(ezui) -> None:
     settings_steps.open_settings_page(ezui)
     form = ezui.page.locator("#time-settings")
-    form.locator("[data-set-edit]").click()
+    assert form.locator('[data-edit-field="week-start"]').count() == 0
     week = form.locator("#week-start")
-    week.select_option("sun" if week.input_value() == "mon" else "mon")
+    assert week.is_visible() and week.is_enabled()
     captured = _capture_time_save(ezui)
     try:
-        with ezui.page.expect_response(
-            lambda response: (
-                response.request.method == "POST"
-                and response.url.split("?")[0].endswith("/settings/time")
-            )
-        ):
-            form.locator("[data-set-save]").click()
-    finally:
-        ezui.page.unroute("**/settings/time")
-
-    assert not _multipart_value(captured["body"], "client_ms")
-
-
-@pytest.mark.browser
-def test_sync_then_save_sends_current_clock(ezui) -> None:
-    settings_steps.open_settings_page(ezui)
-    form = ezui.page.locator("#time-settings")
-    form.locator("[data-set-edit]").click()
-    form.locator("#sync-time").click()
-    captured = _capture_time_save(ezui)
-    try:
-        with ezui.page.expect_response(
-            lambda response: (
-                response.request.method == "POST"
-                and response.url.split("?")[0].endswith("/settings/time")
-            )
-        ):
-            form.locator("[data-set-save]").click()
-    finally:
-        ezui.page.unroute("**/settings/time")
-
-    value = _multipart_value(captured["body"], "client_ms")
-    assert value and value.isdigit()
-    assert abs(int(value) - int(time.time() * 1000)) < 60_000
-
-
-@pytest.mark.browser
-def test_cancel_discards_sync_intent(ezui) -> None:
-    settings_steps.open_settings_page(ezui)
-    form = ezui.page.locator("#time-settings")
-    form.locator("[data-set-edit]").click()
-    form.locator("#sync-time").click()
-    form.locator("[data-set-cancel]").click()
-    form.locator("[data-set-edit]").click()
-    captured = _capture_time_save(ezui)
-    try:
-        with ezui.page.expect_response(
-            lambda response: (
-                response.request.method == "POST"
-                and response.url.split("?")[0].endswith("/settings/time")
-            )
-        ):
-            form.locator("[data-set-save]").click()
+        wait_for_action(
+            ezui.page,
+            lambda: week.select_option("sun" if week.input_value() == "mon" else "mon"),
+            "/settings/time",
+        )
     finally:
         ezui.page.unroute("**/settings/time")
 

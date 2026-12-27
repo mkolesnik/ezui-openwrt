@@ -101,7 +101,7 @@ def write(
     name: str,
     ezui_type: EzuiType,
     src: str,
-    dest: str,
+    dest: str = "",
     proto: str = "all",
     target: str,
     src_ip: str = "",

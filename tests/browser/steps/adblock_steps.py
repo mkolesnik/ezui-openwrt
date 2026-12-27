@@ -9,7 +9,7 @@ from pytest_bdd import given, then, when
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
-from tests.browser.support.waits import wait_for_post_save
+from tests.browser.support.waits import arm_delete, wait_for_action
 from tests.timeouts import E2E_SERVICE_TIMEOUT_MS
 
 
@@ -93,7 +93,7 @@ def adblock_card_line(ezui: EzuiBrowser) -> None:
 
 
 def _global_form(ezui: EzuiBrowser):
-    return ezui.page.locator("form[action='/adblock/global']")
+    return ezui.page.locator("form[action='/adblock/global/action']")
 
 
 def _feeds_form(ezui: EzuiBrowser):
@@ -138,6 +138,14 @@ def pause_adblock(ezui: EzuiBrowser) -> None:
     )
 
 
+_ADBLOCK_CONFIG_CONTROLS = (
+    "form[action='/adblock/global/action'] input[name='nftforce']",
+    "form[action='/adblock/feeds'] input[data-list]",
+    "form[action='/adblock/names/allow/action'] [data-add-open]",
+    "form[action='/adblock/names/block/action'] [data-add-open]",
+)
+
+
 @then("adblock controls should be disabled")
 def adblock_controls_disabled(ezui: EzuiBrowser) -> None:
     for selector in (
@@ -148,7 +156,8 @@ def adblock_controls_disabled(ezui: EzuiBrowser) -> None:
         expect(ezui.page.locator(selector).first).to_be_disabled()
     expect(ezui.page.locator("button.help").first).to_be_enabled()
     expect(ezui.page.locator("#show-advanced")).to_be_enabled()
-    expect(ezui.page.locator("form[action='/adblock/feeds'] [data-set-edit]")).to_be_enabled()
+    for selector in _ADBLOCK_CONFIG_CONTROLS:
+        expect(ezui.page.locator(selector).first).to_be_disabled()
 
 
 @when("adblock settles paused")
@@ -163,17 +172,9 @@ def adblock_settles_paused(ezui: EzuiBrowser) -> None:
     assert "failed" not in ezui.page.locator("[data-adblock-card]").inner_text().lower()
 
 
-_ADBLOCK_EDIT_CONTROLS = (
-    "form[action='/adblock/global'] [data-set-edit]",
-    "form[action='/adblock/feeds'] [data-set-edit]",
-    "form[action='/adblock/names/allow'] [data-set-edit]",
-    "form[action='/adblock/names/block'] [data-set-edit]",
-)
-
-
-@then("all adblock edit controls should be enabled again")
-def adblock_edit_controls_enabled(ezui: EzuiBrowser) -> None:
-    for selector in _ADBLOCK_EDIT_CONTROLS:
+@then("all adblock configuration controls should be enabled again")
+def adblock_config_controls_enabled(ezui: EzuiBrowser) -> None:
+    for selector in _ADBLOCK_CONFIG_CONTROLS:
         expect(ezui.page.locator(selector).first).to_be_enabled()
 
 
@@ -182,6 +183,8 @@ def adblock_controls_enabled(ezui: EzuiBrowser) -> None:
     expect(ezui.page.locator("[data-adblock-enabled]").first).to_be_enabled()
     expect(ezui.page.locator("[data-adblock-pause-btn]").first).to_be_enabled()
     expect(ezui.page.locator("[data-adblock-restart]").first).to_be_enabled()
+    for selector in _ADBLOCK_CONFIG_CONTROLS:
+        expect(ezui.page.locator(selector).first).to_be_enabled()
 
 
 @then("adblock controls should be ready again")
@@ -190,6 +193,9 @@ def adblock_controls_ready(ezui: EzuiBrowser) -> None:
     expect(ezui.page.locator("[data-adblock-restart]").first).to_be_enabled()
     if _enabled_box(ezui).is_checked():
         expect(ezui.page.locator("[data-adblock-pause-btn]").first).to_be_enabled()
+    if any(ezui.page.locator(selector).count() for selector in _ADBLOCK_CONFIG_CONTROLS):
+        for selector in _ADBLOCK_CONFIG_CONTROLS:
+            expect(ezui.page.locator(selector).first).to_be_enabled()
 
 
 @when("I resume ad blocking")
@@ -211,41 +217,6 @@ def adblock_settles_running(ezui: EzuiBrowser) -> None:
     assert "failed" not in ezui.page.locator("[data-adblock-card]").inner_text().lower()
 
 
-@when("I edit adblock global settings")
-def edit_adblock_global(ezui: EzuiBrowser) -> None:
-    open_adblock_page(ezui)
-    form = _global_form(ezui)
-    form.locator("[data-set-edit]").click()
-    assert "editing" in (form.get_attribute("class") or "")
-
-
-@when("I toggle router DNS and Safe Search without saving")
-def toggle_global_without_save(ezui: EzuiBrowser) -> None:
-    edit_adblock_global(ezui)
-    boxes = (_force_dns_box(ezui), _safesearch_box(ezui))
-    ezui._adblock_global_original = tuple(box.is_checked() for box in boxes)
-    for box in boxes:
-        box.click()
-    ezui._adblock_global_toggled = tuple(box.is_checked() for box in boxes)
-    assert ezui._adblock_global_toggled != ezui._adblock_global_original
-
-
-@when("I cancel the adblock global settings")
-def cancel_adblock_global(ezui: EzuiBrowser) -> None:
-    form = _global_form(ezui)
-    form.locator("[data-set-cancel]").click()
-    assert "editing" not in (form.get_attribute("class") or "")
-
-
-@then("router DNS and Safe Search should match their saved values")
-def global_matches_saved(ezui: EzuiBrowser) -> None:
-    want = getattr(ezui, "_adblock_global_original", None)
-    assert want is not None
-    boxes = (_force_dns_box(ezui), _safesearch_box(ezui))
-    assert tuple(box.is_checked() for box in boxes) == want
-    _assert_global_uci(ezui)
-
-
 @then("router DNS should appear before Force Safe Search")
 def adblock_global_order(ezui: EzuiBrowser) -> None:
     rows = _global_form(ezui).locator(".toggle .toggle-label")
@@ -257,52 +228,6 @@ def adblock_global_order(ezui: EzuiBrowser) -> None:
     assert dns_at >= 0 and safe_at > dns_at
 
 
-@when("I edit adblock block lists")
-def edit_adblock_feeds(ezui: EzuiBrowser) -> None:
-    open_adblock_page(ezui)
-    form = _feeds_form(ezui)
-    form.locator("[data-set-edit]").click()
-    assert "editing" in (form.get_attribute("class") or "")
-
-
-@then("individual block lists should be hidden while bundles are visible")
-def adblock_catalog_hidden(ezui: EzuiBrowser) -> None:
-    form = _feeds_form(ezui)
-    assert not form.locator("[data-feed-catalog]").is_visible()
-    assert form.locator("[data-bundle]").first.is_visible()
-
-
-@when("I open the Advanced block list view")
-def show_advanced_block_lists(ezui: EzuiBrowser) -> None:
-    _show_advanced_feeds(ezui)
-    assert _feeds_form(ezui).locator("[data-feed-catalog]").is_visible()
-
-
-@then("recommended lists should show a gold star when marked")
-def adblock_feed_stars(ezui: EzuiBrowser) -> None:
-    stars = ezui.page.locator("svg.feed-tag-star")
-    assert stars.count() >= 1, "expected at least one recommended feed star"
-    assert stars.first.is_visible()
-
-
-@then("built-in block lists should precede package feed families")
-def adblock_feeds_order(ezui: EzuiBrowser) -> None:
-    order = ezui.page.evaluate(
-        """() => {
-          const built = [...document.querySelectorAll('h2')].find((h) =>
-            h.textContent.includes('Built-in block lists'),
-          );
-          const cat = document.querySelector('.feed-cat');
-          if (!built) return 'no-built';
-          if (!cat) return 'ok';
-          const follows = !!(built.compareDocumentPosition(cat) & Node.DOCUMENT_POSITION_FOLLOWING);
-          return follows ? 'ok' : 'bad';
-        }"""
-    )
-    assert order != "no-built", "lab adblock has no built-in feed section"
-    assert order == "ok"
-
-
 def _force_dns_box(ezui: EzuiBrowser):
     return _global_form(ezui).locator('input[name="nftforce"]')
 
@@ -311,23 +236,8 @@ def _safesearch_box(ezui: EzuiBrowser):
     return _global_form(ezui).locator('input[name="safesearch"]')
 
 
-_FEED_UCI_OPTIONS = (
-    "adb_feed",
-    "adb_hag_feed",
-    "adb_hst_feed",
-    "adb_ipf_feed",
-    "adb_stb_feed",
-    "adb_utc_feed",
-)
-
-
 def _global_uci() -> dict:
     return lab_router.uci_section("adblock", "global") or {}
-
-
-def _feed_uci_state() -> dict[str, tuple[str, ...]]:
-    global_ = _global_uci()
-    return {option: tuple(_as_list(global_.get(option))) for option in _FEED_UCI_OPTIONS}
 
 
 def _assert_global_uci(ezui: EzuiBrowser) -> None:
@@ -336,22 +246,54 @@ def _assert_global_uci(ezui: EzuiBrowser) -> None:
     assert box.get("adb_safesearch") == ("1" if _safesearch_box(ezui).is_checked() else "0")
 
 
-@when("I toggle router DNS and save")
-def toggle_force_dns_and_save(ezui: EzuiBrowser) -> None:
-    edit_adblock_global(ezui)
+def _set_flags(ezui: EzuiBrowser, wanted: tuple[bool, bool]) -> None:
     boxes = (_force_dns_box(ezui), _safesearch_box(ezui))
-    ezui._adblock_global_original = tuple(box.is_checked() for box in boxes)
-    ezui.cleanup.append(lambda: restore_force_dns(ezui))
-    for box in boxes:
-        box.click()
-    ezui._adblock_global_toggled = tuple(box.is_checked() for box in boxes)
-    assert ezui._adblock_global_toggled != ezui._adblock_global_original
-    wait_for_post_save(ezui.page, _global_form(ezui).locator("[data-set-save]"))
+    for box, want in zip(boxes, wanted, strict=True):
+        if box.is_checked() == want:
+            continue
+        with ezui.page.expect_response(
+            lambda response: (
+                response.request.method == "POST"
+                and response.url.split("?")[0].endswith("/adblock/global/action")
+            ),
+            timeout=E2E_SERVICE_TIMEOUT_MS,
+        ) as pending:
+            box.click()
+        assert pending.value.status < 400
+        _wait_adblock_settled(ezui)
 
 
-@then("router DNS and Safe Search should match the toggled values after reload")
+def _restore_force_dns(ezui: EzuiBrowser) -> None:
+    if ezui.page.is_closed():
+        return
+    open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
+    original = getattr(ezui, "_adblock_global_original", None)
+    if original is None:
+        return
+    _set_flags(ezui, original)
+
+
+@when("I toggle router DNS and Safe Search")
+def toggle_global_flags(ezui: EzuiBrowser) -> None:
+    open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
+    boxes = (_force_dns_box(ezui), _safesearch_box(ezui))
+    original = tuple(box.is_checked() for box in boxes)
+    toggled = tuple(not value for value in original)
+    ezui._adblock_global_original = original
+    ezui._adblock_global_toggled = toggled
+    if not getattr(ezui, "_adblock_global_cleanup", False):
+        ezui.cleanup.append(lambda: _restore_force_dns(ezui))
+        ezui._adblock_global_cleanup = True
+    _set_flags(ezui, toggled)
+    assert toggled != original
+
+
+@then("router DNS and Safe Search should match the toggled values")
 def force_dns_matches_toggled(ezui: EzuiBrowser) -> None:
     open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
     want = getattr(ezui, "_adblock_global_toggled", None)
     assert want is not None
     assert (_force_dns_box(ezui).is_checked(), _safesearch_box(ezui).is_checked()) == want
@@ -367,51 +309,25 @@ def leave_and_return_adblock(ezui: EzuiBrowser) -> None:
 
 @then("the adblock page should show the saved global values consistently")
 def adblock_after_return(ezui: EzuiBrowser) -> None:
+    _wait_adblock_settled(ezui)
     want = getattr(ezui, "_adblock_global_toggled", None)
     assert want is not None
     assert (_force_dns_box(ezui).is_checked(), _safesearch_box(ezui).is_checked()) == want
     _assert_global_uci(ezui)
-    ezui.page.wait_for_function(
-        """() => {
-          const button = document.querySelector('[data-adblock-restart]');
-          const runtime = document.querySelector('[data-adblock-runtime]');
-          return button && runtime
-            && ['running', 'paused', 'off', 'loading'].includes(runtime.textContent);
-        }""",
-        timeout=E2E_SERVICE_TIMEOUT_MS,
-    )
-    button = ezui.page.locator("[data-adblock-restart]").first
-    pending = button.is_disabled()
-    if pending:
-        expect(button).to_be_disabled()
-        for selector in _ADBLOCK_EDIT_CONTROLS:
-            expect(ezui.page.locator(selector).first).to_be_enabled()
-    else:
-        expect(button).to_be_enabled()
-        for selector in _ADBLOCK_EDIT_CONTROLS:
-            expect(ezui.page.locator(selector).first).to_be_enabled()
+    for selector in _ADBLOCK_CONFIG_CONTROLS:
+        expect(ezui.page.locator(selector).first).to_be_enabled()
 
 
 @when("I restore router DNS and Safe Search to their original values")
 def restore_force_dns(ezui: EzuiBrowser) -> None:
-    open_adblock_page(ezui)
-    _wait_adblock_settled(ezui)
-    boxes = (_force_dns_box(ezui), _safesearch_box(ezui))
-    original = getattr(ezui, "_adblock_global_original", (False, False))
-    if tuple(box.is_checked() for box in boxes) == original:
-        return
-    edit_adblock_global(ezui)
-    for box, want in zip(boxes, original, strict=True):
-        if box.is_checked() != want:
-            box.click()
-    assert tuple(box.is_checked() for box in boxes) == original
-    wait_for_post_save(ezui.page, _global_form(ezui).locator("[data-set-save]"))
+    _restore_force_dns(ezui)
     _wait_adblock_settled(ezui)
 
 
-@then("router DNS and Safe Search should match the original values after reload")
+@then("router DNS and Safe Search should match their original values")
 def force_dns_matches_original(ezui: EzuiBrowser) -> None:
     open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
     original = getattr(ezui, "_adblock_global_original", None)
     assert original is not None
     assert (_force_dns_box(ezui).is_checked(), _safesearch_box(ezui).is_checked()) == original
@@ -420,7 +336,6 @@ def force_dns_matches_original(ezui: EzuiBrowser) -> None:
 
 _ALLOW_DOMAIN = "ezui-test-allow.example"
 _BLOCK_DOMAIN = "ezui-test-block.example"
-_DRAFT_DOMAIN = "ezui-draft-cancel.example"
 
 
 def _enabled_box(ezui: EzuiBrowser):
@@ -526,7 +441,7 @@ def adblock_restart_toast(ezui: EzuiBrowser) -> None:
 
 
 def _names_form(ezui: EzuiBrowser, kind: str):
-    return ezui.page.locator(f"form[action='/adblock/names/{kind}']")
+    return ezui.page.locator(f"form[action='/adblock/names/{kind}/action']")
 
 
 def _remove_name(ezui: EzuiBrowser, kind: str, name: str) -> None:
@@ -538,9 +453,7 @@ def _remove_name(ezui: EzuiBrowser, kind: str, name: str) -> None:
     row = form.locator("tr[data-set]", has_text=name)
     if row.count() == 0:
         return
-    form.locator("[data-set-edit]").click()
-    row.locator("[data-row-del]").click()
-    wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
+    arm_delete(ezui.page, row.locator("[data-row-del]"), f"/adblock/names/{kind}/action")
     assert not lab_router.file_has_line(f"/etc/adblock/adblock.{kind}list", name)
     _wait_adblock_settled(ezui)
 
@@ -549,39 +462,16 @@ def _add_name(ezui: EzuiBrowser, kind: str, name: str) -> None:
     open_adblock_page(ezui)
     _wait_adblock_settled(ezui)
     form = _names_form(ezui, kind)
-    form.locator("[data-set-edit]").click()
-    form.locator("tr[data-draft] input").first.fill(name)
-    form.locator("[data-row-add]").click()
-    assert form.locator("tr[data-set]", has_text=name).count() == 1
-    wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
+    draft = form.locator("tr[data-draft]")
+    if draft.is_hidden():
+        form.locator("[data-add-open]").click()
+    draft.locator("input").first.fill(name)
+    wait_for_action(
+        ezui.page, draft.locator("[data-row-add]").click, f"/adblock/names/{kind}/action"
+    )
     assert lab_router.file_has_line(f"/etc/adblock/adblock.{kind}list", name)
+    _wait_adblock_settled(ezui)
     ezui.cleanup.append(lambda: _remove_name(ezui, kind, name))
-    _wait_adblock_settled(ezui)
-
-
-@when("I add a disposable allowed domain without saving")
-def add_allowed_domain_without_save(ezui: EzuiBrowser) -> None:
-    open_adblock_page(ezui)
-    _wait_adblock_settled(ezui)
-    form = _names_form(ezui, "allow")
-    form.locator("[data-set-edit]").click()
-    form.locator("tr[data-draft] input").first.fill(_DRAFT_DOMAIN)
-    form.locator("[data-row-add]").click()
-    assert form.locator("tr[data-set]", has_text=_DRAFT_DOMAIN).count() == 1
-
-
-@when("I cancel the adblock allowed list")
-def cancel_allowed_list(ezui: EzuiBrowser) -> None:
-    form = _names_form(ezui, "allow")
-    form.locator("[data-set-cancel]").click()
-    assert "editing" not in (form.get_attribute("class") or "")
-
-
-@then("the disposable allowed domain should not be listed")
-def draft_allowed_domain_gone(ezui: EzuiBrowser) -> None:
-    form = _names_form(ezui, "allow")
-    assert form.locator("tr[data-set]", has_text=_DRAFT_DOMAIN).count() == 0
-    assert form.locator("tr[data-draft] input").first.input_value() == ""
 
 
 @when("I add an allowed domain")
@@ -597,6 +487,7 @@ def add_blocked_domain(ezui: EzuiBrowser) -> None:
 @then("both domains should be visible after reload")
 def names_visible(ezui: EzuiBrowser) -> None:
     open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
     assert _names_form(ezui, "allow").locator("tr[data-set]", has_text=_ALLOW_DOMAIN).count() == 1
     assert _names_form(ezui, "block").locator("tr[data-set]", has_text=_BLOCK_DOMAIN).count() == 1
 
@@ -610,8 +501,53 @@ def remove_both_domains(ezui: EzuiBrowser) -> None:
 @then("both domains should be gone after reload")
 def names_gone(ezui: EzuiBrowser) -> None:
     open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
     assert _names_form(ezui, "allow").locator("tr[data-set]", has_text=_ALLOW_DOMAIN).count() == 0
     assert _names_form(ezui, "block").locator("tr[data-set]", has_text=_BLOCK_DOMAIN).count() == 0
+
+
+@then("individual block lists should be hidden while bundles are visible")
+def adblock_catalog_hidden(ezui: EzuiBrowser) -> None:
+    form = _feeds_form(ezui)
+    assert not form.locator("[data-feed-catalog]").is_visible()
+    assert form.locator("[data-bundle]").first.is_visible()
+
+
+def _show_advanced_feeds(ezui: EzuiBrowser) -> None:
+    show_advanced = ezui.page.locator("#show-advanced")
+    if not show_advanced.is_checked():
+        show_advanced.check()
+
+
+@when("I open the Advanced block list view")
+def show_advanced_block_lists(ezui: EzuiBrowser) -> None:
+    _show_advanced_feeds(ezui)
+    assert _feeds_form(ezui).locator("[data-feed-catalog]").is_visible()
+
+
+@then("recommended lists should show a gold star when marked")
+def adblock_feed_stars(ezui: EzuiBrowser) -> None:
+    stars = ezui.page.locator("svg.feed-tag-star")
+    assert stars.count() >= 1, "expected at least one recommended feed star"
+    assert stars.first.is_visible()
+
+
+@then("built-in block lists should precede package feed families")
+def adblock_feeds_order(ezui: EzuiBrowser) -> None:
+    order = ezui.page.evaluate(
+        """() => {
+          const built = [...document.querySelectorAll('h2')].find((h) =>
+            h.textContent.includes('Built-in block lists'),
+          );
+          const cat = document.querySelector('.feed-cat');
+          if (!built) return 'no-built';
+          if (!cat) return 'ok';
+          const follows = !!(built.compareDocumentPosition(cat) & Node.DOCUMENT_POSITION_FOLLOWING);
+          return follows ? 'ok' : 'bad';
+        }"""
+    )
+    assert order != "no-built", "lab adblock has no built-in feed section"
+    assert order == "ok"
 
 
 def _as_list(value) -> list[str]:
@@ -620,10 +556,19 @@ def _as_list(value) -> list[str]:
     return value if isinstance(value, list) else [str(value)]
 
 
-def _show_advanced_feeds(ezui: EzuiBrowser) -> None:
-    show_advanced = ezui.page.locator("#show-advanced")
-    if not show_advanced.is_checked():
-        show_advanced.check()
+def _feed_uci_state() -> dict[str, tuple[str, ...]]:
+    global_ = _global_uci()
+    return {
+        option: tuple(_as_list(global_.get(option)))
+        for option in (
+            "adb_feed",
+            "adb_hag_feed",
+            "adb_hst_feed",
+            "adb_ipf_feed",
+            "adb_stb_feed",
+            "adb_utc_feed",
+        )
+    }
 
 
 def _feed_box(ezui: EzuiBrowser, feed: str):
@@ -645,15 +590,14 @@ def _selected_feed(ezui: EzuiBrowser) -> tuple[str, set[str]]:
 
 
 def _set_feed(ezui: EzuiBrowser, feed: str, on: bool) -> None:
-    form = _feeds_form(ezui)
+    open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
     _show_advanced_feeds(ezui)
     box = _feed_box(ezui, feed)
     assert box.count() == 1
     if box.is_checked() == on:
         return
-    box.click()
-    assert box.is_checked() == on
-    wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
+    wait_for_action(ezui.page, box.click, "/adblock/feeds")
     _wait_adblock_settled(ezui)
 
 
@@ -668,24 +612,28 @@ def _restore_feeds(ezui: EzuiBrowser) -> None:
         return
     open_adblock_page(ezui)
     _wait_adblock_settled(ezui)
-    edit_adblock_feeds(ezui)
-    form = _feeds_form(ezui)
-    form.locator("input[data-list]").evaluate_all(
-        """(boxes, active) => boxes.forEach((box) => {
-          box.checked = active.includes(box.value);
-          box.dispatchEvent(new Event("change", { bubbles: true }));
-        })""",
+    ezui.page.evaluate(
+        """async (feeds) => {
+          const body = new FormData();
+          body.set('csrf', document.querySelector('meta[name="ezui-csrf"]').content);
+          feeds.forEach((feed) => body.append('feed', feed));
+          await fetch('/adblock/feeds', {
+            method: 'POST',
+            body,
+            credentials: 'same-origin',
+            headers: { 'X-EZUI-Submit': '1' },
+          });
+        }""",
         list(original),
     )
-    wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
+    ezui.page.reload(wait_until="load")
     _wait_adblock_settled(ezui)
 
 
-@when("I toggle a built-in block list and save")
+@when("I toggle a built-in block list")
 def toggle_builtin_feed(ezui: EzuiBrowser) -> None:
     open_adblock_page(ezui)
     _wait_adblock_settled(ezui)
-    edit_adblock_feeds(ezui)
     feed, tags = _selected_feed(ezui)
     form = _feeds_form(ezui)
     box = _feed_box(ezui, feed)
@@ -711,46 +659,16 @@ def close_all_and_change_bundle(ezui: EzuiBrowser) -> None:
     show_advanced = ezui.page.locator("#show-advanced")
     if show_advanced.is_checked():
         show_advanced.uncheck()
-    edit_adblock_feeds(ezui)
     form = _feeds_form(ezui)
     assert not show_advanced.is_checked()
     assert not form.locator("[data-feed-catalog]").is_visible()
     assert not _feed_box(ezui, ezui._feed_choice).is_visible()
     bundle = _bundle_box(ezui)
     ezui._bundle_original = bundle.is_checked()
-    bundle.click()
-    assert bundle.is_checked() != ezui._bundle_original
-
-
-@then("cancelling the block-list bundle edit should restore it")
-def cancel_bundle_edit(ezui: EzuiBrowser) -> None:
-    form = _feeds_form(ezui)
-    assert _bundle_box(ezui).is_checked() != ezui._bundle_original
-    form.locator("[data-set-cancel]").click()
-    assert _bundle_box(ezui).is_checked() == ezui._bundle_original
-    assert _feed_box(ezui, ezui._feed_choice).is_checked() == ezui._feed_toggled
-    assert not ezui.page.locator("#show-advanced").is_checked()
-    assert not form.locator("[data-feed-catalog]").is_visible()
-    _show_advanced_feeds(ezui)
-    assert form.locator("[data-feed-catalog]").is_visible()
-    assert _feed_box(ezui, ezui._feed_choice).is_visible()
-
-
-@when("I change the block-list bundle again and save")
-def change_bundle_and_save(ezui: EzuiBrowser) -> None:
-    edit_adblock_feeds(ezui)
-    show_advanced = ezui.page.locator("#show-advanced")
-    if show_advanced.is_checked():
-        show_advanced.uncheck()
-    form = _feeds_form(ezui)
-    bundle = _bundle_box(ezui)
-    assert bundle.is_checked() == ezui._bundle_original
-    bundle.click()
-    ezui._bundle_saved = bundle.is_checked()
-    assert ezui._bundle_saved != ezui._bundle_original
-    assert not ezui.page.locator("#show-advanced").is_checked()
-    wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
+    ezui._bundle_saved = not ezui._bundle_original
+    wait_for_action(ezui.page, bundle.click, "/adblock/feeds")
     _wait_adblock_settled(ezui)
+    assert not ezui.page.locator("#show-advanced").is_checked()
 
 
 @then("the hidden block list choice should survive reload")
@@ -761,7 +679,6 @@ def hidden_feed_survives(ezui: EzuiBrowser) -> None:
     assert (feed in active) == ezui._feed_toggled
     open_adblock_page(ezui)
     _wait_adblock_settled(ezui)
-    edit_adblock_feeds(ezui)
     form = _feeds_form(ezui)
     assert not ezui.page.locator("#show-advanced").is_checked()
     assert not form.locator("[data-feed-catalog]").is_visible()
@@ -783,7 +700,7 @@ def feed_choice_matches_uci(ezui: EzuiBrowser) -> None:
     else:
         assert feed not in active
     open_adblock_page(ezui)
-    edit_adblock_feeds(ezui)
+    _wait_adblock_settled(ezui)
     _show_advanced_feeds(ezui)
     box = _feed_box(ezui, feed)
     assert box.is_checked() == getattr(ezui, "_feed_toggled", False)

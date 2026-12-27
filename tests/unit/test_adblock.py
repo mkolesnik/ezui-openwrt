@@ -8,7 +8,7 @@ from ezui.core.adblock import (
     format_domain_count,
     is_paused,
     parse_status,
-    save_name_list,
+    save_name_action,
     source_groups,
 )
 
@@ -258,26 +258,26 @@ def _patch_name_action(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(adblock, "_register_restart", lambda: True)
 
 
-def test_save_name_list_rejects_a_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_save_name_action_rejects_a_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("EZUI_ROOT", str(tmp_path))
     _patch_name_action(monkeypatch)
     folder = tmp_path / "etc" / "adblock"
     folder.mkdir(parents=True)
     (folder / "adblock.allowlist").write_text("# keep\n", encoding="utf-8")
     with pytest.raises(ValueError):
-        save_name_list("allow", ["https://example.com"])
+        save_name_action("allow", "add", domain="https://example.com")
     with pytest.raises(ValueError):
-        save_name_list("allow", ["1.2.3.4"])
+        save_name_action("allow", "add", domain="1.2.3.4")
     with pytest.raises(ValueError):
-        save_name_list("allow", ["example.0"])
-    assert save_name_list("allow", ["Example.com"]) is True
+        save_name_action("allow", "add", domain="example.0")
+    assert save_name_action("allow", "add", domain="Example.com") is True
     text = (folder / "adblock.allowlist").read_text(encoding="utf-8")
     assert text.startswith("# keep\n")
     assert "example.com" in text
-    assert save_name_list("allow", ["example.com"]) is False
+    assert save_name_action("allow", "add", domain="example.com") is False
 
 
-def test_save_name_list_has_no_ezui_domain_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_save_name_action_has_no_ezui_domain_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("EZUI_ROOT", str(tmp_path))
     _patch_name_action(monkeypatch)
     from ezui.core import adblock
@@ -285,7 +285,8 @@ def test_save_name_list_has_no_ezui_domain_cap(tmp_path: Path, monkeypatch: pyte
     folder = tmp_path / "etc" / "adblock"
     folder.mkdir(parents=True)
     names = [f"host{index}.example" for index in range(55)]
-    assert adblock.save_name_list("allow", names) is True
+    for name in names:
+        assert adblock.save_name_action("allow", "add", domain=name) is True
     saved = [
         line.strip()
         for line in (folder / "adblock.allowlist").read_text(encoding="utf-8").splitlines()
@@ -294,7 +295,7 @@ def test_save_name_list_has_no_ezui_domain_cap(tmp_path: Path, monkeypatch: pyte
     assert saved == names
 
 
-def test_custom_list_full_save_preserves_comments_and_deduplicates(
+def test_save_name_action_edits_and_deletes_while_preserving_comments(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     monkeypatch.setenv("EZUI_ROOT", str(tmp_path))
@@ -305,25 +306,29 @@ def test_custom_list_full_save_preserves_comments_and_deduplicates(
     folder.mkdir(parents=True)
     target = folder / "adblock.allowlist"
     target.write_text("# keep\nlegacy line\nexisting.example\n", encoding="utf-8")
-    assert adblock.save_name_list("allow", ["Only.example", "only.example"]) is True
-    assert target.read_text(encoding="utf-8") == "# keep\nlegacy line\nonly.example\n"
-    assert adblock.save_name_list("allow", ["only.example"]) is False
+    assert adblock.save_name_action("allow", "add", domain="Only.example") is True
+    assert (
+        adblock.save_name_action("allow", "edit", old="only.example", domain="edited.example")
+        is True
+    )
+    assert adblock.save_name_action("allow", "delete", domain="existing.example") is True
+    assert target.read_text(encoding="utf-8") == "# keep\nlegacy line\nedited.example\n"
+    assert adblock.save_name_action("allow", "delete", domain="existing.example") is False
+    with pytest.raises(ValueError, match="not found"):
+        adblock.save_name_action("allow", "edit", old="missing.example", domain="new.example")
 
 
-def test_save_name_list_normalizes_unicode_domains(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_save_name_action_normalizes_unicode_domains(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     monkeypatch.setenv("EZUI_ROOT", str(tmp_path))
     _patch_name_action(monkeypatch)
     from ezui.core import adblock
 
     folder = tmp_path / "etc" / "adblock"
     folder.mkdir(parents=True)
-    assert (
-        adblock.save_name_list(
-            "allow",
-            ["Bücher.Example", "例子.测试", "example.com.", "xn--zca.example"],
-        )
-        is True
-    )
+    for domain in ["Bücher.Example", "例子.测试", "example.com.", "xn--zca.example"]:
+        assert adblock.save_name_action("allow", "add", domain=domain) is True
     saved = [
         line.strip()
         for line in (folder / "adblock.allowlist").read_text(encoding="utf-8").splitlines()
@@ -336,11 +341,37 @@ def test_save_name_list_normalizes_unicode_domains(tmp_path: Path, monkeypatch: 
         "xn--zca.example",
     ]
     with pytest.raises(ValueError):
-        adblock.save_name_list("allow", ["例子..测试"])
+        adblock.save_name_action("allow", "add", domain="例子..测试")
     with pytest.raises(ValueError):
-        adblock.save_name_list("allow", ["bad\u2028domain.example"])
+        adblock.save_name_action("allow", "add", domain="bad\u2028domain.example")
     with pytest.raises(ValueError):
-        adblock.save_name_list("allow", ["example.com\n"])
+        adblock.save_name_action("allow", "add", domain="example.com\n")
+
+
+def test_save_global_flag_changes_only_requested_flag(monkeypatch: pytest.MonkeyPatch):
+    from contextlib import nullcontext
+
+    from ezui.core import adblock
+
+    state = {"global": {".type": "global", "adb_safesearch": "1", "adb_nftforce": "0"}}
+    monkeypatch.setattr("ezui.core.uci.show", lambda _config: state)
+    monkeypatch.setattr("ezui.core.uci.transaction", lambda _configs: nullcontext())
+    monkeypatch.setattr(
+        "ezui.core.uci.set_option",
+        lambda _config, _section, option, value: state["global"].__setitem__(option, value),
+    )
+    monkeypatch.setattr("ezui.core.uci.commit", lambda _config: None)
+    monkeypatch.setattr(adblock, "_mutation_guard", nullcontext)
+    registers = []
+    monkeypatch.setattr(adblock, "_register_restart", lambda: registers.append("restart") or True)
+
+    assert adblock.save_global_flag("nftforce", True) is True
+    assert state["global"] == {".type": "global", "adb_safesearch": "1", "adb_nftforce": "1"}
+    assert registers == ["restart"]
+    assert adblock.save_global_flag("nftforce", True) is False
+    assert registers == ["restart"]
+    with pytest.raises(ValueError):
+        adblock.save_global_flag("unknown", True)
 
 
 def test_sync_wan_target_updates_trigger_and_report_interface(monkeypatch: pytest.MonkeyPatch):

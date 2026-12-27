@@ -43,15 +43,15 @@ Feature: Add network client validation
     Then the dummy client should appear on the custom network
     When I toggle DHCP on the custom network off and on
     Then the custom network DHCP should be on
-    When I allow internet access on the custom network and save
+    When I turn on internet access on the custom network
     Then the custom network internet access should be allowed
     When I change the custom network pool through the visible picker
     Then the stored pool should match the visible range
     When I change the custom network pool without saving
     Then the visible picker should show the changed range
-    When I cancel the custom network card edit
+    When I cancel the custom network DHCP field edit
     Then the visible picker should show the saved range
-    When I reopen the custom network card
+    When I reopen the custom network DHCP field
     Then the visible picker should show the saved range
     When I change the custom network pool to 20 through 59 and save
     Then the stored pool should match 20 through 59

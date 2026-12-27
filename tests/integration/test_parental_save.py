@@ -105,7 +105,7 @@ def create(client, name, mac, *, mode="schedule", schedule=None, devices=None):
         },
     )
     assert response.status_code == 303, response.text
-    kid = response.headers["location"].rsplit("/", 1)[-1]
+    kid = response.headers["location"].rsplit("#", 1)[-1]
     if mode != "schedule":
         response = client.post("/parental/mode", data={"csrf": "dev", "ids": kid, "mode": mode})
         assert response.status_code == 303, response.text
@@ -124,31 +124,86 @@ def test_child_surfaces_expose_status_facts_for_client_phrases(parental_runtime)
     assert client.get("/api/parental/status").json()["children"][0]["until"] == "24:00"
 
 
+def test_parental_device_tables_show_resolved_ip_addresses(parental_runtime, monkeypatch):
+    client, _, _, _ = parental_runtime
+    create(client, "Child", "02:00:00:00:00:01")
+    monkeypatch.setattr(
+        "ezui.core.devices.list_devices",
+        lambda: [
+            {
+                "mac": "02:00:00:00:00:01",
+                "ip": "192.168.1.50",
+                "hostname": "laptop",
+                "ago": 1,
+                "last_seen": 100,
+                "iot": False,
+                "category": "",
+                "label": "",
+                "in_range": True,
+                "randomized": False,
+            },
+            {
+                "mac": "02:00:00:00:00:02",
+                "ip": "192.168.1.51",
+                "hostname": "phone",
+                "ago": 2,
+                "last_seen": 99,
+                "iot": False,
+                "category": "",
+                "label": "",
+                "in_range": True,
+                "randomized": False,
+            },
+        ],
+    )
+    page = client.get("/parental").text
+    rendered = page.split('<template id="blank-kid-template">', 1)[0]
+    assert rendered.count("<th>IP address</th>") == 2
+    assert 'data-mac="02:00:00:00:00:01"' in rendered
+    assert 'data-ip="192.168.1.50"' in rendered
+    assert "<td>192.168.1.50</td>" in rendered
+    assert 'data-mac="02:00:00:00:00:02"' in rendered
+    assert 'data-ip="192.168.1.51"' in rendered
+    assert "<td>192.168.1.51</td>" in rendered
+
+
 def test_quick_toggle_rejects_missing_mode_without_mutation(parental_runtime):
     client, _, _, _ = parental_runtime
     kid = create(client, "Child", "02:00:00:00:00:01", mode="deny")
     response = client.post("/quick-toggle/mode", data={"ids": kid})
-    assert response.status_code == 303
+    assert response.status_code == 400
     assert parental.control.children[kid].mode == "deny"
 
 
-def test_same_schedule_mode_save_updates_only_that_child(parental_runtime):
+def test_targeted_child_actions_update_only_their_target(parental_runtime):
     client, runtime, _, _ = parental_runtime
     first = create(client, "First", "02:00:00:00:00:01")
     second = create(client, "Second", "02:00:00:00:00:02")
     second_before = {name: copy.deepcopy(body) for name, body in runtime.items() if second in name}
     response = client.post(
-        f"/parental/{first}",
+        f"/parental/{first}/action",
         data={
             "csrf": "dev",
-            "name": "First edited",
-            "schedule_json": json.dumps([{"days": [0], "start": "07:00", "end": "08:00"}]),
-            "devices_json": json.dumps([device("02:00:00:00:00:01")]),
+            "action": "schedule_delete",
+            "days": ["0", "1", "2", "3", "4", "5", "6"],
+            "start": "00:00",
+            "end": "24:00",
+        },
+    )
+    assert response.status_code == 303
+    response = client.post(
+        f"/parental/{first}/action",
+        data={
+            "csrf": "dev",
+            "action": "schedule_add",
+            "days": ["0"],
+            "start": "07:00",
+            "end": "08:00",
         },
     )
     assert response.status_code == 303
     saved = parental.Child.load(parental.child_path(first))
-    assert saved is not None and saved.name == "First edited"
+    assert saved is not None
     assert saved.schedule == {0: [parental.Window.parse("07:00", "08:00")]}
     rule = runtime[f"ezui_pc_schedule_{first}_s0"]
     assert rule["src_mac"] == ["02:00:00:00:00:01"]
@@ -158,19 +213,28 @@ def test_same_schedule_mode_save_updates_only_that_child(parental_runtime):
     assert runtime[f"ezui_pc_block_{first}"]["enabled"] == "1"
     assert {name: body for name, body in runtime.items() if second in name} == second_before
 
+    response = client.post(
+        f"/parental/{first}/action",
+        data={
+            "csrf": "dev",
+            "action": "name",
+            "name": "First edited",
+            "mode": "allow",
+        },
+    )
+    assert response.status_code == 303
+    saved = parental.Child.load(parental.child_path(first))
+    assert saved is not None and saved.name == "First edited" and saved.mode == "schedule"
+    assert {name: body for name, body in runtime.items() if second in name} == second_before
+
 
 def test_apply_failure_keeps_saved_child_manageable_and_retry_applies(parental_runtime):
     client, runtime, _, boundary = parental_runtime
     kid = create(client, "Child", "02:00:00:00:00:01")
     before = copy.deepcopy(runtime)
-    form = {
-        "csrf": "dev",
-        "name": "Changed",
-        "schedule_json": full_day(),
-        "devices_json": json.dumps([device("02:00:00:00:00:02")]),
-    }
+    form = {"csrf": "dev", "action": "name", "name": "Changed"}
     boundary["failure"] = "check"
-    response = client.post(f"/parental/{kid}", data=form)
+    response = client.post(f"/parental/{kid}/action", data=form)
     assert response.status_code == 503
     assert response.json()["saved"] is True
     assert "could not be applied" in response.json()["error"]
@@ -179,9 +243,10 @@ def test_apply_failure_keeps_saved_child_manageable_and_retry_applies(parental_r
     assert saved is not None and saved.name == "Changed"
     assert parental.control.children[kid].name == "Changed"
 
-    retry = client.post(f"/parental/{kid}", data=form)
+    retry = client.post(f"/parental/{kid}/action", data=form)
     assert retry.status_code == 303
-    assert runtime[f"ezui_pc_block_{kid}"]["src_mac"] == ["02:00:00:00:00:02"]
+    assert parental.control.children[kid].applied is True
+    assert runtime[f"ezui_pc_block_{kid}"]["src_mac"] == ["02:00:00:00:00:01"]
     assert len([name for name in runtime if name.startswith(f"ezui_pc_block_{kid}")]) == 1
 
 
@@ -298,36 +363,31 @@ def test_entire_child_request_is_rejected_before_persistence(parental_runtime):
     assert parental.control.children == {} and runtime == {}
 
 
-def test_complete_child_save_updates_rules(parental_runtime):
+def test_device_action_updates_rules_and_removal_reverts_known_devices(parental_runtime):
     client, runtime, _, _ = parental_runtime
     kid = create(client, "Child", "02:00:00:00:00:01", devices=[])
     response = client.post(
-        f"/parental/{kid}",
+        f"/parental/{kid}/action",
         data={
             "csrf": "dev",
-            "name": "Child",
-            "schedule_json": full_day(),
-            "devices_json": json.dumps([device("02:00:00:00:00:12")]),
+            "action": "device_add",
+            "label": "Laptop",
+            "match": "mac",
+            "mac": "02:00:00:00:00:12",
         },
     )
     assert response.status_code == 303
     assert runtime[f"ezui_pc_block_{kid}"]["src_mac"] == ["02:00:00:00:00:12"]
-
-
-def test_save_keeps_child_mode_and_ignores_mode_field(parental_runtime):
-    client, runtime, _, _ = parental_runtime
-    kid = create(client, "Child", "02:00:00:00:00:01", mode="deny")
     response = client.post(
-        f"/parental/{kid}",
+        f"/parental/{kid}/action",
         data={
             "csrf": "dev",
-            "name": "Saved",
-            "schedule_json": full_day(),
-            "devices_json": json.dumps([device("02:00:00:00:00:01")]),
-            "mode": "allow",
+            "action": "device_remove",
+            "label": "Laptop",
+            "match": "mac",
+            "mac": "02:00:00:00:00:12",
         },
     )
     assert response.status_code == 303
     saved = parental.Child.load(parental.child_path(kid))
-    assert saved is not None and saved.mode == "deny"
-    assert runtime[f"ezui_pc_block_{kid}"]["enabled"] == "1"
+    assert saved is not None and saved.devices == []

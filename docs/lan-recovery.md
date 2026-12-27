@@ -15,6 +15,7 @@ External edits anywhere in affected package block automatic recovery and retain 
 Private journal files are excluded from backup imports.
 Extra selected listener address changes, renames, and deletions remain unsupported where recovery cannot be provided.
 Archive network/Wi-Fi equality restriction remains; LAN-card recovery does not cover arbitrary archive device dependencies.
+LAN port and DHCP field edits apply immediately; only address/prefix field edits use timed recovery.
 
 LuCI remains separate backup service on configured port; EZUI does not rewrite its listen addresses or guarantee LuCI follows LAN change.
 Disposable E2E VM topology validates automatic rollback only; successful direct-LAN handoff needs a LAN-reachable acceptance environment.

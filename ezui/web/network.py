@@ -1,10 +1,11 @@
-"""Network forms."""
+"""Network page and targeted immediate actions."""
 
+import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from ezui.core import discovery, pending, tailscale
@@ -18,8 +19,13 @@ from ezui.core.network.logic import (
     delete_network,
     netmask_for,
     save_host,
+    save_hosts,
+    save_lan_dhcp,
+    save_lan_internet,
+    save_lan_network,
+    save_lan_ports,
     save_wan,
-    update_lan,
+    save_wan_port,
     update_network,
 )
 from ezui.core.run import CommandError
@@ -36,44 +42,37 @@ from ezui.web.network_view import page
 router = APIRouter()
 
 
-def hosts_from_form(form) -> list[dict]:
-    macs = form.getlist("host_mac")
-    ips = form.getlist("host_ip")
-    names = form.getlist("host_name")
-    rows = []
-    for index, mac in enumerate(macs):
-        rows.append(
-            {
-                "mac": mac,
-                "ip": ips[index] if index < len(ips) else "",
-                "name": names[index] if index < len(names) else "device",
-            }
-        )
-    return rows
-
-
-class LanForm(BaseModel):
-    model_config = {"extra": "ignore"}
+class AddressForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
 
     csrf: str = ""
     ipaddr: str = Field(min_length=1, max_length=15)
     prefix: int = Field(ge=1, le=32)
+
+
+class NameForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    csrf: str = ""
+    name: str = Field(min_length=1, max_length=12)
+
+
+class DhcpForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    csrf: str = ""
     start: int = Field(ge=1, le=65535)
     limit: int = Field(ge=1, le=65535)
     leasetime: str = Field(min_length=2, max_length=8)
     ignore: bool = False
-    internet: bool = False
-    vid: int | None = Field(default=None, ge=2, le=4094)
-    vlan_on: bool | None = None
     ipv6: bool = False
 
 
-class WanForm(BaseModel):
-    model_config = {"extra": "ignore"}
+class WanConnectionForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
 
     csrf: str = ""
     proto: Literal["dhcp", "static"]
-    wan_port: str = Field(default="", alias="wan-port")
     ipaddr: str = ""
     prefix: int = 24
     gateway: str = ""
@@ -81,50 +80,66 @@ class WanForm(BaseModel):
     dns2: str = ""
 
 
-class PrivateNetworkForm(BaseModel):
-    model_config = {"extra": "ignore"}
+class VlanForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    csrf: str = ""
+    vlan_on: bool = False
+    vid: int | None = Field(default=None, ge=2, le=4094)
+
+
+class NetworkDraftForm(BaseModel):
+    model_config = ConfigDict(extra="ignore")
 
     csrf: str = ""
     name: str = Field(min_length=1, max_length=12)
     ipaddr: str = Field(min_length=1, max_length=15)
-    prefix: int = Field(default=24, ge=1, le=30)
+    prefix: int = Field(ge=1, le=30)
     start: int = Field(default=100, ge=1, le=65535)
     limit: int = Field(default=150, ge=1, le=65535)
     leasetime: str = Field(default="12h", min_length=2, max_length=8)
     ignore: bool = False
     internet: bool = False
     ipv6: bool = False
+    vlan_on: bool = False
+    vid: int | None = Field(default=None, ge=2, le=4094)
 
 
-class BridgeForm(PrivateNetworkForm):
-    pass
+class DraftHostRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-
-class VlanForm(PrivateNetworkForm):
-    vid: int = Field(ge=2, le=4094)
+    mac: str
+    ip: str
+    name: str
 
 
 class HostForm(BaseModel):
-    model_config = {"extra": "ignore"}
+    model_config = ConfigDict(extra="ignore")
 
     csrf: str = ""
     hostname: str = Field(min_length=1, max_length=63)
     mac: str = Field(min_length=11, max_length=17)
     ip: str = Field(min_length=7, max_length=15)
+    old_ip: str = Field(default="", max_length=15)
 
 
-class CsrfForm(BaseModel):
-    model_config = {"extra": "ignore"}
+def _flag(value, name: str) -> bool:
+    if value not in {"0", "1"}:
+        raise ValueError(f"bad {name} setting")
+    return value == "1"
 
-    csrf: str = ""
 
-
-class TailscaleForm(BaseModel):
-    model_config = {"extra": "ignore"}
-
-    csrf: str = ""
-    enabled: bool = False
-    internet: bool = False
+def _posted_hosts_json(form: dict) -> list[dict] | None:
+    raw = str(form.get("hosts_json") or "")
+    if not raw:
+        return None
+    try:
+        rows = json.loads(raw)
+        if not isinstance(rows, list):
+            raise ValueError
+        return [DraftHostRow.model_validate(row).model_dump() for row in rows]
+    except (ValueError, TypeError, ValidationError) as exc:
+        raise ValueError("Invalid pinned IP rows") from exc
 
 
 def _render(request: Request, sess: Session, error: str = "", status: int = 200):
@@ -144,8 +159,8 @@ async def _fail(request: Request, sess: Session, exc: Exception):
     text = exc_message(exc)
     if wants_async(request):
         return submit_error(request, text)
-    page = await run_in_threadpool(_render, request, sess, text, 400)
-    return submit_error(request, text, page)
+    rendered = await run_in_threadpool(_render, request, sess, text, 400)
+    return submit_error(request, text, rendered)
 
 
 def _apply_saved_network() -> None:
@@ -170,64 +185,203 @@ def network_page(request: Request, sess: Session = Depends(require_admin)):
     return _render(request, sess)
 
 
-def _posted_hosts(posted):
-    if posted.get("hosts_included") != "1":
-        return None
-    return hosts_from_form(posted)
+def _model(form: dict, model: type[BaseModel]):
+    parsed, errors, _values = parse_form(form, model)
+    if parsed is None:
+        raise ValueError(errors)
+    return parsed
 
 
-@router.post("/network/lan")
-async def post_lan(request: Request, sess: Session = Depends(require_admin)):
+@router.post("/network/add")
+async def post_add(request: Request, sess: Session = Depends(require_admin)):
     posted = await request.form()
     form = {key: value for key, value in posted.items()}
-    parsed, errors, _values = parse_form(form, LanForm)
-    if parsed is None:
-        return await _fail(request, sess, ValueError(errors))
     await check_csrf_async(sess, form)
     try:
-        hosts = _posted_hosts(posted)
-        from ezui.web.reconnect import owner
-
-        transition = await run_in_threadpool(
-            update_lan,
-            ipaddr=parsed.ipaddr,
-            prefix=parsed.prefix,
-            start=parsed.start,
-            limit=parsed.limit,
-            leasetime=parsed.leasetime,
-            dhcp_enabled=not parsed.ignore,
-            ipv6_enabled=parsed.ipv6,
-            internet=parsed.internet,
-            hosts=hosts,
-            origin=request.headers.get("origin", ""),
-            owner=owner(sess),
-        )
-        if transition:
-            return submit_ok(request, f"/network/reconnect/{transition.id}")
+        parsed = _model(form, NetworkDraftForm)
+        hosts = _posted_hosts_json(form)
+        ports = [str(item) for item in posted.getlist("port")]
+        tagged = [str(item) for item in posted.getlist("port_tagged")]
+        if parsed.vlan_on:
+            if parsed.vid is None:
+                raise ValueError("VLAN id must be from 2 to 4094")
+            await run_in_threadpool(
+                create_vlan_network,
+                parsed.name,
+                vlan_id=parsed.vid,
+                untagged=ports,
+                tagged=tagged,
+                ipaddr=parsed.ipaddr,
+                prefix=parsed.prefix,
+                start=parsed.start,
+                limit=parsed.limit,
+                leasetime=parsed.leasetime,
+                dhcp_enabled=not parsed.ignore,
+                ipv6_enabled=parsed.ipv6,
+                internet=parsed.internet,
+                hosts=hosts,
+            )
+        else:
+            await run_in_threadpool(
+                create_bridge_network,
+                parsed.name,
+                ports=ports,
+                ipaddr=parsed.ipaddr,
+                prefix=parsed.prefix,
+                start=parsed.start,
+                limit=parsed.limit,
+                leasetime=parsed.leasetime,
+                dhcp_enabled=not parsed.ignore,
+                ipv6_enabled=parsed.ipv6,
+                internet=parsed.internet,
+                hosts=hosts,
+            )
     except (ValueError, RuntimeError, CommandError) as exc:
         return await _fail(request, sess, exc)
     return submit_ok(request, "/network")
 
 
-@router.post("/network/wan")
-async def post_wan(request: Request, sess: Session = Depends(require_admin)):
-    form = {key: value for key, value in (await request.form()).items()}
-    parsed, errors, _values = parse_form(form, WanForm)
-    if parsed is None:
-        return await _fail(request, sess, ValueError(errors))
+@router.post("/network/wan/action")
+async def post_wan_action(request: Request, sess: Session = Depends(require_admin)):
+    posted = await request.form()
+    form = {key: value for key, value in posted.items()}
     await check_csrf_async(sess, form)
-    dns = [item for item in (parsed.dns, parsed.dns2) if item.strip()]
+    action = str(form.get("action") or "")
     try:
-        mask = netmask_for(parsed.prefix) if parsed.proto == "static" else ""
-        await run_in_threadpool(
-            save_wan,
-            parsed.proto,
-            parsed.ipaddr,
-            mask,
-            parsed.gateway,
-            dns,
-            parsed.wan_port,
-        )
+        if action == "port":
+            await run_in_threadpool(save_wan_port, str(form.get("value") or ""))
+        elif action == "connection":
+            parsed = _model(form, WanConnectionForm)
+            dns = [item for item in (parsed.dns, parsed.dns2) if item.strip()]
+            mask = netmask_for(parsed.prefix) if parsed.proto == "static" else ""
+            await run_in_threadpool(
+                save_wan,
+                parsed.proto,
+                parsed.ipaddr if parsed.proto == "static" else "",
+                mask,
+                parsed.gateway if parsed.proto == "static" else "",
+                dns if parsed.proto == "static" else [],
+                "",
+            )
+        else:
+            raise ValueError("unknown WAN action")
+    except (ValueError, RuntimeError, CommandError) as exc:
+        return await _fail(request, sess, exc)
+    return submit_ok(request, "/network")
+
+
+@router.post("/network/lan/action")
+async def post_lan_action(request: Request, sess: Session = Depends(require_admin)):
+    posted = await request.form()
+    form = {key: value for key, value in posted.items()}
+    await check_csrf_async(sess, form)
+    action = str(form.get("action") or "")
+    try:
+        if action == "network":
+            parsed = _model(form, AddressForm)
+            from ezui.web.reconnect import owner
+
+            transition = await run_in_threadpool(
+                save_lan_network,
+                parsed.ipaddr,
+                parsed.prefix,
+                origin=request.headers.get("origin", ""),
+                owner=owner(sess),
+            )
+            if transition:
+                return submit_ok(request, f"/network/reconnect/{transition.id}")
+        elif action == "ports":
+            ports = [str(item) for item in posted.getlist("port")]
+            await run_in_threadpool(save_lan_ports, ports)
+        elif action == "dhcp":
+            parsed = _model(form, DhcpForm)
+            await run_in_threadpool(
+                save_lan_dhcp,
+                dhcp_enabled=not parsed.ignore,
+                start=parsed.start,
+                limit=parsed.limit,
+                leasetime=parsed.leasetime,
+                ipv6_enabled=parsed.ipv6,
+            )
+        elif action == "internet":
+            await run_in_threadpool(save_lan_internet, _flag(form.get("value"), "internet access"))
+        else:
+            raise ValueError("unknown LAN action")
+    except (ValueError, RuntimeError, CommandError) as exc:
+        return await _fail(request, sess, exc)
+    return submit_ok(request, "/network")
+
+
+@router.post("/network/tailscale/action")
+async def post_tailscale_action(request: Request, sess: Session = Depends(require_admin)):
+    form = {key: value for key, value in (await request.form()).items()}
+    await check_csrf_async(sess, form)
+    action = str(form.get("action") or "")
+    try:
+        enabled = _flag(form.get("value"), "Tailscale")
+        if action == "enabled":
+            await run_in_threadpool(tailscale.set_enabled, enabled)
+        elif action == "internet":
+            await run_in_threadpool(tailscale.set_internet, enabled)
+        else:
+            raise ValueError("unknown Tailscale action")
+    except (ValueError, RuntimeError, CommandError) as exc:
+        return await _fail(request, sess, exc)
+    return submit_ok(request, "/network")
+
+
+@router.post("/network/{name}/action")
+async def post_network_action(name: str, request: Request, sess: Session = Depends(require_admin)):
+    posted = await request.form()
+    form = {key: value for key, value in posted.items()}
+    await check_csrf_async(sess, form)
+    action = str(form.get("action") or "")
+    try:
+        if action == "name":
+            parsed = _model(form, NameForm)
+            await run_in_threadpool(update_network, parsed.name, old_name=name)
+        elif action == "ports":
+            ports = [str(item) for item in posted.getlist("port")]
+            await run_in_threadpool(update_network, name, ports=ports)
+        elif action == "network":
+            parsed = _model(form, AddressForm)
+            await run_in_threadpool(
+                update_network, name, ipaddr=parsed.ipaddr, prefix=parsed.prefix
+            )
+        elif action == "dhcp":
+            parsed = _model(form, DhcpForm)
+            await run_in_threadpool(
+                update_network,
+                name,
+                dhcp_enabled=not parsed.ignore,
+                start=parsed.start,
+                limit=parsed.limit,
+                leasetime=parsed.leasetime,
+                ipv6_enabled=parsed.ipv6,
+            )
+        elif action == "vlan":
+            parsed = _model(form, VlanForm)
+            if parsed.vlan_on:
+                if parsed.vid is None:
+                    raise ValueError("VLAN id must be from 2 to 4094")
+                tagged = [str(item) for item in posted.getlist("port_tagged")]
+                await run_in_threadpool(
+                    update_network,
+                    name,
+                    vlan_on=True,
+                    vlan_id=parsed.vid,
+                    tagged=tagged,
+                )
+            else:
+                await run_in_threadpool(update_network, name, vlan_on=False)
+        elif action == "internet":
+            await run_in_threadpool(
+                update_network,
+                name,
+                internet=_flag(form.get("value"), "internet access"),
+            )
+        else:
+            raise ValueError("unknown network action")
     except (ValueError, RuntimeError, CommandError) as exc:
         return await _fail(request, sess, exc)
     return submit_ok(request, "/network")
@@ -244,71 +398,20 @@ async def post_bounce(iface: str, request: Request, sess: Session = Depends(requ
     return submit_ok(request, "/")
 
 
-@router.post("/network/add")
-async def post_add(request: Request, sess: Session = Depends(require_admin)):
-    posted = await request.form()
-    form = {key: value for key, value in posted.items()}
-    await check_csrf_async(sess, form)
-    try:
-        hosts = _posted_hosts(posted)
-        if form.get("bridge") == "1":
-            parsed, errors, _values = parse_form(form, BridgeForm)
-            if parsed is None:
-                return await _fail(request, sess, ValueError(errors))
-            await run_in_threadpool(
-                create_bridge_network,
-                parsed.name,
-                ports=[str(item) for item in posted.getlist("port")],
-                ipaddr=parsed.ipaddr,
-                prefix=parsed.prefix,
-                start=parsed.start,
-                limit=parsed.limit,
-                leasetime=parsed.leasetime,
-                dhcp_enabled=not parsed.ignore,
-                ipv6_enabled=parsed.ipv6,
-                internet=parsed.internet,
-                hosts=hosts,
-            )
-        else:
-            parsed, errors, _values = parse_form(form, VlanForm)
-            if parsed is None:
-                return await _fail(request, sess, ValueError(errors))
-            await run_in_threadpool(
-                create_vlan_network,
-                parsed.name,
-                vlan_id=parsed.vid,
-                untagged=[str(item) for item in posted.getlist("port")],
-                tagged=[str(item) for item in posted.getlist("port_tagged")],
-                ipaddr=parsed.ipaddr,
-                prefix=parsed.prefix,
-                start=parsed.start,
-                limit=parsed.limit,
-                leasetime=parsed.leasetime,
-                dhcp_enabled=not parsed.ignore,
-                ipv6_enabled=parsed.ipv6,
-                internet=parsed.internet,
-                hosts=hosts,
-            )
-    except (ValueError, RuntimeError, CommandError) as exc:
-        return await _fail(request, sess, exc)
-    return submit_ok(request, "/network")
-
-
 def _host_response(request: Request, form: dict, *, pinned: bool):
-    if form.get("view") == "dashboard":
+    if form.get("view") in {"dashboard", "network"}:
         return JSONResponse({"ok": True, "pinned": pinned})
     return submit_ok(request, "/network")
 
 
 @router.post("/network/hosts")
 async def post_host(request: Request, sess: Session = Depends(require_admin)):
-    form = {key: value for key, value in (await request.form()).items()}
-    parsed, errors, _values = parse_form(form, HostForm)
-    if parsed is None:
-        return await _fail(request, sess, ValueError(errors))
+    posted = await request.form()
+    form = {key: value for key, value in posted.items()}
     await check_csrf_async(sess, form)
     try:
-        await run_in_threadpool(save_host, parsed.mac, parsed.ip, parsed.hostname)
+        parsed = _model(form, HostForm)
+        await run_in_threadpool(save_host, parsed.mac, parsed.ip, parsed.hostname, parsed.old_ip)
     except (ValueError, RuntimeError, CommandError) as exc:
         return await _fail(request, sess, exc)
     return _host_response(request, form, pinned=True)
@@ -330,9 +433,16 @@ async def post_pin_services(request: Request, sess: Session = Depends(require_ad
             str(form.get("network") or ""),
             macs,
         )
-    except (ValueError, RuntimeError) as exc:
-        return submit_error(request, exc_message(exc))
-    return JSONResponse({"ok": True, "candidates": candidates})
+        pinned = 0
+        if form.get("pin") == "1" and candidates:
+            rows = [
+                {"mac": item["mac"], "ip": item["ip"], "name": item["name"]} for item in candidates
+            ]
+            await run_in_threadpool(save_hosts, rows)
+            pinned = len(candidates)
+    except (ValueError, RuntimeError, CommandError) as exc:
+        return await _fail(request, sess, exc)
+    return JSONResponse({"ok": True, "candidates": candidates, "pinned": pinned})
 
 
 @router.post("/network/hosts/unpin")
@@ -362,58 +472,9 @@ async def post_tailscale_restart(request: Request, sess: Session = Depends(requi
     return submit_ok(request, "/")
 
 
-@router.post("/network/tailscale")
-async def post_tailscale(request: Request, sess: Session = Depends(require_admin)):
-    form = {key: value for key, value in (await request.form()).items()}
-    parsed, errors, _values = parse_form(form, TailscaleForm)
-    if parsed is None:
-        return await _fail(request, sess, ValueError(errors))
-    await check_csrf_async(sess, form)
-    try:
-        await run_in_threadpool(tailscale.save, parsed.enabled, parsed.internet)
-    except (ValueError, RuntimeError, CommandError) as exc:
-        return await _fail(request, sess, exc)
-    return submit_ok(request, "/network")
-
-
-@router.post("/network/{name}")
-async def post_iface(name: str, request: Request, sess: Session = Depends(require_admin)):
-    posted = await request.form()
-    form = {key: value for key, value in posted.items()}
-    parsed, errors, _values = parse_form(form, LanForm)
-    if parsed is None:
-        return await _fail(request, sess, ValueError(errors))
-    await check_csrf_async(sess, form)
-    try:
-        requested = str(form.get("iface_name") or name)
-        await run_in_threadpool(
-            update_network,
-            requested,
-            old_name=None if requested == name else name,
-            ipaddr=parsed.ipaddr,
-            prefix=parsed.prefix,
-            start=parsed.start,
-            limit=parsed.limit,
-            leasetime=parsed.leasetime,
-            dhcp_enabled=not parsed.ignore,
-            ipv6_enabled=parsed.ipv6,
-            internet=parsed.internet,
-            hosts=_posted_hosts(posted),
-            vlan_id=parsed.vid,
-            tagged=[str(item) for item in posted.getlist("port_tagged")],
-            vlan_on=parsed.vlan_on,
-        )
-    except (ValueError, RuntimeError, CommandError) as exc:
-        return await _fail(request, sess, exc)
-    return submit_ok(request, "/network")
-
-
 @router.post("/network/{name}/delete")
 async def post_delete(name: str, request: Request, sess: Session = Depends(require_admin)):
     form = {key: value for key, value in (await request.form()).items()}
-    parsed, _errors, _values = parse_form(form, CsrfForm)
-    if parsed is None:
-        raise PermissionError("bad csrf")
     await check_csrf_async(sess, form)
     try:
         await run_in_threadpool(delete_network, name)

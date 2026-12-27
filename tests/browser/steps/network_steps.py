@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ipaddress
-import re
 import secrets
 import shlex
 from urllib.parse import urlsplit
@@ -13,12 +12,11 @@ from pytest_bdd import given, then, when
 from tests.browser.support import lab_router, network_env
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
-from tests.browser.support.waits import wait_for_post_save
+from tests.browser.support.waits import wait_for_action
 from tests.timeouts import BROWSER_TIMEOUT_MS
 
 _WAN = "form.card#wan"
 _LAN = "form.card#lan"
-_LAN_LEASES = ("1h", "2h", "4h", "8h", "12h", "1d", "3d", "1w", "2w", "1m")
 
 
 def _lan_lease() -> str:
@@ -26,33 +24,17 @@ def _lan_lease() -> str:
     return str(pool.get("leasetime") or "")
 
 
-def _ensure_lan_editing(ezui: EzuiBrowser):
+def _lan_dhcp_field(ezui: EzuiBrowser):
     card = ezui.page.locator(_LAN)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
-    assert "editing" in (card.get_attribute("class") or "")
-    return card
-
-
-def _ensure_lan_advanced(card):
-    panel = card.locator("[data-k='advanced']").first
-    if panel.evaluate("el => el.classList.contains('hidden')"):
-        card.locator("input[data-mode]").first.click()
-    assert not panel.evaluate("el => el.classList.contains('hidden')")
-    lease = card.locator("select[data-k='lease'], select[name='leasetime']").first
-    lease.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
-    return lease
-
-
-def _save_lan(ezui: EzuiBrowser, card) -> None:
-    wait_for_post_save(ezui.page, card.locator("[data-net-save]"))
+    network_env.open_advanced(card)
+    return network_env.edit_field(card, "dhcp")
 
 
 def _set_lan_lease(ezui: EzuiBrowser, value: str) -> None:
     open_network_page(ezui)
-    card = _ensure_lan_editing(ezui)
-    _ensure_lan_advanced(card).select_option(value)
-    _save_lan(ezui, card)
+    field = _lan_dhcp_field(ezui)
+    field.locator("select[data-k='lease'], select[name='leasetime']").first.select_option(value)
+    network_env.save_field(ezui.page, field)
 
 
 def _restore_lan_lease(ezui: EzuiBrowser) -> None:
@@ -94,13 +76,6 @@ def _delete_fixed_host(ip: str, hostname: str | None) -> None:
             return
 
 
-def _open_wan_advanced(wan) -> None:
-    panel = wan.locator("[data-k='advanced']").first
-    if panel.evaluate("el => el.classList.contains('hidden')"):
-        wan.locator("input[data-mode]").first.click()
-    assert not panel.evaluate("el => el.classList.contains('hidden')")
-
-
 @when("I open the network page")
 def open_network_page(ezui: EzuiBrowser) -> None:
     goto(ezui.page, ezui.config, "/network")
@@ -118,16 +93,32 @@ def wan_dhcp_mode(ezui: EzuiBrowser) -> None:
 def wan_static_hidden(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
     assert wan.locator("#wan-proto").is_checked()
-    _open_wan_advanced(wan)
+    network_env.open_advanced(wan)
     expect(wan.locator("[data-wan-static]")).to_be_hidden()
 
 
-@when("I edit the WAN network card")
-def edit_wan(ezui: EzuiBrowser) -> None:
+def _ensure_wan_dhcp_edit(wan):
+    active = wan.locator(".edit-field.editing")
+    if active.count() and not wan.locator('[data-edit-field="wan-dhcp"].editing').count():
+        active.first.locator("[data-field-cancel]").click()
+    network_env.open_advanced(wan)
+    field = wan.locator('[data-edit-field="wan-dhcp"]')
+    if "editing" not in (field.get_attribute("class") or ""):
+        field.locator("[data-field-edit]").click()
+    assert "editing" in (field.get_attribute("class") or "")
+    return field
+
+
+@when("I edit the WAN port field")
+def edit_wan_port(ezui: EzuiBrowser) -> None:
     open_network_page(ezui)
-    wan = ezui.page.locator(_WAN)
-    wan.locator("[data-net-edit]").click()
-    assert "editing" in (wan.get_attribute("class") or "")
+    network_env.edit_field(ezui.page.locator(_WAN), "wan-port")
+
+
+@when("I edit the WAN address settings")
+def edit_wan_address(ezui: EzuiBrowser) -> None:
+    open_network_page(ezui)
+    _ensure_wan_dhcp_edit(ezui.page.locator(_WAN))
 
 
 @when("I save WAN without changing its port")
@@ -135,15 +126,17 @@ def save_wan_port(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
     port = wan.locator("input[name='wan-port']:checked").get_attribute("value")
     assert port
-    with ezui.page.expect_navigation(wait_until="load"):
-        with ezui.page.expect_request(
-            lambda request: (
-                request.method == "POST" and urlsplit(request.url).path == "/network/wan"
-            )
-        ) as request:
-            wan.locator("[data-net-save]").click()
+    with ezui.page.expect_request(
+        lambda request: (
+            request.method == "POST" and urlsplit(request.url).path == "/network/wan/action"
+        )
+    ) as request:
+        wait_for_action(
+            ezui.page, wan.locator('[data-edit-field="wan-port"] [data-field-save]').click
+        )
     body = request.value.post_data or ""
-    assert re.search(rf'name="wan-port"\r\n\r\n{re.escape(port)}\r\n', body)
+    assert 'name="action"\r\n\r\nport' in body
+    assert f'name="value"\r\n\r\n{port}' in body
     ezui._wan_port = port
 
 
@@ -153,23 +146,94 @@ def wan_port_selected(ezui: EzuiBrowser) -> None:
     assert port == ezui._wan_port
 
 
-@when("I edit the LAN network card")
-def edit_lan(ezui: EzuiBrowser) -> None:
-    open_network_page(ezui)
-    lan = ezui.page.locator(_LAN)
-    lan.locator("[data-net-edit]").click()
-    assert "editing" in (lan.get_attribute("class") or "")
+@when("I edit the LAN DHCP settings")
+def edit_lan_dhcp(ezui: EzuiBrowser) -> None:
+    _lan_dhcp_field(ezui)
+
+
+@then("the LAN card should show read-only fields with edit controls")
+def lan_fields_read_only(ezui: EzuiBrowser) -> None:
+    card = ezui.page.locator(_LAN)
+    network_env.open_advanced(card)
+    for kind in ("ports", "network", "dhcp"):
+        field = card.locator(f'[data-edit-field="{kind}"]')
+        assert field.count() == 1, f"LAN field {kind} missing"
+        assert "editing" not in (field.get_attribute("class") or ""), kind
+        expect(field.locator("[data-field-edit]")).to_be_visible()
+        expect(field.locator("[data-field-save]")).to_be_hidden()
+        expect(field.locator("[data-field-cancel]")).to_be_hidden()
+    assert card.locator('[data-edit-field="internet"]').count() == 0
+    internet = card.locator('.toggle:has(input[name="internet"])')
+    assert internet.count() == 1
+    assert internet.locator("[data-field-edit]").count() == 0
+    assert not internet.locator('input[name="internet"]').is_disabled()
+    ports = card.locator('[data-edit-field="ports"]')
+    expect(ports.locator(".checks")).to_be_visible()
+    expect(ports.locator(".checks input").first).to_be_disabled()
+    expect(ports.locator(".port-chip")).to_have_count(0)
+    network = card.locator('[data-edit-field="network"]')
+    expect(network.locator(".addr > .readout")).to_be_visible()
+    expect(network.locator("select").first).to_be_hidden()
+    value_box = network.locator(".addr > .readout").bounding_box()
+    edit_box = network.locator("[data-field-edit]").bounding_box()
+    assert value_box and edit_box
+    assert edit_box["x"] >= value_box["x"] + value_box["width"] - 1
+    assert (
+        abs((edit_box["y"] + edit_box["height"] / 2) - (value_box["y"] + value_box["height"] / 2))
+        <= 2
+    )
+    dhcp = card.locator('[data-edit-field="dhcp"]')
+    expect(dhcp.locator("[data-k='range-view']")).to_be_visible()
+    expect(dhcp.locator("select").first).to_be_hidden()
+
+
+@when("I try to edit the LAN network field")
+def try_edit_lan_network(ezui: EzuiBrowser) -> None:
+    card = ezui.page.locator(_LAN)
+    card.locator('[data-edit-field="network"] [data-field-edit]').click()
+
+
+@then("only the LAN network field should be editing")
+def only_lan_network_editing(ezui: EzuiBrowser) -> None:
+    card = ezui.page.locator(_LAN)
+    active = card.locator(".edit-field.editing")
+    assert active.count() == 1
+    assert active.first.get_attribute("data-edit-field") == "network"
+    network = card.locator('[data-edit-field="network"]')
+    addr_box = network.locator(".edit-body .addr").bounding_box()
+    actions_box = network.locator(".field-edit-actions").bounding_box()
+    last_select_box = network.locator(".edit-body .addr select").last.bounding_box()
+    assert addr_box and actions_box and last_select_box
+    assert actions_box["x"] >= addr_box["x"] + addr_box["width"] - 1
+    assert actions_box["x"] >= last_select_box["x"] + last_select_box["width"] - 1
+    expect(card.locator('[data-edit-field="dhcp"]')).not_to_have_class("editing")
+    expect(card.locator('[data-edit-field="dhcp"] [data-dhcp-fields]')).to_be_visible()
+
+
+@then("no toast should be shown")
+def no_toast_shown(ezui: EzuiBrowser) -> None:
+    expect(ezui.page.locator(".toast")).to_have_count(0)
+
+
+@when("I turn off the LAN DHCP switch")
+def turn_off_lan_dhcp(ezui: EzuiBrowser) -> None:
+    card = ezui.page.locator(_LAN)
+    field = card.locator('[data-edit-field="dhcp"]')
+    box = field.locator("[data-dhcp-toggle]")
+    ezui._lan_dhcp_before = box.is_checked()
+    if box.is_checked():
+        box.uncheck()
+    assert box.is_checked() is False
+    expect(field.locator("[data-dhcp-fields]")).to_be_hidden()
 
 
 @when("I open Advanced on the LAN card")
 def open_lan_advanced(ezui: EzuiBrowser) -> None:
     lan = ezui.page.locator(_LAN)
-    lan.locator("input[data-mode]").first.click()
-    panel = lan.locator("[data-k='advanced']").first
-    assert not panel.evaluate("el => el.classList.contains('hidden')")
-    # Picker-backed LAN injects Lease time as select[data-k=lease].
+    network_env.open_advanced(lan)
+    expect(lan.locator("[data-k='advanced']").first).to_be_visible()
     lease = lan.locator("select[data-k='lease'], select[name='leasetime']").first
-    lease.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
+    lease.wait_for(state="attached", timeout=BROWSER_TIMEOUT_MS)
 
 
 @when("I set the LAN seen filter to 6")
@@ -195,7 +259,7 @@ def lan_seen_filter_stays(ezui: EzuiBrowser) -> None:
 @when("I set WAN to static address mode")
 def wan_static_mode(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
-    _open_wan_advanced(wan)
+    _ensure_wan_dhcp_edit(wan)
     proto = wan.locator("#wan-proto")
     if proto.is_checked():
         proto.click()
@@ -249,7 +313,7 @@ def wan_static_label(ezui: EzuiBrowser) -> None:
 @then('blank WAN DNS readouts should say "Default"')
 def wan_dns_default(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
-    _open_wan_advanced(wan)
+    network_env.open_advanced(wan)
     card = wan.locator("[data-wan-static]")
     expect(card).to_be_visible()
     readouts = card.locator("label:has(input[data-wan-dns]) .readout")
@@ -275,7 +339,7 @@ def _wan_prefix(mask: str) -> str:
 
 
 def _set_wan_proto(form, static: bool) -> None:
-    _open_wan_advanced(form)
+    _ensure_wan_dhcp_edit(form)
     box = form.locator("#wan-proto")
     wanted = not static
     if box.is_checked() != wanted:
@@ -314,7 +378,6 @@ def _restore_wan(ezui: EzuiBrowser) -> None:
         return
     open_network_page(ezui)
     form = ezui.page.locator(_WAN)
-    form.locator("[data-net-edit]").click()
     if original.get("proto") == "static":
         _fill_wan_static(
             form,
@@ -329,7 +392,8 @@ def _restore_wan(ezui: EzuiBrowser) -> None:
         )
     else:
         _set_wan_proto(form, static=False)
-    wait_for_post_save(ezui.page, form.locator("[data-net-save]"))
+    field = form.locator('[data-edit-field="wan-dhcp"]')
+    network_env.save_field(ezui.page, field)
 
 
 @when("I save WAN with its current address as static")
@@ -347,9 +411,9 @@ def save_wan_static(ezui: EzuiBrowser) -> None:
     ezui._wan_original = dict(_wan_uci())
     ezui.cleanup.append(lambda: _restore_wan(ezui))
     form = ezui.page.locator(_WAN)
-    form.locator("[data-net-edit]").click()
+    _ensure_wan_dhcp_edit(form)
     _fill_wan_static(form, values)
-    wait_for_post_save(ezui.page, form.locator("[data-net-save]"))
+    network_env.save_field(ezui.page, form.locator('[data-edit-field="wan-dhcp"]'))
     ezui._wan_static = values
 
 
@@ -382,19 +446,21 @@ def wan_stored_dhcp(ezui: EzuiBrowser) -> None:
 @then("WAN IP gateway and DNS fields should be editable")
 def wan_fields_editable(ezui: EzuiBrowser) -> None:
     wan = ezui.page.locator(_WAN)
-    _open_wan_advanced(wan)
+    _ensure_wan_dhcp_edit(wan)
     card = wan.locator("[data-wan-static]")
     expect(card).to_be_visible()
+    assert card.locator("label:has(input[name='ipaddr']) .readout").count() == 1
     for sel in ("input[name='ipaddr']", "input[name='gateway']", "input[data-wan-dns]"):
         field = card.locator(sel).first
         assert field.count() > 0
+        assert field.is_visible()
         assert not field.is_disabled()
 
 
 @then("network port labels should show plug icons")
 def network_port_labels_show_plug_icons(ezui: EzuiBrowser) -> None:
     labels = ezui.page.locator(
-        "form.card:not(.editing) fieldset.net-fields [data-net-ports] .checks label:visible"
+        "form.card.field-edited fieldset.net-fields [data-net-ports] .checks label:visible"
     )
     assert labels.count() >= 1
     for index in range(labels.count()):
@@ -415,6 +481,10 @@ def no_bridge_port_labels(ezui: EzuiBrowser) -> None:
 
 @then("the LAN port should be selectable on the WAN card")
 def lan_port_selectable_on_wan(ezui: EzuiBrowser) -> None:
+    wan = ezui.page.locator(_WAN)
+    port_field = wan.locator('[data-edit-field="wan-port"]')
+    if "editing" not in (port_field.get_attribute("class") or ""):
+        port_field.locator("[data-field-edit]").click()
     lan_port = ezui.page.evaluate(
         """() => {
           const input = document.querySelector('#lan [data-net-ports] input:checked');
@@ -461,41 +531,53 @@ def lan_advanced_no_vlan(ezui: EzuiBrowser) -> None:
     assert panel.locator("[data-vlan], [data-vlan-id]").count() == 0
 
 
-@when("I flip the LAN internet access switch")
-def flip_lan_internet(ezui: EzuiBrowser) -> None:
-    lan = ezui.page.locator(_LAN)
-    assert "editing" in (lan.get_attribute("class") or "")
-    box = lan.locator('input[name="internet"]')
-    ezui._lan_internet_before = box.is_checked()
-    box.click()
-    assert box.is_checked() != ezui._lan_internet_before
-
-
-@when("I cancel the LAN network card edit")
+@when("I cancel the LAN field edit")
 def cancel_lan_edit(ezui: EzuiBrowser) -> None:
     lan = ezui.page.locator(_LAN)
-    lan.locator("[data-net-cancel]").click()
+    field = lan.locator(".edit-field.editing").first
+    assert field.count() == 1
+    ezui._lan_cancel_state = field.locator("[data-field-cancel]").evaluate(
+        """el => {
+          el.click();
+          const field = el.closest('[data-edit-field]');
+          const card = field.querySelector('[data-dhcp-fields]');
+          const wrap = card?.parentElement;
+          return card ? {
+            fold: !!wrap?.classList.contains('fold'),
+            open: !!wrap?.classList.contains('open'),
+            maxHeight: wrap?.style.maxHeight || '',
+          } : null;
+        }"""
+    )
 
 
-@then("the LAN card should leave edit mode")
+@then("the LAN field should leave edit mode")
 def lan_leaves_edit(ezui: EzuiBrowser) -> None:
     lan = ezui.page.locator(_LAN)
-    assert "editing" not in (lan.get_attribute("class") or "")
+    assert lan.locator(".edit-field.editing").count() == 0
 
 
-@then("the LAN internet access switch should match its value before the edit")
-def lan_internet_restored(ezui: EzuiBrowser) -> None:
-    before = getattr(ezui, "_lan_internet_before", None)
+@then("the LAN DHCP switch should match its value before the edit")
+def lan_dhcp_restored(ezui: EzuiBrowser) -> None:
+    before = getattr(ezui, "_lan_dhcp_before", None)
     assert before is not None
-    box = ezui.page.locator(f"{_LAN} input[name='internet']")
+    box = ezui.page.locator(f"{_LAN} [data-edit-field='dhcp'] [data-dhcp-toggle]")
     assert box.is_checked() == before
+
+
+@then("the LAN DHCP card should animate open again")
+def lan_dhcp_card_animated_open(ezui: EzuiBrowser) -> None:
+    state = getattr(ezui, "_lan_cancel_state", None)
+    assert state and state["fold"] and state["open"]
+    assert state["maxHeight"].endswith("px") and state["maxHeight"] != "0px"
+    expect(ezui.page.locator(f"{_LAN} [data-edit-field='dhcp'] [data-dhcp-fields]")).to_be_visible()
 
 
 @when("I change the LAN lease time and save")
 def change_lan_lease(ezui: EzuiBrowser) -> None:
     open_network_page(ezui)
-    card = _ensure_lan_editing(ezui)
-    lease = _ensure_lan_advanced(card)
+    field = _lan_dhcp_field(ezui)
+    lease = field.locator("select[data-k='lease'], select[name='leasetime']").first
     original = _lan_lease()
     assert original, "LAN DHCP lease time is missing"
     assert lease.input_value() == original
@@ -504,7 +586,7 @@ def change_lan_lease(ezui: EzuiBrowser) -> None:
     ezui._lan_lease_value = value
     ezui.cleanup.append(lambda: _restore_lan_lease(ezui))
     lease.select_option(value)
-    _save_lan(ezui, card)
+    network_env.save_field(ezui.page, field)
 
 
 @then("the LAN lease time should be stored in UCI")
@@ -514,9 +596,10 @@ def lan_lease_stored(ezui: EzuiBrowser) -> None:
 
 @then("the LAN lease time should show the saved value")
 def lan_lease_shows_saved(ezui: EzuiBrowser) -> None:
-    card = _ensure_lan_editing(ezui)
-    lease = _ensure_lan_advanced(card)
+    field = _lan_dhcp_field(ezui)
+    lease = field.locator("select[data-k='lease'], select[name='leasetime']").first
     assert lease.input_value() == ezui._lan_lease_value
+    network_env.cancel_field(field)
 
 
 @when("I add a fixed address on the LAN card")

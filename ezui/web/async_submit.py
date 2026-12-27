@@ -1,4 +1,4 @@
-"""JSON responses for in-page card saves (X-EZUI-Submit)."""
+"""JSON responses for in-page actions and saves (X-EZUI-Submit)."""
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response

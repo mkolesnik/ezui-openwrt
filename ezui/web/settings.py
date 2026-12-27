@@ -1,12 +1,9 @@
 """Settings page."""
 
-import json
 import logging
-from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, StrictBool, ValidationError
 from python_multipart.multipart import parse_options_header
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -26,34 +23,6 @@ _log = logging.getLogger(__name__)
 
 class RestoreUploadError(ValueError):
     """Safe rejection before archive publication."""
-
-
-class SshKeyRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal["existing", "new"]
-    index: int = -1
-    fingerprint: str = ""
-    line: str = ""
-    comment: str | None = None
-    enabled: StrictBool = True
-    expiry: str = "none"
-
-
-def _parse_ssh_keys(form: dict) -> tuple[list[dict] | None, str]:
-    if form.get("keys_save") != "1":
-        return None, ""
-    raw = form.get("keys_json")
-    if not isinstance(raw, str) or not raw:
-        raise ValueError(sshkeys.INVALID_KEY_ERROR)
-    try:
-        data = json.loads(raw)
-        if not isinstance(data, list):
-            raise ValueError
-        rows = [SshKeyRow.model_validate(item).model_dump() for item in data]
-    except (ValueError, TypeError, ValidationError) as exc:
-        raise ValueError(sshkeys.INVALID_KEY_ERROR) from exc
-    return rows, str(form.get("keys_version") or "")
 
 
 def _require_service_status(request: Request, operation: str = "") -> Session:
@@ -160,35 +129,14 @@ def settings_clock(_sess: Session = Depends(common.require_admin)):
     return JSONResponse({"now": system.now_ms()})
 
 
-@router.post("/settings/general")
-async def settings_general(request: Request, sess: Session = Depends(common.require_admin)):
+@router.post("/settings/general/action")
+async def settings_general_action(request: Request, sess: Session = Depends(common.require_admin)):
     posted = await request.form()
     form = {key: value for key, value in posted.items()}
-
-    def field(name: str, default: str) -> str:
-        value = form.get(name)
-        return default if value is None else str(value)
-
     await common.check_csrf_async(sess, form)
     try:
-        keys, keys_version = _parse_ssh_keys(form)
         changed = await run_in_threadpool(
-            settings_core.save_general,
-            str(form.get("hostname") or ""),
-            form.get("ssh") == "1",
-            form.get("ssh_password") == "1",
-            form.get("trusted_rebind_domains") == "1",
-            keys,
-            keys_version,
-            form.get("keys_confirm_last") == "1",
-            cast_discovery=form.get("cast_discovery") == "1",
-            auto_update=form.get("auto_update") == "1",
-            auto_update_cadence=field("auto_update_cadence", "daily"),
-            auto_update_time=field("auto_update_time", "04:00"),
-            auto_update_weekday=field("auto_update_weekday", "mon"),
-            auto_update_month_day=field("auto_update_month_day", "1"),
-            auto_update_unit=field("auto_update_unit", "days"),
-            auto_update_interval=field("auto_update_interval", "1"),
+            settings_core.save_general_action, str(form.get("action") or ""), form
         )
     except ApplicationError as exc:
         return async_submit.application_failure(
@@ -201,10 +149,8 @@ async def settings_general(request: Request, sess: Session = Depends(common.requ
         return async_submit.submit_error(
             request, message, await _error_render(request, sess, message)
         )
-    if changed:
-        common.flash(sess, "Settings saved")
-        return async_submit.submit_ok(request, "/settings", "Settings saved")
-    return async_submit.submit_ok(request, "/settings")
+    message = "Settings saved" if changed else None
+    return async_submit.submit_ok(request, "/settings", message)
 
 
 @router.post("/settings/keys/action")
@@ -213,17 +159,24 @@ async def settings_key_action(request: Request, sess: Session = Depends(common.r
     form = {key: value for key, value in posted.items()}
     await common.check_csrf_async(sess, form)
     try:
+        action = str(form.get("action") or "")
         raw_index = str(form.get("index") or "")
-        if not raw_index.isdigit():
+        if action == "add":
+            index = -1
+        elif raw_index.isdigit():
+            index = int(raw_index)
+        else:
             raise ValueError(sshkeys.KEY_CHANGED_ERROR)
         result = await run_in_threadpool(
             settings_core.save_key_action,
-            str(form.get("action") or ""),
-            int(raw_index),
+            action,
+            index,
             str(form.get("fingerprint") or ""),
             str(form.get("version") or ""),
             preset=str(form.get("preset") or ""),
             confirm_last=form.get("confirm_last") == "1",
+            line=str(form.get("line") or ""),
+            comment=str(form.get("comment") or ""),
         )
     except ApplicationError as exc:
         return async_submit.application_failure(request, sess.csrf, exc, "", "/settings")
@@ -254,7 +207,8 @@ async def settings_password(request: Request, sess: Session = Depends(common.req
         return async_submit.submit_error(
             request, message, await _error_render(request, sess, message)
         )
-    common.flash(sess, "Password changed")
+    if not async_submit.wants_async(request):
+        common.flash(sess, "Password changed")
     return async_submit.submit_ok(request, "/settings", "Password changed")
 
 
@@ -287,7 +241,8 @@ async def settings_time(request: Request, sess: Session = Depends(common.require
             request, message, await _error_render(request, sess, message)
         )
     if changed:
-        common.flash(sess, "Time settings saved")
+        if not async_submit.wants_async(request):
+            common.flash(sess, "Time settings saved")
         return async_submit.submit_ok(request, "/settings", "Time settings saved")
     return async_submit.submit_ok(request, "/settings")
 

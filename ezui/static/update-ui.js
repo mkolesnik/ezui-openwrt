@@ -51,5 +51,6 @@
   });
   autoTime?.addEventListener("input", syncAutoUpdate);
   autoTime?.addEventListener("change", syncAutoUpdate);
+  window.syncAutoUpdateSchedule = syncAutoUpdate;
   syncAutoUpdate();
 })();

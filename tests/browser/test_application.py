@@ -82,16 +82,13 @@ def test_saved_network_failure_retains_draft_and_applies_without_duplicate_creat
         with ezui.page.expect_response(
             lambda r: r.request.method == "POST" and urlsplit(r.url).path == "/network/add"
         ) as response:
-            form.locator("[data-net-save]").click()
+            form.locator("[data-draft-save]").click()
         assert response.value.status == 503
         expect(form.get_by_role("button", name="Retry application", exact=True)).to_be_visible()
         expect(form.locator("[data-net-name-input]")).to_have_value("btestnet")
         expect(form.locator("[data-net-name-input]")).to_be_enabled()
-        expect(form.locator("[data-net-save]")).to_be_disabled()
-        assert (
-            ezui.page.evaluate("form => window.submitCardForm(form)", form.element_handle())
-            is False
-        )
+        expect(form.locator("[data-draft-save]")).to_be_disabled()
+        assert form.get_attribute("data-application-pending") is not None
         assert creates == ["btestnet"]
         assert lab_router.uci_sections("network")["btestnet"][".type"] == "interface"
         _accept_failure(ezui, 503)
@@ -101,12 +98,9 @@ def test_saved_network_failure_retains_draft_and_applies_without_duplicate_creat
         ) as applied:
             form.get_by_role("button", name="Retry application", exact=True).click()
         assert applied.value.status == 503
-        expect(form.locator("[data-net-save]")).to_be_disabled()
+        expect(form.locator("[data-draft-save]")).to_be_disabled()
         expect(form.locator("[data-net-name-input]")).to_have_value("btestnet")
-        assert (
-            ezui.page.evaluate("form => window.submitCardForm(form)", form.element_handle())
-            is False
-        )
+        assert form.get_attribute("data-application-pending") is not None
         assert creates == ["btestnet"]
         _accept_failure(ezui, 503)
         with ezui.page.expect_response(
@@ -295,7 +289,11 @@ def test_adblock_failed_outcome_toasts_and_restart_locks_actions_when_off(ezui):
     def restart(route):
         state["restarts"] += 1
         state.update(application="pending", runtime="running")
-        route.fulfill(status=303, headers={"Location": "/adblock"}, body="")
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"ok": True, "redirect": "/adblock"}),
+        )
 
     ezui.page.route("**/adblock/status.json", status)
     ezui.page.route("**/adblock/restart", restart)
@@ -307,22 +305,24 @@ def test_adblock_failed_outcome_toasts_and_restart_locks_actions_when_off(ezui):
         expect(ezui.page.locator(".toast")).to_contain_text("could not be applied")
         button = ezui.page.locator("[data-adblock-restart]")
         switch = ezui.page.locator("[data-adblock-enabled]")
-        global_edit = ezui.page.locator("form[action='/adblock/global'] [data-set-edit]")
-        feeds_edit = ezui.page.locator("form[action='/adblock/feeds'] [data-set-edit]")
+        global_flag = ezui.page.locator(
+            "form[action='/adblock/global/action'] input[name='nftforce']"
+        )
+        feeds_flag = ezui.page.locator("form[action='/adblock/feeds'] input[data-list]").first
         expect(button).to_be_enabled()
         expect(switch).to_be_enabled()
-        expect(global_edit).to_be_enabled()
+        expect(global_flag).to_be_enabled()
         button.click()
         expect(button).to_be_disabled()
         expect(switch).to_be_disabled()
-        expect(global_edit).to_be_enabled()
-        expect(feeds_edit).to_be_enabled()
+        expect(global_flag).to_be_disabled()
+        expect(feeds_flag).to_be_disabled()
         assert state["restarts"] == 1
         state["application"] = "success"
         ezui.page.evaluate("window.refreshAdblockStatus()")
         expect(button).to_be_enabled()
         expect(switch).to_be_enabled()
-        expect(global_edit).to_be_enabled()
+        expect(global_flag).to_be_enabled()
         assert state["restarts"] == 1
     finally:
         ezui.page.unroute("**/adblock/status.json", status)

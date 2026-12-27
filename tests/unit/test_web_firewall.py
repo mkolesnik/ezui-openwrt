@@ -1,15 +1,9 @@
-import asyncio
-from types import SimpleNamespace
-
 from ezui.web.firewall import (
     _classify,
     _pinned,
     _pinned_zones,
-    _rule_rows,
     display_port_list,
     layout,
-    post_zone,
-    posted_reach,
 )
 
 
@@ -32,87 +26,6 @@ def test_each_object_has_one_page_category():
     assert _classify({".type": "rule", "ezui_type": "parental"}) == "hidden"
     assert _classify({".type": "rule", "ezui_type": "service"}) == "hidden"
     assert _classify({".type": "rule", "src": "wan", "name": "Allow-Ping"}) == "hidden"
-
-
-def test_zone_save_submits_complete_action_through_executor(monkeypatch):
-    from ezui.web import firewall as web
-
-    submitted = []
-    saved = []
-
-    class Request:
-        headers = {}
-
-        async def form(self):
-            return {
-                "input": "REJECT",
-                "output": "ACCEPT",
-                "forward": "REJECT",
-                "masq": "0",
-            }
-
-    async def in_thread(func, *args):
-        submitted.append((func, args))
-        return None
-
-    async def csrf(*_args):
-        return None
-
-    def save(*args, **kwargs):
-        saved.append((args, kwargs))
-        return False
-
-    monkeypatch.setattr("ezui.web.firewall.common.check_csrf_async", csrf)
-    monkeypatch.setattr(web, "run_in_threadpool", in_thread)
-    monkeypatch.setattr("ezui.web.firewall.firewall_logic.save_firewall_zone", save)
-    monkeypatch.setattr("ezui.config.load", lambda: SimpleNamespace(wan_zone="wan"))
-
-    response = asyncio.run(post_zone("kids", Request(), SimpleNamespace(csrf="dev")))
-
-    assert response.status_code == 303
-    assert response.headers["location"] == "/firewall"
-    assert saved == []
-    assert len(submitted) == 1
-    callback, args = submitted[0]
-    assert args == ()
-    callback()
-    assert saved and saved[0][0] == ("kids", "REJECT", "ACCEPT", "REJECT", False)
-    assert saved[0][1]["zone_rules"] is None and saved[0][1]["redirects"] is None
-    assert "cast" not in saved[0][1]
-
-
-def test_zone_save_navigation_follows_submitted_redirects(monkeypatch):
-    from ezui.web import firewall as web
-
-    class Request:
-        headers = {}
-
-        async def form(self):
-            return {
-                "input": "REJECT",
-                "output": "ACCEPT",
-                "forward": "REJECT",
-                "masq": "0",
-                "redir_save": "1",
-            }
-
-    async def in_thread(func, *args):
-        return func(*args)
-
-    async def csrf(*_args):
-        return None
-
-    monkeypatch.setattr("ezui.web.firewall.common.check_csrf_async", csrf)
-    monkeypatch.setattr(web, "run_in_threadpool", in_thread)
-    monkeypatch.setattr(
-        "ezui.web.firewall.firewall_logic.save_firewall_zone", lambda *args, **kwargs: False
-    )
-    monkeypatch.setattr("ezui.config.load", lambda: SimpleNamespace(wan_zone="wan"))
-
-    response = asyncio.run(post_zone("wan", Request(), SimpleNamespace(csrf="dev")))
-
-    assert response.status_code == 303
-    assert response.headers["location"] == "/firewall#wan"
 
 
 def test_layout_orders_zone_cards(monkeypatch):
@@ -240,60 +153,3 @@ def test_display_port_list():
     assert display_port_list("445 139") == "445, 139"
     assert display_port_list("8000-8010") == "8000-8010"
     assert display_port_list("") == ""
-
-
-def test_posted_reach():
-    assert posted_reach(["lan", "wan"], "wan") == (["lan"], True)
-    assert posted_reach(["kids"], "wan") == (["kids"], False)
-    assert posted_reach(None, "wan") == (None, None)
-
-
-class _Form:
-    def __init__(self, values: dict[str, list[str]]):
-        self.values = values
-
-    def getlist(self, key: str) -> list[str]:
-        return self.values.get(key, [])
-
-
-def test_zone_rule_rows_keep_any_device_on_the_zone_card():
-    form = _Form(
-        {
-            "rule_section": ["ezui_rule_ab"],
-            "rule_name": ["zone rule"],
-            "rule_target": ["REJECT"],
-            "rule_proto": ["tcp"],
-            "rule_src": ["kids"],
-            "rule_dest": ["*"],
-            "rule_src_ip": [""],
-            "rule_dest_ip": [""],
-            "rule_src_mac": [""],
-            "rule_dest_port": [""],
-        }
-    )
-    kids = _rule_rows(form, "zone", "kids", "wan")[0]
-    assert kids["ezui_section"] == "zone"
-    wan = _rule_rows(form, "zone", "wan", "wan")[0]
-    assert wan["ezui_section"] == "global"
-
-
-def test_device_rule_rows_keep_the_mac_identity():
-    form = _Form(
-        {
-            "rule_section": ["ezui_rule_ab"],
-            "rule_name": ["mac rule"],
-            "rule_target": ["REJECT"],
-            "rule_proto": ["tcp"],
-            "rule_src": ["lan"],
-            "rule_dest": [""],
-            "rule_src_ip": [""],
-            "rule_dest_ip": [""],
-            "rule_src_mac": ["02:00:00:00:00:01"],
-            "rule_dest_port": [""],
-        }
-    )
-    rows = _rule_rows(form, "device")
-    assert rows[0]["section"] == "ezui_rule_ab"
-    assert rows[0]["src"] == "lan"
-    assert rows[0]["dest"] == "*"
-    assert rows[0]["src_mac"] == ["02:00:00:00:00:01"]

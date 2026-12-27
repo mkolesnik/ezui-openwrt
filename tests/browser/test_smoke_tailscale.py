@@ -7,7 +7,7 @@ import json
 import pytest
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
-from tests.browser.support.waits import wait_for_post_save
+from tests.browser.support.waits import wait_for_action
 
 
 def _cleanup_tailscale() -> None:
@@ -71,23 +71,19 @@ def test_tailscale_enable_waiting_firewall_dashboard_and_disable(ezui, tailscale
     assert card.locator("[data-ts-control]").first.is_hidden()
     assert card.locator('[data-go="/firewall#tailscale"]').count() == 0
     assert card.locator("[data-tailscale-restart]").count() == 0
-    assert card.locator("[data-net-edit]").is_visible()
-    assert card.locator("[data-net-save]").is_hidden()
+    assert card.locator(".draft-actions, [data-draft-save]").count() == 0
+    enable = card.locator('input[name="enabled"]')
+    assert not enable.is_checked()
+    assert not enable.is_disabled()
+    assert card.locator('input[name="internet"]').is_hidden()
 
     goto(page, ezui.config, "/")
     assert page.locator(".ifaces .iface", has_text="Tailscale").count() == 0
 
     goto(page, ezui.config, "/network")
     card = page.locator("form#tailscale")
-    card.locator("[data-net-edit]").click()
-    assert "editing" in (card.get_attribute("class") or "")
-    assert card.locator("[data-net-save]").is_visible()
     enable = card.locator('input[name="enabled"]')
-    assert not enable.is_checked()
-    enable.check()
-    assert card.locator("[data-ts-control]").first.is_visible()
-    assert card.locator('input[name="internet"]').is_checked()
-    wait_for_post_save(page, card.locator("[data-net-save]"))
+    wait_for_action(page, lambda: enable.check(), "/network/tailscale/action")
 
     card = page.locator("form#tailscale")
     assert card.locator("[data-ts-dependent]").count() == 0
@@ -250,22 +246,21 @@ def test_tailscale_enable_waiting_firewall_dashboard_and_disable(ezui, tailscale
 
     goto(page, ezui.config, "/network")
     card = page.locator("form#tailscale")
-    card.locator("[data-net-edit]").click()
-    card.locator('input[name="internet"]').uncheck()
-    wait_for_post_save(page, card.locator("[data-net-save]"))
+    internet = card.locator('input[name="internet"]')
+    assert internet.is_checked()
+    wait_for_action(page, internet.uncheck, "/network/tailscale/action")
+    card = page.locator("form#tailscale")
+    assert not card.locator('input[name="internet"]').is_checked()
     goto(page, ezui.config, "/firewall")
     fw_card = page.locator("form#tailscale")
-    fw_card.locator("[data-net-edit]").click()
+    assert fw_card.locator(".draft-actions, [data-draft-save]").count() == 0
     wan_reach = fw_card.locator('.reach input[name="reach"][value="wan"]')
     assert not wan_reach.is_checked()
-    fw_card.locator("[data-net-cancel]").click()
 
     goto(page, ezui.config, "/network")
     card = page.locator("form#tailscale")
-    card.locator("[data-net-edit]").click()
-    card.locator('input[name="enabled"]').uncheck()
-    assert card.locator("[data-ts-control]").first.is_hidden()
-    wait_for_post_save(page, card.locator("[data-net-save]"))
+    enable = card.locator('input[name="enabled"]')
+    wait_for_action(page, enable.uncheck, "/network/tailscale/action")
 
     card = page.locator("form#tailscale")
     assert card.locator("[data-ts-status-section]").is_hidden()

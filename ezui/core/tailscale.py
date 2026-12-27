@@ -549,6 +549,22 @@ def save(enabled_value: bool, internet: bool) -> None:
     log.info("config applied: Tailscale %s", "enabled" if enabled_value else "disabled")
 
 
+def set_enabled(enabled_value: bool) -> None:
+    """Apply only the enable switch from explicit desired state."""
+    if not isinstance(enabled_value, bool):
+        raise ValueError("bad Tailscale settings")
+    save(enabled_value, _internet_setting())
+
+
+def set_internet(internet: bool) -> None:
+    """Apply only the internet-access switch from explicit desired state."""
+    if not isinstance(internet, bool):
+        raise ValueError("bad Tailscale settings")
+    if not enabled():
+        raise ValueError("Tailscale is disabled")
+    save(True, internet)
+
+
 def restart_service() -> None:
     if not _config_path().exists() or not enabled():
         raise ValueError("Tailscale is disabled")

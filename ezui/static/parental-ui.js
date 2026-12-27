@@ -1,10 +1,5 @@
 const KID_DEVICE_TRASH = `<button type="button" class="icon icon-trash" data-device-del aria-label="${t('common.delete')}">${ICON_TRASH}</button>`;
 
-function csrfToken() {
-  if (typeof csrfFromMeta === "function") return csrfFromMeta();
-  return document.querySelector('meta[name="ezui-csrf"]')?.content || "";
-}
-
 const NO_CHILDREN_MESSAGE = t("parental.no_children");
 
 const DAY_LABELS = {
@@ -41,6 +36,14 @@ function displayDays(days) {
     .join(" ");
 }
 
+function parseDays(text) {
+  return String(text || "")
+    .trim()
+    .split(/\s+/)
+    .map(Number)
+    .filter((day) => DAY_LABELS[day]);
+}
+
 function fillClocks(sh, sm, eh, em, preset) {
   const hours = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
   const minutes = ["00", "15", "30", "45"];
@@ -73,6 +76,22 @@ function fillClocks(sh, sm, eh, em, preset) {
   return syncEnd;
 }
 
+function isChildDraft(card) {
+  return !!card?.matches?.('[data-draft-card="child"]');
+}
+
+function deviceFields(row) {
+  const label = (row.dataset.name || row.querySelector(".who")?.textContent || "").trim();
+  const mac = row.dataset.mac || "";
+  const match = row.dataset.match || (mac ? "mac" : "hostname");
+  return {
+    label,
+    match,
+    mac,
+    hostname: row.dataset.hostname || "",
+  };
+}
+
 function mountTimes(table) {
   if (!table || table.dataset.ready) return;
   table.dataset.ready = "1";
@@ -102,48 +121,54 @@ function mountTimes(table) {
     }
     return false;
   };
-  const parseDays = (text) =>
-    String(text || "")
-      .trim()
-      .split(/\s+/)
-      .map(Number)
-      .filter((day) => DAY_LABELS[day]);
   fillClocks(sh, sm, eh, em);
+  const card = table.closest("article.card.immediate");
   const paintRow = (row, days, start, end) => {
-    delete row.dataset.editing;
-    row.dataset.days = days.join(" ");
-    row.dataset.start = start;
-    row.dataset.end = end;
-    row.children[0].className = "";
-    row.children[0].textContent = displayDays(days);
-    row.children[1].textContent = `${start} - ${end}`;
-    row.children[2].innerHTML = rowViewButtons();
+    const apply = () => {
+      delete row.dataset.editing;
+      row.dataset.days = days.join(" ");
+      row.dataset.start = start;
+      row.dataset.end = end;
+      row.children[0].className = "";
+      row.children[0].textContent = displayDays(days);
+      row.children[1].textContent = `${start} - ${end}`;
+      row.children[2].innerHTML = rowViewButtons();
+    };
+    if (window.animateEdit) window.animateEdit(row, apply, { height: false });
+    else apply();
   };
   const beginRowEdit = (row) => {
     const days = parseDays(row.dataset.days);
     const start = row.dataset.start || "";
     const end = row.dataset.end || "";
-    row.dataset.editing = "";
-    const chosen = new Set(days);
-    row.children[0].className = "days";
-    row.children[0].innerHTML = weekOrder()
-      .map(
-        (day) =>
-          `<button type="button" data-day="${day}" class="${chosen.has(day) ? "on" : ""}">${DAY_LABELS[day]}</button>`,
-      )
-      .join("");
-    row.children[1].innerHTML = `<span class="when"><span class="clock"><select data-t="sh" aria-label="${t("parental.start_hour")}"></select><span>:</span><select data-t="sm" aria-label="${t("parental.start_minute")}"></select></span><span>-</span><span class="clock"><select data-t="eh" aria-label="${t("parental.end_hour")}"></select><span>:</span><select data-t="em" aria-label="${t("parental.end_minute")}"></select></span></span>`;
-    const [psh, psm] = start.split(":");
-    const [peh, pem] = end.split(":");
-    const rsh = row.querySelector("[data-t='sh']");
-    const rsm = row.querySelector("[data-t='sm']");
-    const reh = row.querySelector("[data-t='eh']");
-    const rem = row.querySelector("[data-t='em']");
-    const refill = fillClocks(rsh, rsm, reh, rem, { sh: psh, sm: psm, eh: peh, em: pem });
-    rsh.addEventListener("change", refill);
-    rsm.addEventListener("change", refill);
-    reh.addEventListener("change", refill);
-    row.children[2].innerHTML = rowEditButtons();
+    row.dataset.oldDays = days.join(" ");
+    row.dataset.oldStart = start;
+    row.dataset.oldEnd = end;
+    const apply = () => {
+      row.dataset.editing = "";
+      const chosen = new Set(days);
+      row.children[0].className = "days";
+      row.children[0].innerHTML = weekOrder()
+        .map(
+          (day) =>
+            `<button type="button" data-day="${day}" class="${chosen.has(day) ? "on" : ""}">${DAY_LABELS[day]}</button>`,
+        )
+        .join("");
+      row.children[1].innerHTML = `<span class="when"><span class="clock"><select data-t="sh" aria-label="${t("parental.start_hour")}"></select><span>:</span><select data-t="sm" aria-label="${t("parental.start_minute")}"></select></span><span>-</span><span class="clock"><select data-t="eh" aria-label="${t("parental.end_hour")}"></select><span>:</span><select data-t="em" aria-label="${t("parental.end_minute")}"></select></span></span>`;
+      const [psh, psm] = start.split(":");
+      const [peh, pem] = end.split(":");
+      const rsh = row.querySelector("[data-t='sh']");
+      const rsm = row.querySelector("[data-t='sm']");
+      const reh = row.querySelector("[data-t='eh']");
+      const rem = row.querySelector("[data-t='em']");
+      const refill = fillClocks(rsh, rsm, reh, rem, { sh: psh, sm: psm, eh: peh, em: pem });
+      rsh.addEventListener("change", refill);
+      rsm.addEventListener("change", refill);
+      reh.addEventListener("change", refill);
+      row.children[2].innerHTML = rowEditButtons();
+    };
+    if (window.animateEdit) window.animateEdit(row, apply, { height: false });
+    else apply();
   };
   table.addEventListener("click", (event) => {
     const day = event.target.closest("[data-day]");
@@ -167,21 +192,76 @@ function mountTimes(table) {
       const reh = row.querySelector("[data-t='eh']");
       const rem = row.querySelector("[data-t='em']");
       if (rejectTime([...row.querySelectorAll("[data-day]")], rsh, rsm, reh, rem)) return;
-      paintRow(row, days, `${rsh.value}:${rsm.value}`, `${reh.value}:${rem.value}`);
+      const oldDays = parseDays(row.dataset.oldDays || row.dataset.days);
+      const oldStart = row.dataset.oldStart || row.dataset.start || "";
+      const oldEnd = row.dataset.oldEnd || row.dataset.end || "";
+      delete row.dataset.oldDays;
+      delete row.dataset.oldStart;
+      delete row.dataset.oldEnd;
+      const start = `${rsh.value}:${rsm.value}`;
+      const end = `${reh.value}:${rem.value}`;
+      paintRow(row, days, start, end);
       syncKids();
+      if (card) {
+        void runChildAction(card, "schedule_edit", {
+          old_days: oldDays,
+          old_start: oldStart,
+          old_end: oldEnd,
+          days,
+          start,
+          end,
+        });
+      }
       return;
     }
     const cancel = event.target.closest("[data-row-cancel]");
     if (cancel) {
       const row = cancel.closest("tr");
+      delete row.dataset.oldDays;
+      delete row.dataset.oldStart;
+      delete row.dataset.oldEnd;
       paintRow(row, parseDays(row.dataset.days), row.dataset.start, row.dataset.end);
       syncKids();
       return;
     }
     const del = event.target.closest("[data-row-del]");
     if (del) {
-      del.closest("tr")?.remove();
-      syncKids();
+      const row = del.closest("tr");
+      if (!row) return;
+      const days = displayDays(parseDays(row.dataset.days));
+      const detail = `${days} ${row.dataset.start || ""} - ${row.dataset.end || ""}`.trim();
+      const finish = async () => {
+        if (!card) {
+          if (window.removeRow) window.removeRow(row);
+          else row.remove();
+          syncKids();
+          return;
+        }
+        const target = {
+          days: parseDays(row.dataset.days),
+          start: row.dataset.start || "",
+          end: row.dataset.end || "",
+        };
+        row.classList.add("row-pending");
+        row.inert = true;
+        const ok = await runChildAction(card, "schedule_delete", target);
+        if (!ok) {
+          if (row.isConnected) {
+            row.classList.remove("row-pending");
+            row.inert = false;
+          }
+          return;
+        }
+        if (!row.isConnected) return;
+        if (window.removeRow) window.removeRow(row);
+        else row.remove();
+        syncKids();
+      };
+      if (typeof window.confirmDelete === "function") {
+        window.confirmDelete(del, finish, detail || t("common.this_item"));
+      } else {
+        finish();
+      }
       return;
     }
     const add = event.target.closest("[data-row-add]");
@@ -192,15 +272,16 @@ function mountTimes(table) {
     }
     const days = [...draft.querySelectorAll("[data-day].on")].map((button) => Number(button.dataset.day));
     if (rejectTime([...draft.querySelectorAll("[data-day]")], sh, sm, eh, em)) return;
-    draft.before(timeSetRow(days, `${sh.value}:${sm.value}`, `${eh.value}:${em.value}`));
+    const crossFade =
+      window.prepareDraftCrossFade ? window.prepareDraftCrossFade(table, draft) : undefined;
+    const start = `${sh.value}:${sm.value}`;
+    const end = `${eh.value}:${em.value}`;
+    const row = timeSetRow(days, start, end);
+    draft.before(row);
     if (typeof labelHeads === "function") labelHeads(table);
-    draft.querySelectorAll("[data-day]").forEach((button) => button.classList.remove("on"));
-    sh.value = "";
-    sm.value = "";
-    eh.value = "";
-    em.value = "";
-    sh.dispatchEvent(new Event("change"));
+    window.closeDraft(table, draft, { crossFade, entering: [row] });
     syncKids();
+    if (card) void runChildAction(card, "schedule_add", { days, start, end });
   });
 }
 
@@ -209,12 +290,8 @@ const BLOCKED = "#c62828";
 
 function parseWindows(table) {
   if (!table) return [];
-  return [...table.querySelectorAll("tr[data-set]")].flatMap((row) => {
-    const days = String(row.dataset.days || "")
-      .trim()
-      .split(/\s+/)
-      .map(Number)
-      .filter((day) => DAY_LABELS[day]);
+  return [...table.querySelectorAll("tr[data-set]:not(.row-leaving)")].flatMap((row) => {
+    const days = parseDays(row.dataset.days);
     if (!days.length) return [];
     const toMin = (text) => {
       const [h, m] = String(text || "").split(":").map(Number);
@@ -265,18 +342,14 @@ function applyWeekOrder(root = document) {
   root.querySelectorAll("table.time-table tr[data-set]").forEach((row) => {
     const cell = row.children[0];
     if (!cell || cell.querySelector("input, button")) return;
-    const days = String(row.dataset.days || "")
-      .trim()
-      .split(/\s+/)
-      .map(Number)
-      .filter((day) => DAY_LABELS[day]);
+    const days = parseDays(row.dataset.days);
     cell.textContent = displayDays(days);
   });
 }
 
 function triOverrideMode(card) {
   const tri = card.querySelector("[data-kid-mode]");
-  const mode = tri?.dataset.kidMode || tri?.getAttribute("data-kid-mode") || "schedule";
+  const mode = tri?.dataset.kidMode || "schedule";
   if (mode === "deny" || mode === "allow" || mode === "schedule") return mode;
   return "schedule";
 }
@@ -299,78 +372,18 @@ function resetTimeDraft(table) {
   draft.querySelectorAll("[data-day]").forEach((button) => button.classList.remove("on"));
   const sh = draft.querySelector("[data-t='sh']");
   const sm = draft.querySelector("[data-t='sm']");
-  if (sh) sh.value = "";
+  const eh = draft.querySelector("[data-t='eh']");
+  const em = draft.querySelector("[data-t='em']");
+  if (sh) {
+    sh.value = "";
+    sh.dispatchEvent(new Event("change"));
+  }
   if (sm) sm.value = "";
-  sh?.dispatchEvent(new Event("change"));
+  if (eh) eh.value = "";
+  if (em) em.value = "";
+  draft.querySelectorAll(".bad").forEach((el) => el.classList.remove("bad"));
 }
-
-function captureKidCard(card) {
-  return {
-    name: card.querySelector("[data-kid-name]")?.textContent?.trim() || "",
-    schedule: collectSchedule(card.querySelector("table.time-table")),
-    devices: collectDevices(card.querySelector("[data-kid-devices]")),
-  };
-}
-
-function kidDeviceRow(device) {
-  const row = document.createElement("tr");
-  row.dataset.set = "";
-  row.dataset.name = device.label || "";
-  row.dataset.mac = device.mac || "";
-  row.dataset.hostname = device.hostname || "";
-  row.dataset.match = device.match || (device.mac ? "mac" : "hostname");
-  if (row.dataset.match === "hostname") row.dataset.randomized = "1";
-  row.innerHTML = `<td class="who"></td><td></td><td class="act"><span class="act-v">${KID_DEVICE_TRASH}</span><span class="act-pin"></span></td>`;
-  if (device.label) row.children[0].textContent = device.label;
-  else {
-    const mark = document.createElement("span");
-    mark.className = "unknown";
-    mark.textContent = t("device.unknown");
-    row.children[0].append(mark);
-  }
-  row.children[1].textContent = (device.mac || device.hostname || "").split(/\s+/)[0];
-  if (row.dataset.match === "hostname") row.children[1].append(warningNode());
-  if (typeof markMarquees === "function") markMarquees(row);
-  return row;
-}
-
-function renderKidCard(card, state, options) {
-  const editing = !!options?.editing;
-  const nameEl = card.querySelector("[data-kid-name]");
-  if (nameEl) nameEl.textContent = state.name;
-  const input = card.querySelector("[data-kid-name-input]");
-  if (input) {
-    input.value = state.name;
-    input.classList.remove("bad");
-  }
-  const table = card.querySelector("table.time-table");
-  if (table) {
-    table.querySelectorAll("tr[data-set]").forEach((row) => row.remove());
-    const draft = table.querySelector("tr[data-draft]");
-    state.schedule.forEach((item) => draft?.before(timeSetRow(item.days, item.start, item.end)));
-    if (typeof labelHeads === "function") labelHeads(table);
-    resetTimeDraft(table);
-  }
-  const devices = card.querySelector("[data-kid-devices]");
-  if (devices) {
-    devices.querySelectorAll("tr[data-set]").forEach((row) => row.remove());
-    state.devices.forEach((device) => devices.append(kidDeviceRow(device)));
-    if (typeof labelHeads === "function") labelHeads(devices);
-  }
-  card.querySelectorAll(".kid-edit").forEach((el) => {
-    if (typeof window.setShown === "function") {
-      window.setShown(el, editing, card.dataset.kidEditShown === "1");
-    } else {
-      el.classList.toggle("hidden", !editing);
-    }
-  });
-  if (editing) card.dataset.kidEditShown = "1";
-  applyWeekOrder(card);
-  refreshKnownPools();
-  syncKid(card);
-  syncAllTriFromKids();
-  if (typeof window.clearFieldErrors === "function") window.clearFieldErrors(card);
-}
+window.resetTimeDraft = resetTimeDraft;
 
 const DEVICE_ADD_BTN = `<button type="button" class="icon icon-ok" data-device-add aria-label="${t('common.add')}">${svgIcon("ok")}</button>`;
 let warningSeq = 0;
@@ -407,12 +420,13 @@ function warningNode() {
 
 function copyDeviceRow(source, buttonHtml) {
   const made = document.createElement("tr");
-  ["ago", "iot", "name", "mac", "hostname", "match", "randomized"].forEach((key) => {
+  ["ago", "iot", "name", "mac", "ip", "hostname", "match", "randomized"].forEach((key) => {
     if (source.dataset[key] !== undefined) made.dataset[key] = source.dataset[key];
   });
   const label = (source.dataset.name || source.querySelector(".who")?.textContent || "").trim();
   const mac = source.dataset.mac || source.children[1]?.textContent?.trim() || "";
-  made.innerHTML = `<td class="who"></td><td></td><td class="act"><span class="act-v">${buttonHtml}</span><span class="act-pin"></span></td>`;
+  const ip = source.dataset.ip || source.children[2]?.textContent?.trim() || "";
+  made.innerHTML = `<td class="who"></td><td></td><td></td><td class="act"><span class="act-v">${buttonHtml}</span><span class="act-pin"></span></td>`;
   if (label) made.children[0].textContent = label;
   else {
     const mark = document.createElement("span");
@@ -422,6 +436,7 @@ function copyDeviceRow(source, buttonHtml) {
   }
   made.children[1].textContent = mac.split(/\s+/)[0];
   if (isRandomRow(source)) made.children[1].append(warningNode());
+  made.children[2].textContent = ip;
   return made;
 }
 
@@ -474,7 +489,7 @@ function renewWarningIds(row) {
 }
 
 function refreshKnownPools() {
-  const cards = [...document.querySelectorAll("article.card[id], article.card[data-kid-new]")];
+  const cards = [...document.querySelectorAll("article.card[id], article.card[data-draft-card=\"child\"]")];
   const assigned = new Set();
   cards.forEach((card) => assignedDeviceKeys(card).forEach((key) => assigned.add(key)));
   cards.forEach((card) => {
@@ -543,12 +558,16 @@ function bindGear(gear) {
       syncKid(card);
       refreshKnownPools();
       if (typeof syncEmptyLists === "function") syncEmptyLists();
+      if (card.classList.contains("immediate")) {
+        void runChildAction(card, "device_add", deviceFields(made));
+      }
       return;
     }
     const remove = event.target.closest("[data-device-del]");
     if (!remove || !kidDevices.contains(remove)) return;
     const row = remove.closest("tr");
     const name = (row?.dataset.name || row?.querySelector(".who")?.textContent || "").trim() || t("parental.this_device");
+    const fields = deviceFields(row);
     const finish = () => {
       rememberDevice(row);
       if (typeof window.wipeRow === "function") window.wipeRow(row, true, true);
@@ -560,6 +579,9 @@ function bindGear(gear) {
         if (typeof syncEmptyLists === "function") syncEmptyLists(false);
       }, 320);
       syncKid(card);
+      if (card.classList.contains("immediate")) {
+        void runChildAction(card, "device_remove", fields);
+      }
     };
     if (typeof window.confirmDelete === "function") window.confirmDelete(remove, finish, name);
     else finish();
@@ -567,7 +589,7 @@ function bindGear(gear) {
 }
 
 function kidPhrase(card, status, mode) {
-  if (card.hasAttribute("data-kid-new")) return t("parental.blocked");
+  if (isChildDraft(card)) return t("parental.blocked");
   if (card.dataset.policyApplied === "0") return t("parental.not_applied");
   if (mode === "deny") return t("parental.temp_blocked");
   if (mode === "allow") return t("parental.temp_allowed");
@@ -637,35 +659,27 @@ function syncKids() {
 }
 
 function collectSchedule(table) {
-  return [...table.querySelectorAll("tr[data-set]")].map((row) => ({
-    days: String(row.dataset.days || "")
-      .trim()
-      .split(/\s+/)
-      .map(Number)
-      .filter((day) => DAY_LABELS[day]),
+  return [...table.querySelectorAll("tr[data-set]:not(.row-leaving):not(.row-pending)")].map((row) => ({
+    days: parseDays(row.dataset.days),
     start: row.dataset.start || "",
     end: row.dataset.end || "",
   }));
 }
 
 function collectDevices(table) {
-  return [...table.querySelectorAll("tr[data-set]")].map((row) => ({
-    label: row.dataset.name || row.querySelector(".who")?.textContent.trim() || "",
-    mac: row.dataset.mac || "",
-    hostname: row.dataset.hostname || "",
-    match: row.dataset.match || (row.dataset.mac ? "mac" : "hostname"),
-  }));
+  return [...table.querySelectorAll("tr[data-set]")]
+    .filter((row) => row.dataset.wipe !== "out" && !row.classList.contains("row-leaving"))
+    .map((row) => deviceFields(row));
 }
 
-function kidFormBody(card, name) {
+function draftKidFields(card, name) {
   const table = card.querySelector("table.time-table");
   const devices = card.querySelector("[data-kid-devices]");
-  const body = new FormData();
-  body.set("csrf", csrfToken());
-  body.set("name", name);
-  body.set("schedule_json", JSON.stringify(collectSchedule(table)));
-  body.set("devices_json", JSON.stringify(collectDevices(devices)));
-  return body;
+  return {
+    name,
+    schedule_json: JSON.stringify(collectSchedule(table)),
+    devices_json: JSON.stringify(collectDevices(devices)),
+  };
 }
 
 let childCreateUnknown = false;
@@ -690,44 +704,100 @@ function showUnknownChildCreate(card) {
   window.toast(t("parental.save_unknown_toast"));
 }
 
-async function submitKid(card, name) {
-  statusEpoch += 1;
-  const creating = card.hasAttribute("data-kid-new");
-  let outcomeKnown = !creating;
-  try {
-    const res = await fetch(creating ? "/parental" : `/parental/${card.id}`, {
-      method: "POST", body: kidFormBody(card, name), credentials: "same-origin", redirect: "manual",
-    });
-    if (redirectOk(res)) {
-      window.location.assign(res.headers.get("Location") || "/parental");
-      return;
+function setKidBusy(card, busy) {
+  if (!card) return;
+  card.dataset.pending = busy ? "1" : "0";
+  card.querySelectorAll("button, input, select").forEach((el) => {
+    if (busy) {
+      el.dataset.kidPrevDisabled = el.disabled ? "1" : "";
+      el.disabled = true;
+    } else {
+      if (!el.dataset.kidPrevDisabled) el.disabled = false;
+      delete el.dataset.kidPrevDisabled;
     }
-    outcomeKnown = outcomeKnown || res.status === 400 || res.status === 403 || res.status === 503;
-    const error = res.headers.get("Content-Type")?.includes("application/json") ? await res.json() : {};
-    if (!outcomeKnown) showUnknownChildCreate(card);
-    else {
-      if (creating && error.saved && error.child_id) {
-        window.location.assign(`/parental?notice=saved#${error.child_id}`);
-        return;
-      }
-      if (error.saved) {
-        card.dataset.policyApplied = "0";
-        syncKid(card);
-        syncAllTriFromKids();
-      }
-      window.toast(error.error || t("parental.save_failed"));
-    }
-  } catch {
-    if (!outcomeKnown) showUnknownChildCreate(card);
-    else window.toast(t("parental.save_connection_failed"));
-  } finally {
-    card.dataset.pending = "0";
-    if (typeof window.unlockActionButtons === "function") window.unlockActionButtons(card);
-  }
+  });
 }
 
-function redirectOk(res) {
-  return res.ok || res.status === 303 || res.type === "opaqueredirect";
+function reloadWithToast(message) {
+  window.rememberToast?.(message);
+  window.toast(message);
+  window.location.reload();
+}
+
+async function runChildAction(card, action, fields, successMessage = "") {
+  if (!card || isChildDraft(card) || card.dataset.pending === "1" || card.dataset.submitting === "1") {
+    return null;
+  }
+  statusEpoch += 1;
+  let failure = null;
+  setKidBusy(card, true);
+  let data = null;
+  try {
+    data = await window.submitAction(card, `/parental/${card.id}/action`, { action, ...fields }, {
+      stay: true,
+      noToast: true,
+      onFailure: async (problem) => {
+        failure = problem;
+        return true;
+      },
+    });
+  } finally {
+    setKidBusy(card, false);
+  }
+  if (data) {
+    delete card.dataset.policyApplied;
+    syncKid(card);
+    syncAllTriFromKids();
+    window.toast(successMessage || t("parental.updated"));
+    void refreshKidStatuses();
+    return data;
+  }
+  if (!failure) return null;
+  if (failure.saved) {
+    card.dataset.policyApplied = "0";
+    syncKid(card);
+    syncAllTriFromKids();
+    window.toast(failure.error || t("parental.save_failed"));
+    return null;
+  }
+  reloadWithToast(
+    failure.unknown
+      ? t("parental.save_connection_failed")
+      : failure.error || t("parental.save_failed"),
+  );
+  return null;
+}
+
+async function submitNewChild(card, name) {
+  statusEpoch += 1;
+  card.dataset.pending = "1";
+  if (typeof window.lockActionButtons === "function") window.lockActionButtons(card);
+  let failure = null;
+  let leaving = false;
+  try {
+    await window.submitAction(card, "/parental", draftKidFields(card, name), {
+      noToast: true,
+      onFailure: async (problem) => {
+        failure = problem;
+        return true;
+      },
+    });
+  } finally {
+    if (!failure) return;
+    if (failure.saved && failure.child_id) {
+      leaving = true;
+      window.location.assign(`/parental?notice=saved#${failure.child_id}`);
+      return;
+    }
+    card.dataset.pending = "0";
+    if (typeof window.unlockActionButtons === "function") window.unlockActionButtons(card);
+    if (failure.unknown) {
+      showUnknownChildCreate(card);
+    } else {
+      window.toast(failure.error || t("parental.save_failed"));
+    }
+  }
+  if (leaving) return;
 }
 
 function triServerMode(uiMode) {
@@ -775,45 +845,26 @@ function syncAllTriFromKids() {
 }
 
 async function postTriForm(tri, uiMode) {
-  const action = tri?.dataset?.triAction || tri?.getAttribute?.("action");
+  const action = tri?.dataset?.triAction || "";
   if (!action) return false;
-  const body = new FormData();
-  body.set("csrf", csrfToken());
-  body.set("mode", triServerMode(uiMode));
-  const ids = tri.dataset.allMode !== undefined
+  const bulk = tri.dataset.allMode !== undefined;
+  const ids = bulk
     ? [...document.querySelectorAll("article.card[id]")].map((card) => card.id)
     : [tri.closest("article.card[id]")?.id].filter(Boolean);
-  for (const id of ids) body.append("ids", id);
-  const res = await fetch(action, {
-    method: "POST", body, credentials: "same-origin", redirect: "manual",
-    headers: { "X-EZUI-Submit": "1" },
+  let failure = null;
+  const data = await window.submitAction(null, action, {
+    mode: triServerMode(uiMode),
+    ids,
+  }, {
+    stay: true,
+    noToast: true,
+    onFailure: async (problem) => {
+      failure = problem;
+      return true;
+    },
   });
-  if (res.status === 503) {
-    if (action.startsWith("/quick-toggle")) {
-      window.location.assign("/quick-toggle");
-      return false;
-    }
-    let data = null;
-    try {
-      data = await res.json();
-    } catch {}
-    window.toast?.(data?.error || t("parental.mode_failed"));
-    if (data?.saved && tri.dataset.allMode === undefined) {
-      const card = tri.closest("article.card[id]");
-      tri.dataset.kidMode = triServerMode(uiMode);
-      markTri(tri, uiMode);
-      if (card) {
-        card.dataset.policyApplied = "0";
-        syncKid(card);
-      }
-      syncAllTriFromKids();
-    }
-    if (tri.dataset.allMode !== undefined) window.location.reload();
-    return false;
-  }
-  const ok = redirectOk(res);
-  if (ok) {
-    if (tri.dataset.allMode !== undefined) {
+  if (data) {
+    if (bulk) {
       document.querySelectorAll("article.card[id]").forEach((item) => {
         delete item.dataset.policyApplied;
       });
@@ -821,8 +872,30 @@ async function postTriForm(tri, uiMode) {
       const card = tri.closest("article.card[id]");
       if (card) delete card.dataset.policyApplied;
     }
+    return true;
   }
-  return ok;
+  if (!failure) return false;
+  if (action.startsWith("/quick-toggle")) {
+    if (failure.saved) {
+      window.location.assign("/quick-toggle");
+      return false;
+    }
+    window.toast?.(failure.error || t("parental.mode_failed"));
+    return false;
+  }
+  window.toast?.(failure.error || t("parental.mode_failed"));
+  if (failure.saved && !bulk) {
+    const card = tri.closest("article.card[id]");
+    tri.dataset.kidMode = triServerMode(uiMode);
+    markTri(tri, uiMode);
+    if (card) {
+      card.dataset.policyApplied = "0";
+      syncKid(card);
+    }
+    syncAllTriFromKids();
+  }
+  if (failure.saved && bulk) window.location.reload();
+  return false;
 }
 
 function triButtons(tri) {
@@ -867,8 +940,8 @@ function bindTri(tri, apply) {
       ? [...document.querySelectorAll("article.card[id]")]
       : [tri.closest("article.card[id]")].filter(Boolean);
     statusEpoch += 1;
+    cards.forEach((card) => setKidBusy(card, true));
     targets.forEach((item) => setTriPending(item, true));
-    if (typeof window.lockActionButtons === "function") cards.forEach((card) => window.lockActionButtons(card));
     let applied = false;
     try {
       applied = (await apply(button.dataset.mode)) !== false;
@@ -876,7 +949,7 @@ function bindTri(tri, apply) {
       window.toast?.(t("parental.mode_failed"));
     } finally {
       targets.forEach((item) => setTriPending(item, false));
-      if (typeof window.unlockActionButtons === "function") cards.forEach((card) => window.unlockActionButtons(card));
+      cards.forEach((card) => setKidBusy(card, false));
       if (applied) refreshKidStatuses();
     }
   });
@@ -905,7 +978,7 @@ function kidNameTaken(card, name) {
 }
 
 function saveKid(card) {
-  if (card.hasAttribute("data-kid-new") && childCreateUnknown) {
+  if (isChildDraft(card) && childCreateUnknown) {
     showUnknownChildCreate(card);
     return;
   }
@@ -932,15 +1005,105 @@ function saveKid(card) {
   const kidName = card.querySelector("[data-kid-name]");
   if (kidName) kidName.textContent = name;
   window.toast(t("common.saving_changes"));
-  card.dataset.pending = "1";
-  if (typeof window.lockActionButtons === "function") window.lockActionButtons(card);
-  submitKid(card, name);
+  void submitNewChild(card, name);
+}
+
+function startKidRename(card) {
+  if (card.dataset.pending === "1" || card.dataset.renaming === "1") return;
+  const title = card.querySelector("[data-kid-name]");
+  const input = card.querySelector("[data-kid-name-input]");
+  if (!title || !input) return;
+  const original = title.textContent.trim();
+  const startEdit = () => {
+    card.dataset.renaming = "1";
+    card.classList.add("renaming");
+    title.classList.add("hidden");
+    input.classList.remove("hidden");
+    input.value = original;
+    input.focus();
+    input.select();
+  };
+  if (window.animateEdit) window.animateEdit(card, startEdit, { height: false });
+  else startEdit();
+  let done = false;
+  const close = (restore) => {
+    if (done) return;
+    done = true;
+    const endEdit = () => {
+      delete card.dataset.renaming;
+      card.classList.remove("renaming");
+      input.classList.add("hidden");
+      title.classList.remove("hidden");
+      input.onkeydown = null;
+      input.onblur = null;
+      if (restore) {
+        input.value = original;
+        input.classList.remove("bad");
+      }
+    };
+    if (window.animateEdit) window.animateEdit(card, endEdit, { height: false });
+    else endEdit();
+  };
+  const commit = () => {
+    const name = input.value.trim().replace(/\s+/g, " ");
+    input.classList.remove("bad");
+    if (!name) {
+      input.classList.add("bad");
+      window.toast(t("parental.name_required"));
+      close(true);
+      return;
+    }
+    if (!kidNamePrefixOk(name)) {
+      input.classList.add("bad");
+      window.toast(t("parental.name_invalid"));
+      close(true);
+      return;
+    }
+    if (kidNameTaken(card, name)) {
+      input.classList.add("bad");
+      window.toast(t("parental.name_taken"));
+      close(true);
+      return;
+    }
+    if (name === original) {
+      close(true);
+      return;
+    }
+    close(false);
+    input.value = name;
+    title.textContent = name;
+    void runChildAction(card, "name", { name }, t("common.changes_saved"));
+  };
+  input.onkeydown = (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commit();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+      title.focus();
+    }
+  };
+  input.onblur = () => {
+    if (card.dataset.renaming === "1") commit();
+  };
 }
 
 function bindKid(card) {
   if (!card || card.dataset.kidBound) return;
   card.dataset.kidBound = "1";
   mountTimes(card.querySelector("table.time-table"));
+  const title = card.querySelector("[data-kid-name]");
+  if (!isChildDraft(card) && title && card.querySelector("[data-kid-name-input]")) {
+    title.addEventListener("click", () => startKidRename(card));
+    title.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        startKidRename(card);
+      }
+    });
+  }
   const tri = card.querySelector("[data-kid-mode]");
   tri?.querySelectorAll("button[data-mode]").forEach((btn) => {
     btn.type = "button";
@@ -955,11 +1118,10 @@ function bindKid(card) {
     syncAllTriFromKids();
     return true;
   });
-  if (card.hasAttribute("data-kid-new")) {
-    const cancel = card.querySelector("[data-kid-cancel]");
-    const save = card.querySelector("[data-kid-save]");
+  if (isChildDraft(card)) {
+    const cancel = card.querySelector("[data-draft-cancel]");
+    const save = card.querySelector("[data-draft-save]");
     cancel?.addEventListener("click", () => {
-      if (typeof window.lockActionButtons === "function") window.lockActionButtons(card);
       card.querySelectorAll("table[data-kid-devices] tr[data-mac]").forEach(rememberDevice);
       card.remove();
       refreshKnownPools();
@@ -968,15 +1130,14 @@ function bindKid(card) {
     save?.addEventListener("click", () => saveKid(card));
   }
   card.querySelector("[data-kid-delete]")?.addEventListener("click", (event) => {
-    if (card.hasAttribute("data-kid-new")) {
+    if (isChildDraft(card)) {
       card.querySelectorAll("table[data-kid-devices] tr[data-mac]").forEach(rememberDevice);
       card.remove();
       refreshKnownPools();
       return;
     }
     const button = event.currentTarget;
-    const action = button.dataset.kidDeleteAction;
-    if (!action) return;
+    const action = `/parental/${card.id}/delete`;
     const name =
       card.querySelector("[data-kid-name]")?.textContent?.trim() ||
       card.querySelector("[data-kid-name-input]")?.value?.trim() ||
@@ -984,43 +1145,35 @@ function bindKid(card) {
     const finish = async () => {
       statusEpoch += 1;
       card.querySelectorAll("table[data-kid-devices] tr[data-mac]").forEach(rememberDevice);
-      card.dataset.pending = "1";
-      if (typeof window.lockActionButtons === "function") window.lockActionButtons(card);
-      const csrf = document.querySelector('meta[name="ezui-csrf"]')?.getAttribute("content") || "";
-      const body = new FormData();
-      body.set("csrf", csrf);
-      let res;
-      try {
-        res = await fetch(action, { method: "POST", body, credentials: "same-origin", redirect: "manual" });
-      } catch {
-        card.dataset.pending = "0";
-        if (typeof window.unlockActionButtons === "function") window.unlockActionButtons(card);
-        if (typeof window.toast === "function") {
-          window.toast(t("parental.delete_unknown"));
-        }
+      setKidBusy(card, true);
+      let failure = null;
+      const data = await window.submitAction(card, action, {}, {
+        stay: true,
+        noToast: true,
+        onFailure: async (problem) => {
+          failure = problem;
+          return true;
+        },
+      });
+      if (data) {
+        card.remove();
+        refreshKnownPools();
+        if (typeof syncEmptyLists === "function") syncEmptyLists();
+        syncAllTriFromKids();
         return;
       }
-      if (!redirectOk(res)) {
-        card.dataset.pending = "0";
-        if (typeof window.unlockActionButtons === "function") window.unlockActionButtons(card);
-        let message = t("parental.delete_failed");
-        let data = null;
-        try {
-          data = await res.json();
-          message = data.error || message;
-        } catch {}
-        if (typeof window.toast === "function") window.toast(message);
-        if (data?.saved) {
-          card.dataset.policyApplied = "0";
-          syncKid(card);
-          syncAllTriFromKids();
-        }
-        return;
+      setKidBusy(card, false);
+      if (!failure) return;
+      if (failure.saved) {
+        card.dataset.policyApplied = "0";
+        syncKid(card);
+        syncAllTriFromKids();
       }
-      card.remove();
-      refreshKnownPools();
-      if (typeof syncEmptyLists === "function") syncEmptyLists();
-      syncAllTriFromKids();
+      window.toast(
+        failure.unknown
+          ? t("parental.delete_unknown")
+          : failure.error || t("parental.delete_failed"),
+      );
     };
     if (typeof window.confirmDelete === "function") window.confirmDelete(button, finish, name);
     else finish();
@@ -1029,15 +1182,7 @@ function bindKid(card) {
   syncKid(card);
 }
 
-document.querySelectorAll("article.card[id], article.card[data-kid-new]").forEach(bindKid);
-document.querySelectorAll("article.card[id]").forEach((card) => {
-  if (!card.querySelector("[data-kid-edit]") || typeof window.bindEditableCard !== "function") return;
-  window.bindEditableCard(card, {
-    capture: captureKidCard,
-    render: renderKidCard,
-    submit: (target) => saveKid(target),
-  });
-});
+document.querySelectorAll("article.card[id], article.card[data-draft-card=\"child\"]").forEach(bindKid);
 rememberKnownFromDom();
 if (typeof window.mountKnownFilters === "function") window.mountKnownFilters();
 refreshKnownPools();
@@ -1056,7 +1201,7 @@ applyWeekOrder();
 document.querySelector("#week-start")?.addEventListener("change", () => applyWeekOrder());
 
 document.querySelector("#add-child")?.addEventListener("click", () => {
-  if (document.querySelector("article[data-kid-new]")) {
+  if (document.querySelector('article[data-draft-card="child"]')) {
     window.toast(t("parental.save_first"));
     return;
   }
@@ -1080,10 +1225,7 @@ document.querySelector("#add-child")?.addEventListener("click", () => {
 
 if (location.hash) {
   const card = document.getElementById(location.hash.slice(1));
-  if (card) {
-    card.querySelector("[data-kid-edit]")?.click();
-    card.scrollIntoView({ block: "start" });
-  }
+  if (card) card.scrollIntoView({ block: "start" });
 }
 
 function bindAllTri() {

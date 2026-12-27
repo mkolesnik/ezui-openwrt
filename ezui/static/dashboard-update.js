@@ -162,21 +162,22 @@
       } else if (updateState === "failed") {
         warning = true;
         messages.push(updateErrorText(updateError));
-      } else {
-        messages.push(tr("update.up_to_date"));
-        if (nextMs) {
-          messages.push(tr("update.next_auto_check", { time: formatSchedule(nextMs) }));
-        } else if (!autoEnabled) {
-          messages.push(tr("update.auto_updates_off"));
-        }
+      } else if (nextMs) {
+        messages.push(tr("update.auto_update_on", { time: formatSchedule(nextMs) }));
+      } else if (!autoEnabled) {
+        messages.push(tr("update.auto_updates_off"));
       }
     } else if (updateState === "failed") {
       warning = true;
       messages.push(updateErrorText(updateError));
     } else if (updateState === "complete") {
-      messages.push(tr("update.up_to_date"));
+      if (nextMs) {
+        messages.push(tr("update.auto_update_on", { time: formatSchedule(nextMs) }));
+      } else if (!autoEnabled) {
+        messages.push(tr("update.auto_updates_off"));
+      }
     } else if (nextMs) {
-      messages.push(tr("update.next_auto_check", { time: formatSchedule(nextMs) }));
+      messages.push(tr("update.auto_update_on", { time: formatSchedule(nextMs) }));
     } else {
       messages.push(tr("update.checking"));
     }

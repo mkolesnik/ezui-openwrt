@@ -8,6 +8,7 @@ from pytest_bdd import given, then, when
 from tests.browser.support import dummy_client, lab_router, network_env
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
+from tests.browser.support.waits import wait_for_action
 from tests.lab_env import (
     DUMMY_CLIENT_HOSTNAME,
     DUMMY_CLIENT_MAC,
@@ -42,13 +43,13 @@ def click_add_network_again(ezui: EzuiBrowser) -> None:
     _click_add_network(ezui)
 
 
-@then("one blank editing card should appear above the add box")
+@then("one blank draft card should appear above the add box")
 def blank_card_above_add(ezui: EzuiBrowser) -> None:
-    form = ezui.page.locator("form.card[data-net-new]").first
+    form = ezui.page.locator('form.card[data-draft-card="network"]').first
     form.wait_for(state="attached")
     order = ezui.page.evaluate(
         """() => {
-          const form = document.querySelector('form.card[data-net-new]');
+          const form = document.querySelector('form.card[data-draft-card="network"]');
           const add = document.getElementById('show-add');
           if (!form || !add) return false;
           return !!(form.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -59,16 +60,16 @@ def blank_card_above_add(ezui: EzuiBrowser) -> None:
 
 @then("I should be told to save or cancel the open network first")
 def told_save_cancel(ezui: EzuiBrowser) -> None:
-    assert ezui.page.locator("form.card[data-net-new]").count() == 1
+    assert ezui.page.locator('form.card[data-draft-card="network"]').count() == 1
     msg = ezui.page.get_by_text("Save or cancel the open network first", exact=False)
     msg.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
 
 
 @then("I cancel the open network draft")
 def cancel_network_draft(ezui: EzuiBrowser) -> None:
-    form = ezui.page.locator("form.card[data-net-new]").first
-    form.locator("[data-net-cancel]").click()
-    assert ezui.page.locator("form.card[data-net-new]").count() == 0
+    form = ezui.page.locator('form.card[data-draft-card="network"]').first
+    form.locator("[data-draft-cancel]").click()
+    assert ezui.page.locator('form.card[data-draft-card="network"]').count() == 0
 
 
 def _blank_form(ezui: EzuiBrowser):
@@ -212,7 +213,6 @@ def _pool_less_card(ezui: EzuiBrowser):
 @then("the pool-less network should show DHCP off")
 def pool_less_dhcp_off(ezui: EzuiBrowser) -> None:
     card = _pool_less_card(ezui)
-    card.locator("[data-net-edit]").click()
     card.locator("input[data-mode]").first.click()
     box = card.locator("[data-dhcp-toggle]")
     box.wait_for(state="visible")
@@ -263,9 +263,6 @@ def _extra_delete_button(ezui: EzuiBrowser):
 @when("I click Delete on an extra network")
 def click_delete_extra(ezui: EzuiBrowser) -> None:
     _ensure_btestnet(ezui)
-    card = ezui.page.locator(_EXTRA_NET).first
-    card.locator("[data-net-edit]").click()
-    assert "editing" in (card.get_attribute("class") or "")
     btn = _extra_delete_button(ezui)
     btn.scroll_into_view_if_needed()
     ezui.page.clock.install()
@@ -351,7 +348,7 @@ def vlan_bad_identity_attempts(ezui: EzuiBrowser) -> None:
 
 @then("the exact failing control should be highlighted with a specific toast")
 def vlan_identity_still_draft(ezui: EzuiBrowser) -> None:
-    assert ezui.page.locator("form.card[data-net-new]").count() == 1
+    assert ezui.page.locator('form.card[data-draft-card="network"]').count() == 1
 
 
 @when("I create a disposable custom network")
@@ -470,18 +467,17 @@ def custom_network_dhcp_on(ezui: EzuiBrowser) -> None:
     assert network_env.dhcp_enabled(ezui.page, EDIT_RENAMED.name)
 
 
-@when("I allow internet access on the custom network and save")
+@when("I turn on internet access on the custom network")
 def allow_custom_network_internet(ezui: EzuiBrowser) -> None:
     card = ezui.page.locator(f"form.card#{EDIT_RENAMED.name}")
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
     box = card.locator('input[name="internet"]')
-    if not box.is_checked():
-        box.check()
-    network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(
-        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
+    assert not box.is_checked()
+    wait_for_action(
+        ezui.page,
+        lambda: box.check(),
+        f"/network/{EDIT_RENAMED.name}/action",
     )
+    assert box.is_checked()
 
 
 @then("the custom network internet access should be allowed")
@@ -504,19 +500,12 @@ def custom_network_internet_allowed(ezui: EzuiBrowser) -> None:
 @when("I change the custom network pool through the visible picker")
 def change_custom_network_pool(ezui: EzuiBrowser) -> None:
     card = ezui.page.locator(f"form.card#{EDIT_RENAMED.name}")
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
     panel = card.locator("[data-k='advanced']").first
     if panel.evaluate("el => el.classList.contains('hidden')"):
         card.locator("input[data-mode]").first.click()
-    card.locator("select[data-k='ds3']").select_option("10")
-    card.locator("select[data-k='ds4']").select_option("20")
-    card.locator("select[data-k='de3']").select_option("10")
-    card.locator("select[data-k='de4']").select_option("49")
-    network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(
-        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
-    )
+    field = network_env.edit_field(card, "dhcp")
+    _select_pool(field, 20, 49)
+    network_env.save_field(ezui.page, field)
 
 
 @then("the stored pool should match the visible range")
@@ -528,36 +517,34 @@ def stored_pool_matches_visible_range(ezui: EzuiBrowser) -> None:
 
 def _custom_network_editing(ezui: EzuiBrowser):
     card = ezui.page.locator(f"form.card#{EDIT_RENAMED.name}")
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
     panel = card.locator("[data-k='advanced']").first
     if panel.evaluate("el => el.classList.contains('hidden')"):
         card.locator("input[data-mode]").first.click()
-    return card
+    return network_env.edit_field(card, "dhcp")
 
 
-def _visible_picker_range(card) -> str:
-    return card.locator("[data-k='range-view']").inner_text().strip()
+def _visible_picker_range(root) -> str:
+    return root.locator("[data-k='range-view']").text_content().strip()
 
 
-def _select_pool(card, start: int, end: int) -> None:
-    card.locator("select[data-k='ds3']").select_option("10")
-    card.locator("select[data-k='ds4']").select_option(str(start))
-    card.locator("select[data-k='de3']").select_option("10")
-    card.locator("select[data-k='de4']").select_option(str(end))
+def _select_pool(root, start: int, end: int) -> None:
+    root.locator("select[data-k='ds3']").select_option("10")
+    root.locator("select[data-k='ds4']").select_option(str(start))
+    root.locator("select[data-k='de3']").select_option("10")
+    root.locator("select[data-k='de4']").select_option(str(end))
 
 
 @when("I change the custom network pool without saving")
 def change_custom_network_pool_without_saving(ezui: EzuiBrowser) -> None:
-    card = _custom_network_editing(ezui)
-    _select_pool(card, 70, 90)
-    assert _visible_picker_range(card) == "10.77.10.70 - 10.77.10.90"
+    field = _custom_network_editing(ezui)
+    _select_pool(field, 70, 90)
+    assert _visible_picker_range(field) == "10.77.10.70 - 10.77.10.90"
 
 
 @then("the visible picker should show the changed range")
 def visible_picker_changed_range(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator(f"form.card#{EDIT_RENAMED.name}")
-    assert _visible_picker_range(card) == "10.77.10.70 - 10.77.10.90"
+    field = ezui.page.locator(f"form.card#{EDIT_RENAMED.name} [data-edit-field='dhcp']")
+    assert _visible_picker_range(field) == "10.77.10.70 - 10.77.10.90"
 
 
 @then("the visible picker should show the saved range")
@@ -566,26 +553,24 @@ def visible_picker_saved_range(ezui: EzuiBrowser) -> None:
     assert _visible_picker_range(card) == "10.77.10.20 - 10.77.10.49"
 
 
-@when("I cancel the custom network card edit")
-def cancel_custom_network_edit(ezui: EzuiBrowser) -> None:
+@when("I cancel the custom network DHCP field edit")
+def cancel_custom_network_dhcp_edit(ezui: EzuiBrowser) -> None:
     card = ezui.page.locator(f"form.card#{EDIT_RENAMED.name}")
-    card.locator("[data-net-cancel]").click()
-    assert "editing" not in (card.get_attribute("class") or "")
+    field = card.locator('[data-edit-field="dhcp"]')
+    network_env.cancel_field(field)
+    assert card.locator(".edit-field.editing").count() == 0
 
 
-@when("I reopen the custom network card")
-def reopen_custom_network_card(ezui: EzuiBrowser) -> None:
+@when("I reopen the custom network DHCP field")
+def reopen_custom_network_dhcp_field(ezui: EzuiBrowser) -> None:
     _custom_network_editing(ezui)
 
 
 @when("I change the custom network pool to 20 through 59 and save")
 def save_custom_network_pool_after_cancel(ezui: EzuiBrowser) -> None:
-    card = _custom_network_editing(ezui)
-    _select_pool(card, 20, 59)
-    network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{EDIT_RENAMED.name}").wait_for(
-        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
-    )
+    field = _custom_network_editing(ezui)
+    _select_pool(field, 20, 59)
+    network_env.save_field(ezui.page, field)
 
 
 @then("the stored pool should match 20 through 59")
@@ -659,50 +644,41 @@ def _prepare_ipv6_editing(ezui: EzuiBrowser):
     goto(ezui.page, ezui.config, "/network")
     card = ezui.page.locator(f"form.card#{IPV6_TEST.name}")
     card.wait_for(state="visible", timeout=E2E_NETWORK_TIMEOUT_MS)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
     network_env.open_advanced(card)
-    return card
+    field = network_env.edit_field(card, "dhcp")
+    return card, field
 
 
 @when("I enable IPv6 addressing on the custom network and save")
 def enable_custom_network_ipv6(ezui: EzuiBrowser) -> None:
-    card = _prepare_ipv6_editing(ezui)
+    card, field = _prepare_ipv6_editing(ezui)
     box = card.locator('input[name="ipv6"]')
     assert not box.is_checked()
     box.check()
     assert box.is_checked()
     _assert_ipv6_label(card)
-    network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{IPV6_TEST.name}").wait_for(
-        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
-    )
+    network_env.save_field(ezui.page, field)
 
 
 @when("I disable IPv6 addressing on the custom network and save")
 def disable_custom_network_ipv6(ezui: EzuiBrowser) -> None:
-    card = _prepare_ipv6_editing(ezui)
+    card, field = _prepare_ipv6_editing(ezui)
     box = card.locator('input[name="ipv6"]')
     assert box.is_checked()
     box.uncheck()
     assert not box.is_checked()
     _assert_ipv6_label(card)
-    network_env.save_form(ezui.page, card)
-    ezui.page.locator(f"form.card#{IPV6_TEST.name}").wait_for(
-        state="visible", timeout=E2E_NETWORK_TIMEOUT_MS
-    )
+    network_env.save_field(ezui.page, field)
 
 
 @then("the LAN network should have IPv6 addressing on")
 def lan_has_ipv6_switch(ezui: EzuiBrowser) -> None:
     card = ezui.page.locator("form.card#lan")
     assert card.count() == 1
-    card.locator("[data-net-edit]").click()
     network_env.open_advanced(card)
     box = card.locator('[data-dhcp-fields] input[name="ipv6"]')
     assert box.count() == 1 and box.is_checked()
     _assert_ipv6_label(card)
-    card.locator("[data-net-cancel]").click()
 
 
 @then("the custom network should have IPv6 addressing off with no active global address")

@@ -8,9 +8,10 @@ from urllib.parse import unquote
 
 import pytest
 from pytest_bdd import given, then, when
-from tests.browser.support import lab_router, network_env
+from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
+from tests.browser.support.waits import arm_delete, wait_for_action
 from tests.timeouts import BROWSER_TIMEOUT_MS, E2E_NETWORK_TIMEOUT_MS
 
 _LAN = "form.card#lan"
@@ -157,31 +158,16 @@ def view_lan_seen(ezui: EzuiBrowser) -> None:
     )
 
 
-@then("the green Add action should be hidden until I edit that card")
-def seen_add_hidden(ezui: EzuiBrowser) -> None:
+@then("the Pin IP action should be visible on Devices seen rows")
+def seen_pin_visible(ezui: EzuiBrowser) -> None:
     card = ezui.page.locator(_LAN)
-    add = card.locator("table[data-seen] [data-fill-pin]").first
-    assert add.count() >= 1, "expected Devices seen Add control on LAN"
-    assert not add.is_visible()
-
-
-@when("I edit the LAN network card for device rows")
-def edit_lan_for_seen(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator(_LAN)
-    card.locator("[data-net-edit]").click()
-    assert "editing" in (card.get_attribute("class") or "")
-
-
-@then("the green Add action should be visible on Devices seen rows")
-def seen_add_visible(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator(_LAN)
-    assert "editing" in (card.get_attribute("class") or "")
     row = card.locator("table[data-seen] tr[data-ago]").first
     act = row.locator("td.act")
     assert act.is_visible()
-    add = act.locator("[data-fill-pin]")
-    assert add.count() > 0
-    assert add.is_visible()
+    pin = act.locator("[data-fill-pin]")
+    assert pin.count() > 0
+    assert pin.is_visible()
+    assert not pin.is_disabled()
 
 
 @when("I add a seen device to the fixed-address list")
@@ -198,7 +184,7 @@ def add_seen_device_to_fixed(ezui: EzuiBrowser) -> None:
             continue
         if table.locator(f"tr[data-set][data-ip='{ip}']").count():
             continue
-        row.locator("[data-fill-pin]").click()
+        wait_for_action(ezui.page, row.locator("[data-fill-pin]").click, "/network/hosts")
         ezui._seen_fixed = (name, mac.lower(), ip)
         ezui.cleanup.append(lambda: _remove_seen_fixed(ezui))
         return
@@ -211,18 +197,10 @@ def _remove_seen_fixed(ezui: EzuiBrowser) -> None:
     _name, _mac, ip = ezui._seen_fixed
     goto(ezui.page, ezui.config, "/network")
     card = ezui.page.locator("#lan")
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-net-edit]").click()
     row = card.locator(f"table[data-fixed] tr[data-set][data-ip='{ip}']")
     if row.count() == 0:
         return
-    row.locator("[data-row-del]").click()
-    network_env.save_form(ezui.page, card)
-
-
-@when("I save the LAN network card")
-def save_lan_network_card(ezui: EzuiBrowser) -> None:
-    network_env.save_form(ezui.page, ezui.page.locator(_LAN))
+    arm_delete(ezui.page, row.locator("[data-row-del]"), "/network/hosts/unpin")
 
 
 @then("that seen device should be a fixed address")

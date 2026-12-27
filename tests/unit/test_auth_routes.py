@@ -83,9 +83,9 @@ def test_only_explicit_public_routes_skip_admin_auth():
         ("GET", "/dashboard.json"),
         ("GET", "/dashboard/update.json"),
         ("GET", "/settings/services/status.json"),
-        ("POST", "/network/lan"),
+        ("POST", "/network/lan/action"),
         ("POST", "/settings/password"),
-        ("POST", "/firewall/rules"),
+        ("POST", "/firewall/rules/action"),
     ],
 )
 def test_protected_routes_keep_admin_dependency(method: str, path: str):

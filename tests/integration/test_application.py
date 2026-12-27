@@ -64,20 +64,6 @@ def _ssh_key_line(seed: bytes, comment: str, *, key_type: str = "ssh-ed25519") -
     return f"{key_type} {blob} {comment}"
 
 
-def _keys_form(rows: list[dict], version: str, **extra) -> dict:
-    data = {
-        "csrf": "dev",
-        "hostname": "before",
-        "ssh": "1",
-        "ssh_password": "1",
-        "keys_save": "1",
-        "keys_version": version,
-        "keys_json": json.dumps(rows),
-    }
-    data.update(extra)
-    return data
-
-
 def test_offline_http_effect_guard_is_independent_of_command_fakes(saved_runtime):
     import socket
     import sys
@@ -590,19 +576,18 @@ def test_adblock_ai_key_settings_mask_validate_and_save(saved_runtime, monkeypat
     assert 'href="https://enter.pollinations.ai/keys"' in page.text
 
     missing = client.post(
-        "/adblock/global",
-        data={"csrf": "dev", "safesearch": "0", "nftforce": "0", "pollinations_key": ""},
+        "/adblock/global/action",
+        data={"csrf": "dev", "action": "ai", "pollinations_key": ""},
         headers={"X-EZUI-Submit": "1"},
     )
     assert missing.status_code == 400 and missing.json()["ok"] is False
     assert key.read_text(encoding="utf-8") == "sk_existing_secret\n"
 
     saved = client.post(
-        "/adblock/global",
+        "/adblock/global/action",
         data={
             "csrf": "dev",
-            "safesearch": "0",
-            "nftforce": "0",
+            "action": "ai",
             "ai_descriptions": "0",
             "pollinations_key": "",
         },
@@ -621,11 +606,10 @@ def test_adblock_ai_key_settings_mask_validate_and_save(saved_runtime, monkeypat
     assert feeds.REFRESH_NEEDS_AI in refresh.json()["error"]
 
     required = client.post(
-        "/adblock/global",
+        "/adblock/global/action",
         data={
             "csrf": "dev",
-            "safesearch": "0",
-            "nftforce": "0",
+            "action": "ai",
             "ai_descriptions": "1",
             "pollinations_key": "",
         },
@@ -636,11 +620,10 @@ def test_adblock_ai_key_settings_mask_validate_and_save(saved_runtime, monkeypat
     assert not key.exists() and load().ai_descriptions is False
 
     invalid = client.post(
-        "/adblock/global",
+        "/adblock/global/action",
         data={
             "csrf": "dev",
-            "safesearch": "0",
-            "nftforce": "0",
+            "action": "ai",
             "ai_descriptions": "1",
             "pollinations_key": "****",
         },
@@ -652,11 +635,10 @@ def test_adblock_ai_key_settings_mask_validate_and_save(saved_runtime, monkeypat
     assert checked == []
 
     rejected = client.post(
-        "/adblock/global",
+        "/adblock/global/action",
         data={
             "csrf": "dev",
-            "safesearch": "0",
-            "nftforce": "0",
+            "action": "ai",
             "ai_descriptions": "1",
             "pollinations_key": "sk_bad_secret",
         },
@@ -668,11 +650,10 @@ def test_adblock_ai_key_settings_mask_validate_and_save(saved_runtime, monkeypat
     assert not key.exists() and load().ai_descriptions is False
 
     replaced = client.post(
-        "/adblock/global",
+        "/adblock/global/action",
         data={
             "csrf": "dev",
-            "safesearch": "0",
-            "nftforce": "0",
+            "action": "ai",
             "ai_descriptions": "1",
             "pollinations_key": "sk_new_secret",
         },
@@ -735,7 +716,7 @@ def test_adblock_ai_key_settings_mask_validate_and_save(saved_runtime, monkeypat
 def _create(client, name="apply"):
     return client.post(
         "/network/add",
-        data={"csrf": "dev", "bridge": "1", "name": name, "ipaddr": "10.91.0.1", "prefix": "24"},
+        data={"csrf": "dev", "name": name, "ipaddr": "10.91.0.1", "prefix": "24"},
         headers={"X-EZUI-Submit": "1"},
     )
 
@@ -752,17 +733,8 @@ def test_identity_mutation_failure_retries_saved_state_without_replay(saved_runt
         expected = "apply"
     elif operation == "rename":
         failed = client.post(
-            "/network/apply",
-            data={
-                "csrf": "dev",
-                "iface_name": "renamed",
-                "ipaddr": "10.91.0.1",
-                "prefix": "24",
-                "start": "100",
-                "limit": "150",
-                "leasetime": "12h",
-                "ignore": "1",
-            },
+            "/network/apply/action",
+            data={"csrf": "dev", "action": "name", "name": "renamed"},
             headers={"X-EZUI-Submit": "1"},
         )
         expected = "renamed"
@@ -825,17 +797,11 @@ def test_network_rename_updates_owned_refs_and_rejects_stock_ref(saved_runtime):
         "src": "wan",
         "dest": "guest",
     }
-    fields = {
-        "csrf": "dev",
-        "iface_name": "renamed",
-        "ipaddr": "10.91.0.1",
-        "prefix": "24",
-        "start": "100",
-        "limit": "150",
-        "leasetime": "12h",
-        "ignore": "1",
-    }
-    renamed = client.post("/network/guest", data=fields, headers={"X-EZUI-Submit": "1"})
+    renamed = client.post(
+        "/network/guest/action",
+        data={"csrf": "dev", "action": "name", "name": "renamed"},
+        headers={"X-EZUI-Submit": "1"},
+    )
     assert renamed.status_code == 200
     assert "guest" not in saved["network"] and "renamed" in saved["network"]
     assert saved["dhcp"]["ezui_h_abc123"]["interface"] == "renamed"
@@ -843,29 +809,17 @@ def test_network_rename_updates_owned_refs_and_rejects_stock_ref(saved_runtime):
     assert saved["firewall"]["ezui_rule_zone"]["src"] == "renamed"
     assert saved["firewall"]["ezui_redirect_abc123"]["dest"] == "renamed"
 
-    zone_fields = {
-        "csrf": "dev",
-        "input": "REJECT",
-        "output": "ACCEPT",
-        "forward": "REJECT",
-        "masq": "0",
-        "rules_save": "1",
-    }
     edit_data = {
-        **zone_fields,
-        "rule_section": ["ezui_rule_zone"],
-        "rule_name": ["edited zone rule"],
-        "rule_target": ["ACCEPT"],
-        "rule_proto": ["tcp"],
-        "rule_src": ["renamed"],
-        "rule_dest": ["*"],
-        "rule_src_ip": [""],
-        "rule_dest_ip": [""],
-        "rule_src_mac": [""],
-        "rule_dest_port": [""],
+        "csrf": "dev",
+        "action": "rule_edit",
+        "section": "ezui_rule_zone",
+        "name": "edited zone rule",
+        "dest": "*",
+        "dest_port": "",
+        "target": "ACCEPT",
     }
     edited = client.post(
-        "/firewall/zones/renamed",
+        "/firewall/zones/renamed/action",
         data=edit_data,
         headers={"X-EZUI-Submit": "1"},
     )
@@ -877,8 +831,8 @@ def test_network_rename_updates_owned_refs_and_rejects_stock_ref(saved_runtime):
     assert zone_rule["ezui_section"] == "zone"
 
     deleted = client.post(
-        "/firewall/zones/renamed",
-        data=zone_fields,
+        "/firewall/zones/renamed/action",
+        data={"csrf": "dev", "action": "rule_delete", "section": "ezui_rule_zone"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert deleted.status_code == 200
@@ -890,8 +844,8 @@ def test_network_rename_updates_owned_refs_and_rejects_stock_ref(saved_runtime):
         "dest": "wan",
     }
     refused = client.post(
-        "/network/renamed",
-        data={**fields, "iface_name": "guest"},
+        "/network/renamed/action",
+        data={"csrf": "dev", "action": "name", "name": "guest"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert refused.status_code == 400
@@ -899,52 +853,13 @@ def test_network_rename_updates_owned_refs_and_rejects_stock_ref(saved_runtime):
 
     saved["dhcp"]["renamed"] = {".type": "host", "name": "renamed"}
     same_name_saved = client.post(
-        "/network/renamed",
-        data={**fields, "iface_name": "renamed"},
+        "/network/renamed/action",
+        data={"csrf": "dev", "action": "name", "name": "renamed"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert same_name_saved.status_code == 200
     assert saved["dhcp"]["renamed"]["name"] == "renamed"
     assert saved["network"]["renamed"]["device"] == "br_renamed"
-
-
-@pytest.mark.parametrize(
-    "runner_fault", [None, PermissionError("SECRET permission"), OSError("SECRET IO")]
-)
-def test_general_partial_apply_failure_reports_completed_component_without_replaying_keys(
-    saved_runtime,
-    runner_fault,
-):
-    client, saved, runtime, state, directory = saved_runtime
-    state["fail_service"] = "system"
-    state["fail_exception"] = runner_fault
-    row = {
-        "kind": "new",
-        "line": _ssh_key_line(b"n" * 32, "new@host"),
-        "enabled": True,
-        "expiry": "none",
-    }
-    response = client.post(
-        "/settings/general",
-        data=_keys_form([row], sshkeys.snapshot().version, hostname="after", ssh="0"),
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert response.status_code == 503 and response.json()["saved"] is True
-    assert "SSH and key changes not saved" in response.json()["error"]
-    assert saved["system"]["main"]["hostname"] == "after"
-    assert runtime["system"]["main"]["hostname"] == "before"
-    assert saved["dropbear"]["main"]["enable"] == "1"
-    assert not (directory.parent / "dropbear/authorized_keys").exists()
-    before = {p.name: p.read_bytes() for p in directory.iterdir()}
-    state["fail_service"] = ""
-    applied = client.post(
-        response.json()["retry"], data={"csrf": "dev"}, headers={"X-EZUI-Submit": "1"}
-    )
-    assert applied.status_code == 200
-    assert runtime["system"]["main"]["hostname"] == "after"
-    assert saved["dropbear"]["main"]["enable"] == "1"
-    assert not (directory.parent / "dropbear/authorized_keys").exists()
-    assert {p.name: p.read_bytes() for p in directory.iterdir()} == before
 
 
 def test_general_hostname_dns_reload_failure_keeps_saved_hostname_and_reports_retry(
@@ -953,8 +868,8 @@ def test_general_hostname_dns_reload_failure_keeps_saved_hostname_and_reports_re
     client, saved, runtime, state, _directory = saved_runtime
     state["fail_service"] = "dnsmasq"
     failed = client.post(
-        "/settings/general",
-        data={"csrf": "dev", "hostname": "after", "ssh": "0"},
+        "/settings/general/action",
+        data={"csrf": "dev", "action": "hostname", "value": "after"},
         headers={"X-EZUI-Submit": "1"},
     )
     payload = failed.json()
@@ -969,18 +884,17 @@ def test_general_hostname_dns_reload_failure_keeps_saved_hostname_and_reports_re
     assert runtime["system"]["main"]["hostname"] == "after"
 
 
-def test_general_validation_precedes_hostname_persistence(saved_runtime):
+def test_invalid_key_action_leaves_config_untouched(saved_runtime):
     client, saved, runtime, _state, directory = saved_runtime
     before = {p.name: p.read_bytes() for p in directory.iterdir()}
-    row = {
-        "kind": "new",
-        "line": "ssh-ed25519 invalid",
-        "enabled": True,
-        "expiry": "none",
-    }
     failed = client.post(
-        "/settings/general",
-        data=_keys_form([row], sshkeys.snapshot().version, hostname="after", ssh="0"),
+        "/settings/keys/action",
+        data={
+            "csrf": "dev",
+            "action": "add",
+            "version": sshkeys.snapshot().version,
+            "line": "ssh-ed25519 invalid",
+        },
         headers={"X-EZUI-Submit": "1"},
     )
     assert failed.status_code == 400
@@ -989,53 +903,70 @@ def test_general_validation_precedes_hostname_persistence(saved_runtime):
     assert {p.name: p.read_bytes() for p in directory.iterdir()} == before
 
 
-def test_general_auto_update_settings_save_and_validate(saved_runtime):
+def test_general_auto_update_action_settings_save_and_validate(saved_runtime):
     client, saved, runtime, state, directory = saved_runtime
-    payload = {
+    schedule = {
         "csrf": "dev",
-        "hostname": "before",
-        "ssh": "1",
-        "ssh_password": "1",
-        "auto_update": "1",
-        "auto_update_cadence": "monthly",
-        "auto_update_time": "23:45",
-        "auto_update_month_day": "last",
-        "auto_update_unit": "weeks",
-        "auto_update_interval": "3",
+        "action": "auto_update_schedule",
+        "cadence": "monthly",
+        "time": "23:45",
+        "weekday": "mon",
+        "month_day": "last",
+        "unit": "weeks",
+        "interval": "3",
     }
-    response = client.post("/settings/general", data=payload, headers={"X-EZUI-Submit": "1"})
+    response = client.post(
+        "/settings/general/action", data=schedule, headers={"X-EZUI-Submit": "1"}
+    )
     assert response.status_code == 200 and response.json()["ok"] is True
+    enabled = client.post(
+        "/settings/general/action",
+        data={"csrf": "dev", "action": "auto_update", "value": "1"},
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert enabled.status_code == 200 and enabled.json()["ok"] is True
     cfg = load()
     assert cfg.auto_update is True
     assert cfg.auto_update_cadence == "monthly"
     assert cfg.auto_update_time == "23:45"
+    assert cfg.auto_update_weekday == "mon"
     assert cfg.auto_update_month_day == "last"
     assert cfg.auto_update_unit == "weeks"
     assert cfg.auto_update_interval == 3
     assert cfg.auto_update_anchor == ""
     assert state["service_calls"] == []
     config_file = (directory.parent / "ezui/config.yaml").read_bytes()
-    repeated = client.post("/settings/general", data=payload, headers={"X-EZUI-Submit": "1"})
+    repeated = client.post(
+        "/settings/general/action", data=schedule, headers={"X-EZUI-Submit": "1"}
+    )
     assert repeated.status_code == 200 and repeated.json()["ok"] is True
+    repeated_enable = client.post(
+        "/settings/general/action",
+        data={"csrf": "dev", "action": "auto_update", "value": "1"},
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert repeated_enable.status_code == 200 and repeated_enable.json()["ok"] is True
     assert (directory.parent / "ezui/config.yaml").read_bytes() == config_file
-    custom = {**payload, "auto_update_cadence": "custom", "auto_update_unit": "weeks"}
-    custom_saved = client.post("/settings/general", data=custom, headers={"X-EZUI-Submit": "1"})
+    custom = {**schedule, "cadence": "custom", "unit": "weeks"}
+    custom_saved = client.post(
+        "/settings/general/action", data=custom, headers={"X-EZUI-Submit": "1"}
+    )
     assert custom_saved.status_code == 200 and custom_saved.json()["ok"] is True
     cfg = load()
     assert cfg.auto_update_cadence == "custom"
     assert cfg.auto_update_anchor
     config_file = (directory.parent / "ezui/config.yaml").read_bytes()
     invalid = client.post(
-        "/settings/general",
-        data={**custom, "auto_update_interval": "7"},
+        "/settings/general/action",
+        data={**custom, "interval": "7"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert invalid.status_code == 400
     assert "auto_update_interval" in invalid.json()["error"]
     assert (directory.parent / "ezui/config.yaml").read_bytes() == config_file
     empty = client.post(
-        "/settings/general",
-        data={**custom, "auto_update_time": ""},
+        "/settings/general/action",
+        data={**custom, "time": ""},
         headers={"X-EZUI-Submit": "1"},
     )
     assert empty.status_code == 400
@@ -1093,101 +1024,6 @@ def test_dashboard_update_routes_use_updater_status_and_actions(saved_runtime, m
     assert calls == [("status", {"trigger_auto": True}), ("check",), ("update",)]
 
 
-def test_general_ssh_keys_preserve_external_lines_and_apply_timer(saved_runtime):
-    client, saved, runtime, state, directory = saved_runtime
-    path = directory.parent / "dropbear" / "authorized_keys"
-    path.parent.mkdir(parents=True)
-    key_a = _ssh_key_line(b"a" * 32, "a@laptop")
-    key_b = _ssh_key_line(b"b" * 32, "b@desktop")
-    path.write_text(
-        "# external note\n\nno-pty " + key_a + "\n# " + key_b + "\nnot a key\n",
-        encoding="utf-8",
-    )
-    snapshot = sshkeys.snapshot()
-    rows = [
-        {
-            "kind": "existing",
-            "index": 2,
-            "fingerprint": snapshot.lines[2].key.fingerprint,
-            "enabled": False,
-            "expiry": "none",
-        },
-        {
-            "kind": "existing",
-            "index": 3,
-            "fingerprint": snapshot.lines[3].key.fingerprint,
-            "enabled": True,
-            "expiry": "1h",
-        },
-        {
-            "kind": "new",
-            "line": "restrict " + _ssh_key_line(b"c" * 32, "c@host"),
-            "enabled": False,
-            "expiry": "none",
-        },
-    ]
-    page = client.get("/settings")
-    assert page.status_code == 200
-    assert "a@laptop" in page.text and "b@desktop" in page.text
-    assert f'value="{snapshot.version}"' in page.text
-    response = client.post(
-        "/settings/general",
-        data=_keys_form(rows, snapshot.version),
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert response.status_code == 200 and response.json()["ok"] is True
-    assert state["service_calls"] == []
-    lines = path.read_text(encoding="utf-8").splitlines()
-    assert lines[:2] == ["# external note", ""]
-    assert lines[2] == "# no-pty " + key_a
-    assert lines[3].startswith("ssh-ed25519 ") and "b@desktop [ezui-exp=" in lines[3]
-    assert lines[4] == "not a key"
-    assert lines[5] == "# restrict " + _ssh_key_line(b"c" * 32, "c@host")
-    assert saved == runtime
-
-
-def test_general_ssh_key_last_enabled_confirmation_and_stale_version(saved_runtime):
-    client, saved, runtime, state, directory = saved_runtime
-    path = directory.parent / "dropbear" / "authorized_keys"
-    path.parent.mkdir(parents=True)
-    key_a = _ssh_key_line(b"a" * 32, "a@laptop")
-    path.write_text("# keep\n" + key_a + "\n", encoding="utf-8")
-    snapshot = sshkeys.snapshot()
-    missing_confirm = client.post(
-        "/settings/general",
-        data=_keys_form([], snapshot.version, hostname="after"),
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert missing_confirm.status_code == 400
-    assert "Confirm" in missing_confirm.json()["error"]
-    assert path.read_text(encoding="utf-8") == "# keep\n" + key_a + "\n"
-    assert saved["system"]["main"]["hostname"] == "before"
-
-    new_row = {
-        "kind": "new",
-        "line": _ssh_key_line(b"n" * 32, "new@host"),
-        "enabled": True,
-        "expiry": "none",
-    }
-    stale = client.post(
-        "/settings/general",
-        data=_keys_form([new_row], "stale", hostname="after"),
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert stale.status_code == 400 and "changed" in stale.json()["error"].lower()
-    assert saved["system"]["main"]["hostname"] == "before"
-
-    confirmed = client.post(
-        "/settings/general",
-        data=_keys_form([], snapshot.version, hostname="after", keys_confirm_last="1"),
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert confirmed.status_code == 200 and confirmed.json()["ok"] is True
-    assert path.read_text(encoding="utf-8") == "# keep\n"
-    assert saved["system"]["main"]["hostname"] == "after"
-    assert runtime["system"]["main"]["hostname"] == "after"
-
-
 def test_network_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
     client, saved, runtime, state, _directory = saved_runtime
     created = client.post(
@@ -1203,7 +1039,6 @@ def test_network_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
             "ignore": "0",
             "ipv6": "1",
             "internet": "0",
-            "bridge": "1",
         },
         headers={"X-EZUI-Submit": "1"},
     )
@@ -1217,16 +1052,15 @@ def test_network_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
 
     state["service_calls"].clear()
     disabled = client.post(
-        "/network/guest",
+        "/network/guest/action",
         data={
             "csrf": "dev",
-            "ipaddr": "10.91.0.1",
-            "prefix": "24",
+            "action": "dhcp",
             "start": "100",
             "limit": "150",
             "leasetime": "12h",
             "ignore": "0",
-            "internet": "0",
+            "ipv6": "0",
         },
         headers={"X-EZUI-Submit": "1"},
     )
@@ -1241,15 +1075,14 @@ def test_lan_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
     client, saved, _runtime, state, _directory = saved_runtime
     payload = {
         "csrf": "dev",
-        "ipaddr": "10.0.0.1",
-        "prefix": "24",
+        "action": "dhcp",
         "start": "100",
         "limit": "150",
         "leasetime": "12h",
         "ignore": "0",
         "ipv6": "1",
     }
-    enabled = client.post("/network/lan", data=payload, headers={"X-EZUI-Submit": "1"})
+    enabled = client.post("/network/lan/action", data=payload, headers={"X-EZUI-Submit": "1"})
     assert enabled.status_code == 200 and enabled.json()["ok"] is True
     assert saved["network"]["lan"]["ip6assign"] == "60"
     pool = saved["dhcp"]["lan"]
@@ -1261,7 +1094,7 @@ def test_lan_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
 
     state["service_calls"].clear()
     disabled = client.post(
-        "/network/lan",
+        "/network/lan/action",
         data={**payload, "ipv6": "0"},
         headers={"X-EZUI-Submit": "1"},
     )
@@ -1273,75 +1106,10 @@ def test_lan_ipv6_toggle_saves_options_and_reloads_odhcpd(saved_runtime):
     assert "odhcpd" in state["service_calls"]
 
 
-def test_general_trusted_rebind_domains_toggle_preserves_expert_entries(saved_runtime):
-    client, saved, runtime, state, directory = saved_runtime
-    allowlist = directory.parent / "adblock" / "adblock.allowlist"
-    allowlist.parent.mkdir(parents=True, exist_ok=True)
-    allowlist.write_text("# keep\nexpert.example\n", encoding="utf-8")
-    payload = {
-        "csrf": "dev",
-        "hostname": "before",
-        "ssh": "1",
-        "ssh_password": "1",
-    }
-    enabled = client.post(
-        "/settings/general",
-        data={**payload, "trusted_rebind_domains": "1"},
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert enabled.status_code == 200 and enabled.json()["ok"] is True
-    assert state["service_calls"] == ["dnsmasq", "adblock"]
-    for config in (saved, runtime):
-        assert config["dhcp"]["cfg01411c"]["rebind_domain"] == [
-            "expert.example",
-            "sslip.io",
-            "nip.io",
-        ]
-    assert allowlist.read_text(encoding="utf-8") == ("# keep\nexpert.example\nsslip.io\nnip.io\n")
-    assert load().trusted_rebind_domains is True
-    state["service_calls"].clear()
-    before_config = (directory.parent / "ezui/config.yaml").read_bytes()
-    before_list = allowlist.read_bytes()
-    repeated = client.post(
-        "/settings/general",
-        data={**payload, "trusted_rebind_domains": "1"},
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert repeated.status_code == 200 and repeated.json()["ok"] is True
-    assert state["service_calls"] == []
-    assert (directory.parent / "ezui/config.yaml").read_bytes() == before_config
-    assert allowlist.read_bytes() == before_list
-
-    disabled = client.post(
-        "/settings/general",
-        data={**payload, "trusted_rebind_domains": "0"},
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert disabled.status_code == 200 and disabled.json()["ok"] is True
-    assert state["service_calls"] == ["dnsmasq", "adblock"]
-    for config in (saved, runtime):
-        assert config["dhcp"]["cfg01411c"]["rebind_domain"] == ["expert.example"]
-    assert allowlist.read_text(encoding="utf-8") == "# keep\nexpert.example\n"
-    assert load().trusted_rebind_domains is False
-    state["service_calls"].clear()
-    off_again = client.post(
-        "/settings/general",
-        data={**payload, "trusted_rebind_domains": "0"},
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert off_again.status_code == 200 and off_again.json()["ok"] is True
-    assert state["service_calls"] == []
-
-
 def test_general_ssh_password_toggle_saves_both_options_and_restarts_once(saved_runtime):
     client, saved, runtime, state, directory = saved_runtime
-    payload = {
-        "csrf": "dev",
-        "hostname": "before",
-        "ssh": "1",
-        "ssh_password": "0",
-    }
-    response = client.post("/settings/general", data=payload, headers={"X-EZUI-Submit": "1"})
+    off = {"csrf": "dev", "action": "ssh_password", "value": "0"}
+    response = client.post("/settings/general/action", data=off, headers={"X-EZUI-Submit": "1"})
     assert response.status_code == 200 and response.json()["ok"] is True
     for config in (saved, runtime):
         assert config["dropbear"]["main"]["enable"] == "1"
@@ -1350,12 +1118,12 @@ def test_general_ssh_password_toggle_saves_both_options_and_restarts_once(saved_
     assert state["service_calls"] == ["dropbear"]
     assert not (directory.parent / "dropbear/authorized_keys").exists()
     state["service_calls"].clear()
-    repeated = client.post("/settings/general", data=payload, headers={"X-EZUI-Submit": "1"})
+    repeated = client.post("/settings/general/action", data=off, headers={"X-EZUI-Submit": "1"})
     assert repeated.status_code == 200 and repeated.json()["ok"] is True
     assert state["service_calls"] == []
     enabled = client.post(
-        "/settings/general",
-        data={**payload, "ssh_password": "1"},
+        "/settings/general/action",
+        data={**off, "value": "1"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert enabled.status_code == 200 and enabled.json()["ok"] is True
@@ -1380,8 +1148,8 @@ def test_adblock_name_write_failure_is_503_unsaved_and_keeps_previous_list(
 
     monkeypatch.setattr(files.os, "replace", fail_publish)
     failed = client.post(
-        "/adblock/names/block",
-        data={"csrf": "dev", "domains_save": "1", "domains": "new.example"},
+        "/adblock/names/block/action",
+        data={"csrf": "dev", "action": "add", "domain": "new.example"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert failed.status_code == 503 and failed.json()["saved"] is False
@@ -1503,29 +1271,29 @@ def test_fixed_apply_requires_csrf_and_cannot_select_arbitrary_service(saved_run
 
 
 @pytest.mark.parametrize("component", ["system", "dropbear"])
-def test_settings_precommit_failure_keeps_unsaved_component_editable_and_partial_context(
-    saved_runtime, component
-):
+def test_settings_precommit_failure_keeps_unsaved_component_unchanged(saved_runtime, component):
     client, saved, runtime, state, directory = saved_runtime
     state["fail_uci"] = {("commit", component)}
-    failed = client.post(
-        "/settings/general",
-        data={"csrf": "dev", "hostname": "after", "ssh": "0"},
-        headers={"X-EZUI-Submit": "1"},
-    )
-    payload = failed.json()
-    assert failed.status_code == 503 and payload["saved"] is False
-    assert payload["retry"] is None and payload["recovery_incomplete"] is False
-    assert "SECRET" not in failed.text
-    if component == "dropbear":
-        assert saved["system"]["main"]["hostname"] == "after"
-        assert runtime["system"]["main"]["hostname"] == "after"
-        assert "Hostname saved and applied" in payload["error"]
+    if component == "system":
+        response = client.post(
+            "/settings/general/action",
+            data={"csrf": "dev", "action": "hostname", "value": "after"},
+            headers={"X-EZUI-Submit": "1"},
+        )
     else:
-        assert saved["system"]["main"]["hostname"] == "before"
-        assert runtime["system"]["main"]["hostname"] == "before"
+        response = client.post(
+            "/settings/general/action",
+            data={"csrf": "dev", "action": "ssh", "value": "0"},
+            headers={"X-EZUI-Submit": "1"},
+        )
+    payload = response.json()
+    assert response.status_code == 503 and payload["saved"] is False
+    assert payload["retry"] is None and payload["recovery_incomplete"] is False
+    assert "SECRET" not in response.text
+    assert saved["system"]["main"]["hostname"] == "before"
     assert saved["dropbear"]["main"]["enable"] == "1"
     assert json.loads((directory / component).read_text()) == saved[component]
+    assert runtime == saved
 
 
 def test_settings_incomplete_rollback_remains_visible_through_wrapper(saved_runtime, monkeypatch):
@@ -1545,8 +1313,8 @@ def test_settings_incomplete_rollback_remains_visible_through_wrapper(saved_runt
 
     monkeypatch.setattr(uci.shutil, "copy2", incomplete)
     failed = client.post(
-        "/settings/general",
-        data={"csrf": "dev", "hostname": "after", "ssh": "0"},
+        "/settings/general/action",
+        data={"csrf": "dev", "action": "hostname", "value": "after"},
         headers={"X-EZUI-Submit": "1"},
     )
     payload = failed.json()
@@ -1650,20 +1418,14 @@ def test_valid_adblock_save_survives_failed_registration_without_phantom_task_an
     with monkeypatch.context() as patch:
         patch.setattr(adblock.files, "write_atomic", fail_atomic)
         failed = client.post(
-            "/adblock/global",
-            data={
-                "csrf": "dev",
-                "safesearch": "1",
-                "nftforce": "1",
-                "ai_descriptions": "1",
-                "pollinations_key": "",
-            },
+            "/adblock/global/action",
+            data={"csrf": "dev", "action": "flag", "flag": "safesearch", "value": "1"},
             headers={"X-EZUI-Submit": "1"},
         )
     assert failed.status_code == 503 and failed.json()["saved"] is True
     assert failed.json()["retry"] == "/adblock/restart" and "SECRET" not in failed.text
     assert saved["adblock"]["global"]["adb_safesearch"] == "1"
-    assert saved["adblock"]["global"]["adb_nftforce"] == "1"
+    assert saved["adblock"]["global"].get("adb_nftforce", "0") == "0"
     assert runtime["adblock"] == old
     assert adblock._PENDING is False and adblock.restarting() is False and not flag.exists()
     assert adblock.application_status()["state"] == "failed"
@@ -1726,14 +1488,8 @@ def test_saved_adblock_worker_io_failure_is_visible_and_current_restart_recovers
 
     monkeypatch.setattr(adblock, "run", fail)
     response = client.post(
-        "/adblock/global",
-        data={
-            "csrf": "dev",
-            "safesearch": "1",
-            "nftforce": "1",
-            "ai_descriptions": "1",
-            "pollinations_key": "",
-        },
+        "/adblock/global/action",
+        data={"csrf": "dev", "action": "flag", "flag": "safesearch", "value": "1"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert response.status_code == 200
@@ -1912,19 +1668,13 @@ def test_ordinary_http_allocation_refusal_preserves_state_and_retry(
             return _create(client)
         if operation == "settings":
             return client.post(
-                "/settings/general",
-                data={"csrf": "dev", "hostname": "after", "ssh": "1"},
+                "/settings/general/action",
+                data={"csrf": "dev", "action": "hostname", "value": "after"},
                 headers={"X-EZUI-Submit": "1"},
             )
         return client.post(
-            "/firewall/zones/wan",
-            data={
-                "csrf": "dev",
-                "input": "REJECT",
-                "output": "ACCEPT",
-                "network": "wan",
-                "masq": "1",
-            },
+            "/firewall/zones/wan/action",
+            data={"csrf": "dev", "action": "masq", "value": "1"},
             headers={"X-EZUI-Submit": "1"},
         )
 
@@ -1969,7 +1719,7 @@ def test_adblock_direct_state_requires_explicit_supported_flag(saved_runtime, ro
     assert {path.name: path.read_bytes() for path in directory.iterdir()} == files
 
 
-@pytest.mark.parametrize("route", ["/adblock/enabled", "/adblock/global", "/adblock/feeds"])
+@pytest.mark.parametrize("route", ["/adblock/enabled", "/adblock/global/action", "/adblock/feeds"])
 @pytest.mark.parametrize("foreign", ["staged", "override"])
 def test_adblock_mutation_conflict_is_actionable_unsaved_and_preserves_all_state(
     saved_runtime, monkeypatch, route, foreign
@@ -1995,17 +1745,18 @@ def test_adblock_mutation_conflict_is_actionable_unsaved_and_preserves_all_state
     effective = copy.deepcopy(runtime)
     files = {path.name: path.read_bytes() for path in directory.iterdir()}
     queue = (adblock._PENDING, adblock.application_status())
+    payloads = {
+        "/adblock/enabled": {"enabled": "1"},
+        "/adblock/global/action": {
+            "action": "flag",
+            "flag": "nftforce",
+            "value": "1",
+        },
+        "/adblock/feeds": {"feed": "new"},
+    }
     response = client.post(
         route,
-        data={
-            "csrf": "dev",
-            "enabled": "1",
-            "safesearch": "1",
-            "nftforce": "1",
-            "feed": "new",
-            "ai_descriptions": "1",
-            "pollinations_key": "",
-        },
+        data={"csrf": "dev", **payloads[route]},
         headers={"X-EZUI-Submit": "1"},
     )
     assert response.status_code == 400 and response.json()["ok"] is False
@@ -2022,48 +1773,10 @@ def test_adblock_mutation_conflict_is_actionable_unsaved_and_preserves_all_state
         assert override.read_text() == "owned foreign override"
 
 
-@pytest.mark.parametrize("foreign", ["staged", "override"])
-def test_partial_general_conflict_reports_completed_hostname_and_keeps_unsaved_ssh_draft(
-    saved_runtime, monkeypatch, foreign
-):
-    client, staged, runtime, _state, directory = saved_runtime
-    original_run = uci.run
-    original_dropbear = (directory / "dropbear").read_bytes()
-    if foreign == "staged":
-        staged["dropbear"]["main"]["foreign"] = "owned foreign delta"
-
-        def command(argv, **kwargs):
-            if argv == ["uci", "changes", "dropbear"]:
-                return "dropbear.main.foreign='owned foreign delta'"
-            return original_run(argv, **kwargs)
-
-        monkeypatch.setattr(uci, "run", command)
-    else:
-        override = directory.parents[1] / "var/run/uci/dropbear"
-        override.parent.mkdir(parents=True)
-        override.write_text("owned foreign override")
-    before_ssh = copy.deepcopy(staged["dropbear"])
-    response = client.post(
-        "/settings/general",
-        data={"csrf": "dev", "hostname": "after", "ssh": "0"},
-        headers={"X-EZUI-Submit": "1"},
-    )
-    assert response.status_code == 503 and response.json()["saved"] is False
-    assert "Hostname saved and applied" in response.json()["error"]
-    assert "SSH and key changes not saved" in response.json()["error"]
-    assert response.json()["retry"] is None
-    assert staged["system"]["main"]["hostname"] == "after"
-    assert runtime["system"] == staged["system"]
-    assert (
-        staged["dropbear"] == before_ssh
-        and (directory / "dropbear").read_bytes() == original_dropbear
-    )
-    assert runtime["dropbear"]["main"]["enable"] == "1"
-    if foreign == "override":
-        assert override.read_text() == "owned foreign override"
-
-
-@pytest.mark.parametrize("route", ["/settings/apply/time", "/settings/general", "/settings/time"])
+@pytest.mark.parametrize(
+    "route",
+    ["/settings/apply/time", "/settings/general/action", "/settings/time"],
+)
 @pytest.mark.parametrize("fault_kind", ["command", "filesystem", "missing"])
 def test_settings_system_snapshot_failure_after_guard_preserves_state_and_retry(
     saved_runtime, monkeypatch, route, fault_kind
@@ -2086,7 +1799,12 @@ def test_settings_system_snapshot_failure_after_guard_preserves_state_and_retry(
             raise faults[fault_kind]
         return original(argv, **kwargs)
 
-    data = {"csrf": "dev", "hostname": "after", "ssh": "1", "timezone": "UTC", "week_start": "mon"}
+    if route == "/settings/general/action":
+        data = {"csrf": "dev", "action": "hostname", "value": "after"}
+    elif route == "/settings/time":
+        data = {"csrf": "dev", "timezone": "UTC", "week_start": "mon"}
+    else:
+        data = {"csrf": "dev"}
     with monkeypatch.context() as patch:
         patch.setattr(uci, "run", command)
         response = client.post(route, data=data, headers={"X-EZUI-Submit": "1"})
@@ -2101,7 +1819,7 @@ def test_settings_system_snapshot_failure_after_guard_preserves_state_and_retry(
     retry = client.post(route, data=data, headers={"X-EZUI-Submit": "1"})
     assert retry.status_code == 200 and retry.json()["ok"] is True
     assert runtime == saved
-    if route != "/settings/general":
+    if route != "/settings/general/action":
         assert timezone.read_text() == "GMT0\n"
 
 
@@ -2192,20 +1910,14 @@ def test_cast_discovery_toggles_global_setting_rules_and_mdns_helper(saved_runti
         "output": "ACCEPT",
         "forward": "REJECT",
     }
-    payload = {
-        "csrf": "dev",
-        "hostname": "before",
-        "ssh": "1",
-        "ssh_password": "1",
-        "trusted_rebind_domains": "0",
-    }
+    payload = {"csrf": "dev", "action": "cast_discovery"}
     state["service_calls"].clear()
     assert load().cast_discovery is False
     assert discovery._OBSERVED is None or not discovery._OBSERVED.active
 
     enabled = client.post(
-        "/settings/general",
-        data={**payload, "cast_discovery": "1"},
+        "/settings/general/action",
+        data={**payload, "value": "1"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert enabled.status_code == 200 and enabled.json()["ok"] is True, enabled.text
@@ -2225,8 +1937,8 @@ def test_cast_discovery_toggles_global_setting_rules_and_mdns_helper(saved_runti
 
     state["service_calls"].clear()
     disabled = client.post(
-        "/settings/general",
-        data={**payload, "cast_discovery": "0"},
+        "/settings/general/action",
+        data={**payload, "value": "0"},
         headers={"X-EZUI-Submit": "1"},
     )
     assert disabled.status_code == 200 and disabled.json()["ok"] is True
@@ -2235,3 +1947,197 @@ def test_cast_discovery_toggles_global_setting_rules_and_mdns_helper(saved_runti
     mdns = json.loads((directory / "mdns_repeater").read_text(encoding="utf-8"))
     assert "interface" not in mdns["main"]
     assert state["service_calls"].count("mdns-repeater") == 2
+
+
+def test_general_action_route_applies_trusted_rebind_and_validates(saved_runtime):
+    client, saved, runtime, state, directory = saved_runtime
+    allowlist = directory.parent / "adblock" / "adblock.allowlist"
+    allowlist.parent.mkdir(parents=True, exist_ok=True)
+    allowlist.write_text("# keep\nexpert.example\n", encoding="utf-8")
+    form = {
+        "csrf": "dev",
+        "action": "trusted_rebind_domains",
+        "value": "1",
+    }
+    response = client.post(
+        "/settings/general/action",
+        data=form,
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert response.status_code == 200 and response.json() == {
+        "ok": True,
+        "redirect": "/settings",
+        "message": "Settings saved",
+    }
+    for config in (saved, runtime):
+        assert config["dhcp"]["cfg01411c"]["rebind_domain"] == [
+            "expert.example",
+            "sslip.io",
+            "nip.io",
+        ]
+    assert allowlist.read_text(encoding="utf-8") == "# keep\nexpert.example\nsslip.io\nnip.io\n"
+    assert load().trusted_rebind_domains is True
+    assert state["service_calls"] == ["dnsmasq", "adblock"]
+    state["service_calls"].clear()
+    config_bytes = (directory.parent / "ezui/config.yaml").read_bytes()
+    repeated = client.post(
+        "/settings/general/action",
+        data=form,
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert repeated.status_code == 200 and repeated.json()["ok"] is True
+    assert "message" not in repeated.json()
+    assert state["service_calls"] == []
+    assert (directory.parent / "ezui/config.yaml").read_bytes() == config_bytes
+
+    for data in (
+        {**form, "value": "2"},
+        {**form, "value": ""},
+        {"csrf": "dev", "action": "unknown", "value": "1"},
+    ):
+        before = copy.deepcopy(saved)
+        invalid = client.post(
+            "/settings/general/action",
+            data=data,
+            headers={"X-EZUI-Submit": "1"},
+        )
+        assert invalid.status_code == 400 and invalid.json()["ok"] is False
+        assert saved == before
+        assert state["service_calls"] == []
+
+
+def test_key_action_route_adds_comments_and_deletes_with_confirmation(saved_runtime):
+    client, _saved, _runtime, _state, directory = saved_runtime
+    key_a = _ssh_key_line(b"a" * 32, "a@laptop")
+    key_b = _ssh_key_line(b"b" * 32, "b@desktop")
+    key_c = _ssh_key_line(b"c" * 32, "c@host")
+    path = directory.parent / "dropbear" / "authorized_keys"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"# note\n\n{key_a}\n# {key_b}\nnot a key\n", encoding="utf-8")
+
+    snapshot = sshkeys.snapshot()
+    added = client.post(
+        "/settings/keys/action",
+        data={
+            "csrf": "dev",
+            "action": "add",
+            "version": snapshot.version,
+            "line": f"no-pty {key_c}",
+        },
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert added.status_code == 200 and added.json()["ok"] is True
+    assert len(added.json()["keys"]) == 3
+    assert f"no-pty {key_c}" in path.read_text(encoding="utf-8")
+
+    snapshot = sshkeys.snapshot()
+    index_a = next(
+        line.index for line in snapshot.lines if line.key and line.key.comment == "a@laptop"
+    )
+    commented = client.post(
+        "/settings/keys/action",
+        data={
+            "csrf": "dev",
+            "action": "comment",
+            "index": str(index_a),
+            "fingerprint": snapshot.lines[index_a].key.fingerprint,
+            "version": snapshot.version,
+            "comment": "renamed@host",
+        },
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert commented.status_code == 200 and commented.json()["ok"] is True
+    assert "renamed@host" in path.read_text(encoding="utf-8")
+
+    snapshot = sshkeys.snapshot()
+    index_a = next(
+        line.index for line in snapshot.lines if line.key and line.key.comment == "renamed@host"
+    )
+    deleted = client.post(
+        "/settings/keys/action",
+        data={
+            "csrf": "dev",
+            "action": "delete",
+            "index": str(index_a),
+            "fingerprint": snapshot.lines[index_a].key.fingerprint,
+            "version": snapshot.version,
+        },
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert deleted.status_code == 200 and deleted.json()["ok"] is True
+    snapshot = sshkeys.snapshot()
+    index_c = next(
+        line.index for line in snapshot.lines if line.key and line.key.comment == "c@host"
+    )
+    before = path.read_bytes()
+    unconfirmed = client.post(
+        "/settings/keys/action",
+        data={
+            "csrf": "dev",
+            "action": "delete",
+            "index": str(index_c),
+            "fingerprint": snapshot.lines[index_c].key.fingerprint,
+            "version": snapshot.version,
+        },
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert unconfirmed.status_code == 400 and unconfirmed.json()["ok"] is False
+    assert "Confirm" in unconfirmed.json()["error"]
+    assert path.read_bytes() == before
+    confirmed = client.post(
+        "/settings/keys/action",
+        data={
+            "csrf": "dev",
+            "action": "delete",
+            "index": str(index_c),
+            "fingerprint": snapshot.lines[index_c].key.fingerprint,
+            "version": snapshot.version,
+            "confirm_last": "1",
+        },
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert confirmed.status_code == 200 and confirmed.json()["ok"] is True
+    remaining = path.read_text(encoding="utf-8")
+    assert f"# {key_b}" in remaining and key_c not in remaining
+
+
+def test_adblock_global_flag_action_validates_and_is_idempotent(saved_runtime, monkeypatch):
+    client, saved, runtime, state, directory = saved_runtime
+    monkeypatch.setattr(adblock, "_PENDING", False)
+    monkeypatch.setattr(adblock, "_RESTART_ERROR", "")
+    monkeypatch.setattr(adblock, "_RESTART_CAUSE", None)
+    monkeypatch.setattr(adblock, "_RESTART_SUCCEEDED", False)
+    before = copy.deepcopy(saved)
+    invalid = client.post(
+        "/adblock/global/action",
+        data={"csrf": "dev", "action": "flag", "flag": "unknown", "value": "1"},
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert invalid.status_code == 400 and invalid.json()["ok"] is False
+    assert saved == before
+    missing = client.post(
+        "/adblock/global/action",
+        data={"csrf": "dev", "action": "flag", "flag": "nftforce"},
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert missing.status_code == 400 and missing.json()["ok"] is False
+    flags = {"csrf": "dev", "action": "flag", "flag": "nftforce", "value": "1"}
+    changed = client.post(
+        "/adblock/global/action",
+        data=flags,
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert changed.status_code == 200 and changed.json()["ok"] is True
+    for config in (saved, runtime):
+        assert config["adblock"]["global"]["adb_nftforce"] == "1"
+    assert state["service_calls"] == ["adblock"]
+    state["service_calls"].clear()
+    config_bytes = (directory / "adblock").read_bytes()
+    repeated = client.post(
+        "/adblock/global/action",
+        data=flags,
+        headers={"X-EZUI-Submit": "1"},
+    )
+    assert repeated.status_code == 200 and repeated.json()["ok"] is True
+    assert state["service_calls"] == []
+    assert (directory / "adblock").read_bytes() == config_bytes

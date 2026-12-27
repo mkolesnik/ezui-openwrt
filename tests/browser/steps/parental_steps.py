@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from urllib.parse import urlsplit
 
@@ -40,11 +41,11 @@ def click_add_child_again(ezui: EzuiBrowser) -> None:
 
 @then("one blank child card should appear above the add box")
 def blank_child_above_add(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator("article.card[data-kid-new]").first
+    card = ezui.page.locator('article.card[data-draft-card="child"]').first
     card.wait_for(state="attached")
     order = ezui.page.evaluate(
         """() => {
-          const card = document.querySelector('article.card[data-kid-new]');
+          const card = document.querySelector('article.card[data-draft-card="child"]');
           const add = document.getElementById('add-child');
           if (!card || !add) return false;
           return !!(card.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -55,7 +56,7 @@ def blank_child_above_add(ezui: EzuiBrowser) -> None:
 
 @then("I should be told to save or cancel the open child first")
 def told_save_cancel_child(ezui: EzuiBrowser) -> None:
-    assert ezui.page.locator("article.card[data-kid-new]").count() == 1
+    assert ezui.page.locator('article.card[data-draft-card="child"]').count() == 1
     msg = ezui.page.get_by_text("Save or cancel the new child first", exact=False)
     try:
         msg.wait_for(state="visible", timeout=BROWSER_TIMEOUT_MS)
@@ -63,19 +64,22 @@ def told_save_cancel_child(ezui: EzuiBrowser) -> None:
         raise AssertionError("expected second-add child toast")
 
 
-@then("the new child time table should show its add row")
+@then("the new child time table should show an add time button")
 def new_child_time_add_row(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator("article.card[data-kid-new]").first
+    card = ezui.page.locator('article.card[data-draft-card="child"]').first
     table = card.locator("table.time-table")
     expect(table).to_be_visible()
-    expect(table.locator("tr[data-draft]")).to_be_visible()
+    expect(card.locator(".table-add-bar [data-add-open]")).to_be_visible()
+    expect(table.locator("tr[data-draft]")).to_be_hidden()
     assert card.locator("p.list-empty").filter(has_text="No times").count() == 0
 
 
 @when("I add and remove a time row on the new child")
 def add_remove_time_row(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator("article.card[data-kid-new]").first
+    card = ezui.page.locator('article.card[data-draft-card="child"]').first
+    card.locator(".table-add-bar [data-add-open]").click()
     draft = card.locator("table.time-table tr[data-draft]")
+    expect(draft).to_be_visible()
     draft.locator("button[data-day]").first.click()
     draft.locator("[data-t='sh']").select_option("08")
     draft.locator("[data-t='sm']").select_option("00")
@@ -86,13 +90,14 @@ def add_remove_time_row(ezui: EzuiBrowser) -> None:
     expect(row).to_be_visible()
     row.locator("[data-row-del]").click()
     expect(row).to_have_count(0)
+    expect(card.locator(".table-add-bar [data-add-open]")).to_be_visible()
 
 
 @then("I cancel the open child draft")
 def cancel_child_draft(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator("article.card[data-kid-new]").first
-    card.locator("[data-kid-cancel]").click()
-    assert ezui.page.locator("article.card[data-kid-new]").count() == 0
+    card = ezui.page.locator('article.card[data-draft-card="child"]').first
+    card.locator(".draft-actions [data-draft-cancel]").click()
+    assert ezui.page.locator('article.card[data-draft-card="child"]').count() == 0
 
 
 def _create_child(ezui: EzuiBrowser):
@@ -101,7 +106,7 @@ def _create_child(ezui: EzuiBrowser):
     cards = ezui.page.locator("article.card[id]")
     before = set(cards.evaluate_all("rows => rows.map(row => row.id)"))
     click_add_child(ezui)
-    draft = ezui.page.locator("article.card[data-kid-new]")
+    draft = ezui.page.locator('article.card[data-draft-card="child"]')
     name = f"btestkid {uuid.uuid4().hex[:6]}"
     draft.locator("[data-kid-name-input]").fill(name)
     arm_child_creation(
@@ -112,19 +117,13 @@ def _create_child(ezui: EzuiBrowser):
             "mode": "schedule",
         },
     )
-    with ezui.page.expect_response(
-        lambda r: r.request.method == "POST" and r.url.split("?")[0].endswith("/parental"),
-        timeout=E2E_NETWORK_TIMEOUT_MS,
-    ) as response:
-        draft.locator("[data-kid-save]").click()
-    child_id = (
-        urlsplit(response.value.headers["location"]).path.rsplit("/", 1)[-1]
-        if response.value.status == 303
-        else response.value.json().get("child_id", "")
-    )
-    if child_id:
-        own_child(child_id)
-    assert response.value.status == 303
+    with ezui.page.expect_navigation(wait_until="load", timeout=E2E_NETWORK_TIMEOUT_MS):
+        draft.locator("[data-draft-save]").click()
+    url = urlsplit(ezui.page.url)
+    assert re.fullmatch(r"/parental", url.path)
+    assert re.fullmatch(r"[0-9a-f]{8}", url.fragment)
+    child_id = url.fragment
+    own_child(child_id)
     assert child_id not in before
     ezui._child_name = name
     ezui.page.locator(f'article.card[id="{child_id}"]').wait_for(state="visible")
@@ -146,33 +145,23 @@ def all_children_status_line(ezui: EzuiBrowser) -> None:
     assert status.inner_text().strip()
 
 
-@when("a child card is in view mode")
-def child_card_view_mode(ezui: EzuiBrowser) -> None:
+@when("a saved child card is present")
+def saved_child_card(ezui: EzuiBrowser) -> None:
     open_parental_page(ezui)
     card = _first_child_card(ezui)
-    assert "editing" not in (card.get_attribute("class") or "")
+    assert "immediate" in (card.get_attribute("class") or "")
+    assert "draft-card" not in (card.get_attribute("class") or "")
+    assert card.locator(".draft-actions, [data-draft-save]").count() == 0
 
 
-@when("I click Edit on that child card")
-def edit_that_child_card(ezui: EzuiBrowser) -> None:
-    card = _first_child_card(ezui)
-    card.locator("[data-kid-edit]").click()
-    assert "editing" in (card.get_attribute("class") or "")
-
-
-@then("child schedule editing should be hidden")
-def child_schedule_hidden(ezui: EzuiBrowser) -> None:
-    card = _first_child_card(ezui)
-    panel = card.locator(".kid-edit").first
-    assert panel.evaluate("el => el.classList.contains('hidden')")
-
-
-@then("child schedule editing should be visible")
+@then("child schedule and device controls should be visible directly")
 def child_schedule_visible(ezui: EzuiBrowser) -> None:
     card = _first_child_card(ezui)
     panel = card.locator(".kid-edit").first
-    assert not panel.evaluate("el => el.classList.contains('hidden')")
-    assert card.locator("table.time-table tr[data-draft]").is_visible()
+    expect(panel).to_be_visible()
+    expect(card.locator(".table-add-bar [data-add-open]").first).to_be_visible()
+    expect(card.locator("table[data-kid-devices]")).to_be_attached()
+    expect(card.locator("table[data-pool='other']")).to_be_visible()
 
 
 @when("I create a disposable child with a unique name")
@@ -181,35 +170,31 @@ def create_disposable_child(ezui: EzuiBrowser) -> None:
     _create_child(ezui)
 
 
-def _save_child(ezui: EzuiBrowser, card) -> None:
+def _expect_kid_save(ezui: EzuiBrowser, card):
     child_id = card.get_attribute("id")
-    with ezui.page.expect_navigation(wait_until="load", timeout=E2E_NETWORK_TIMEOUT_MS):
-        with ezui.page.expect_response(
-            lambda r: (
-                r.request.method == "POST" and r.url.split("?")[0].endswith(f"/parental/{child_id}")
-            ),
-            timeout=E2E_NETWORK_TIMEOUT_MS,
-        ) as response:
-            card.locator("[data-kid-save]").click()
-    assert response.value.status == 303
-    ezui.page.locator("#add-child").wait_for(state="visible")
+    return ezui.page.expect_response(
+        lambda r: (
+            r.request.method == "POST" and urlsplit(r.url).path == f"/parental/{child_id}/action"
+        ),
+        timeout=E2E_NETWORK_TIMEOUT_MS,
+    )
 
 
 @when("I add the random-MAC lab device to that child")
 def add_random_mac_device(ezui: EzuiBrowser) -> None:
     ezui.page.reload()
     card = _first_child_card(ezui)
-    card.locator("[data-kid-edit]").click()
     pool = card.locator("table[data-pool='other']")
     row = pool.locator("tr[data-mac='52:54:00:5b:b7:34']").first
     expect(row).to_be_visible()
+    pool_ip = row.get_attribute("data-ip") or ""
+    assert pool_ip
+    expect(row.locator("td").nth(2)).to_have_text(pool_ip)
+    ezui._kid_device_ip = pool_ip
     expect(row.locator("button.warning")).to_be_visible()
-    row.locator("[data-device-add]").click()
-
-
-@when("I save that child card")
-def save_that_child(ezui: EzuiBrowser) -> None:
-    _save_child(ezui, _first_child_card(ezui))
+    with _expect_kid_save(ezui, card) as response:
+        row.locator("[data-device-add]").click()
+    assert response.value.status < 400
 
 
 @then("the child should show the random-MAC device with its MAC and warning")
@@ -218,6 +203,7 @@ def random_mac_device_visible(ezui: EzuiBrowser) -> None:
     row = card.locator("table[data-kid-devices] tr[data-mac='52:54:00:5b:b7:34']")
     expect(row).to_be_visible()
     expect(row.locator("td").nth(1)).to_contain_text("52:54:00:5b:b7:34")
+    expect(row.locator("td").nth(2)).to_have_text(ezui._kid_device_ip)
     warning = row.locator("button.warning")
     expect(warning).to_be_visible()
     warning.click()
@@ -229,48 +215,33 @@ def random_mac_device_visible(ezui: EzuiBrowser) -> None:
 @when("I remove the random-MAC device from the child")
 def remove_random_mac_device(ezui: EzuiBrowser) -> None:
     card = _first_child_card(ezui)
-    card.locator("[data-kid-edit]").click()
     row = card.locator("table[data-kid-devices] tr[data-mac='52:54:00:5b:b7:34']")
-    row.locator("[data-device-del]").click()
+    button = row.locator("[data-device-del]")
+    button.click()
+    assert "armed" in (button.get_attribute("class") or "")
+    with _expect_kid_save(ezui, card) as response:
+        button.click()
+    assert response.value.status < 400
     expect(row).to_have_count(0)
 
 
 @then("the random-MAC device should be in other known devices")
 def random_mac_in_known(ezui: EzuiBrowser) -> None:
     card = _first_child_card(ezui)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-kid-edit]").click()
     pool = card.locator("table[data-pool='other']")
     row = pool.locator("tr[data-mac='52:54:00:5b:b7:34']").first
     expect(row).to_be_visible()
+    expect(row.locator("td").nth(2)).to_have_text(ezui._kid_device_ip)
     expect(row.locator("button.warning")).to_be_visible()
     expect(row.locator("[data-device-add]")).to_be_visible()
 
 
-@when("I cancel the edited child card")
-def cancel_edited_child(ezui: EzuiBrowser) -> None:
+@then("the child should not show the random-MAC device")
+def random_mac_not_assigned(ezui: EzuiBrowser) -> None:
     card = _first_child_card(ezui)
-    card.locator("[data-kid-cancel]").click()
-    assert "editing" not in (card.get_attribute("class") or "")
-
-
-@then("the random-MAC device should not be in other known devices")
-def random_mac_not_in_known(ezui: EzuiBrowser) -> None:
-    card = _first_child_card(ezui)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-kid-edit]").click()
-    pool = card.locator("table[data-pool='other']")
-    row = pool.locator("tr[data-mac='52:54:00:5b:b7:34']")
-    expect(row).to_have_count(0)
-
-
-@then("the child should show no schedule rows")
-def child_no_schedule_rows(ezui: EzuiBrowser) -> None:
-    card = _first_child_card(ezui)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-kid-edit]").click()
-    expect(card.locator("table.time-table tr[data-set]")).to_have_count(0)
-    card.locator("[data-kid-cancel]").click()
+    expect(card.locator("table[data-kid-devices] tr[data-mac='52:54:00:5b:b7:34']")).to_have_count(
+        0
+    )
 
 
 @when("I delete that child card")
@@ -287,12 +258,12 @@ def delete_that_child(ezui: EzuiBrowser) -> None:
 @then("I add a new child draft")
 def add_new_child_draft(ezui: EzuiBrowser) -> None:
     ezui.page.locator("#add-child").click()
-    ezui.page.locator("article[data-kid-new]").wait_for(state="visible")
+    ezui.page.locator('article[data-draft-card="child"]').wait_for(state="visible")
 
 
 @then("the new child should include the random-MAC device")
 def new_child_includes_random(ezui: EzuiBrowser) -> None:
-    card = ezui.page.locator("article[data-kid-new]")
+    card = ezui.page.locator('article[data-draft-card="child"]')
     row = card.locator("table[data-pool='other'] tr[data-mac='52:54:00:5b:b7:34']").first
     expect(row).to_be_visible()
     expect(row.locator("button.warning")).to_be_visible()
@@ -316,28 +287,35 @@ def see_btestkid_card(ezui: EzuiBrowser) -> None:
 @when("I add two schedule rows to that child")
 def add_two_schedule_rows(ezui: EzuiBrowser) -> None:
     card = _first_child_card(ezui)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-kid-edit]").click()
     table = card.locator("table.time-table")
     for day_index, times in enumerate((("08", "00", "09", "00"), ("10", "00", "11", "00"))):
+        card.locator(".table-add-bar [data-add-open]").click()
         draft = table.locator("tr[data-draft]")
+        expect(draft).to_be_visible()
         draft.locator("button[data-day]").nth(day_index).click()
         draft.locator("[data-t='sh']").select_option(times[0])
         draft.locator("[data-t='sm']").select_option(times[1])
         draft.locator("[data-t='eh']").select_option(times[2])
         draft.locator("[data-t='em']").select_option(times[3])
-        draft.locator("[data-row-add]").click()
+        with _expect_kid_save(ezui, card) as response:
+            draft.locator("[data-row-add]").click()
+        assert response.value.status < 400
+        expect(draft).to_be_hidden()
     assert table.locator("tr[data-set]").count() == 2
 
 
 @when("I rename that child")
 def rename_child(ezui: EzuiBrowser) -> None:
     card = _first_child_card(ezui)
-    if "editing" not in (card.get_attribute("class") or ""):
-        card.locator("[data-kid-edit]").click()
+    card.locator("[data-kid-name]").click()
+    input = card.locator("[data-kid-name-input]")
+    expect(input).to_be_visible()
     ezui._child_name = f"{ezui._child_name} renamed 🦊"
-    card.locator("[data-kid-name-input]").fill(ezui._child_name)
-    _save_child(ezui, card)
+    input.fill(ezui._child_name)
+    with _expect_kid_save(ezui, card) as response:
+        input.press("Enter")
+    assert response.value.status < 400
+    expect(card.locator("[data-kid-name]")).to_have_text(ezui._child_name)
 
 
 @then("the renamed child should keep its device and schedule")
@@ -357,7 +335,6 @@ def renamed_child_keeps_policy(ezui: EzuiBrowser) -> None:
 @then("the child should show two saved schedule rows")
 def saved_schedule_rows(ezui: EzuiBrowser) -> None:
     card = _first_child_card(ezui)
-    card.locator("[data-kid-edit]").click()
     rows = card.locator("table.time-table tr[data-set]")
     expect(rows).to_have_count(2)
     text = " ".join(rows.all_inner_texts())

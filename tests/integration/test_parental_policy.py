@@ -31,6 +31,29 @@ def _connections(ip, gateway):
     return set(re.findall(r"\bid=(\d+)", result.stdout))
 
 
+def _schedule_form(
+    action: str,
+    days: list[int],
+    start: str,
+    end: str,
+    *,
+    old_days: list[int] | None = None,
+    old_start: str = "",
+    old_end: str = "",
+) -> list[tuple[str, str]]:
+    form = [
+        ("csrf", "dev"),
+        ("action", action),
+        ("start", start),
+        ("end", end),
+    ]
+    form.extend(("days", str(day)) for day in days)
+    if old_days is not None:
+        form.extend(("old_days", str(day)) for day in old_days)
+        form.extend([("old_start", old_start), ("old_end", old_end)])
+    return form
+
+
 def _child_json(identity):
     return json.loads(
         _python(
@@ -158,7 +181,7 @@ print(json.dumps({'gateway':gateway,'wan_device':wan_device,'clients':clients}))
             },
         )
         status, location, text = http.open("/parental", form, follow=False)
-        identity = location.rstrip("/").split("/")[-1] if status == 303 else ""
+        identity = location.rsplit("#", 1)[-1] if status == 303 and "#" in location else ""
         if re.fullmatch(r"[0-9a-f]{8}", identity):
             lab_router.own_child(identity)
         assert status == 303 and re.fullmatch(r"[0-9a-f]{8}", identity)
@@ -168,6 +191,7 @@ print(json.dumps({'gateway':gateway,'wan_device':wan_device,'clients':clients}))
         while time.monotonic() < deadline:
             assert _probe("ezui-kid", gateway)
             time.sleep(1)
+        current_window = ["00:00", "24:00"]
         for window, uci_ranges, nft_ranges in [
             (
                 ["06:00", "18:00"],
@@ -180,10 +204,20 @@ print(json.dumps({'gateway':gateway,'wan_device':wan_device,'clients':clients}))
                 {("07:00", "16:59:59")},
             ),
         ]:
-            form["schedule_json"] = json.dumps(
-                [{"days": [0, 1, 2, 3, 4, 5, 6], "start": window[0], "end": window[1]}]
+            http.post(
+                f"/parental/{identity}/action",
+                _schedule_form(
+                    "schedule_edit",
+                    list(range(7)),
+                    window[0],
+                    window[1],
+                    old_days=list(range(7)),
+                    old_start=current_window[0],
+                    old_end=current_window[1],
+                ),
+                headers={"X-EZUI-Submit": "1"},
             )
-            http.post(f"/parental/{identity}", form)
+            current_window = list(window)
             saved_window = _child_json(identity)
             assert saved_window["mode"] == "schedule"
             assert saved_window["schedule"] == {str(day): [window] for day in range(7)}
@@ -202,14 +236,29 @@ print(json.dumps({'gateway':gateway,'wan_device':wan_device,'clients':clients}))
                 for body in sections
             )
             _assert_compiled_policy(name, client["mac"], nft_ranges, facts["wan_device"])
-        form["schedule_json"] = json.dumps(rows)
-        http.post(f"/parental/{identity}", form)
+        http.post(
+            f"/parental/{identity}/action",
+            _schedule_form(
+                "schedule_edit",
+                list(range(7)),
+                "00:00",
+                "24:00",
+                old_days=list(range(7)),
+                old_start=current_window[0],
+                old_end=current_window[1],
+            ),
+            headers={"X-EZUI-Submit": "1"},
+        )
+        current_window = ["00:00", "24:00"]
         assert _probe("ezui-kid", gateway) and _probe("ezui-iot", gateway)
         old = _connections(client["ip"], gateway)
         unrelated = _connections(other["ip"], gateway)
         assert old and unrelated, "successful echo probes must leave tracked flows"
-        form["schedule_json"] = "[]"
-        http.post(f"/parental/{identity}", form)
+        http.post(
+            f"/parental/{identity}/action",
+            _schedule_form("schedule_delete", list(range(7)), "00:00", "24:00"),
+            headers={"X-EZUI-Submit": "1"},
+        )
         saved = _child_json(identity)
         assert saved["schedule"] == {}
         assert saved["mode"] == "schedule" and saved["devices"][0]["mac"] == client["mac"]
@@ -219,8 +268,11 @@ print(json.dumps({'gateway':gateway,'wan_device':wan_device,'clients':clients}))
         assert not old.intersection(_connections(client["ip"], gateway))
         assert unrelated.issubset(_connections(other["ip"], gateway))
         assert not _probe("ezui-kid", gateway) and _probe("ezui-iot", gateway)
-        form["schedule_json"] = json.dumps(rows)
-        http.post(f"/parental/{identity}", form)
+        http.post(
+            f"/parental/{identity}/action",
+            _schedule_form("schedule_add", list(range(7)), "00:00", "24:00"),
+            headers={"X-EZUI-Submit": "1"},
+        )
         sections = lab_router.uci_sections("firewall")
         allow = [
             body
@@ -244,8 +296,16 @@ print(json.dumps({'gateway':gateway,'wan_device':wan_device,'clients':clients}))
             if key.startswith(f"ezui_pc_schedule_{identity}_")
         )
         assert not _probe("ezui-kid", gateway)
-        form.update(schedule_json="[]", name=name + " edit")
-        http.post(f"/parental/{identity}", form)
+        http.post(
+            f"/parental/{identity}/action",
+            _schedule_form("schedule_delete", list(range(7)), "00:00", "24:00"),
+            headers={"X-EZUI-Submit": "1"},
+        )
+        http.post(
+            f"/parental/{identity}/action",
+            {"csrf": "dev", "action": "name", "name": name + " edit"},
+            headers={"X-EZUI-Submit": "1"},
+        )
         http.post("/parental/mode", {"csrf": "dev", "ids": identity, "mode": "allow"})
         assert _probe("ezui-kid", gateway)
         assert (

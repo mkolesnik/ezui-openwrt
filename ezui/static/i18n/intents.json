@@ -296,12 +296,6 @@
     "constraints": []
   },
   {
-    "key": "dashboard.down_up",
-    "role": "table_header",
-    "meaning": "Down / Up",
-    "constraints": []
-  },
-  {
     "key": "dashboard.pin_ip",
     "role": "action",
     "meaning": "Pin IP",
@@ -315,6 +309,14 @@
     "meaning": "Unpin IP",
     "constraints": [
       "aria_label"
+    ]
+  },
+  {
+    "key": "dashboard.unpin_confirm",
+    "role": "message",
+    "meaning": "Click Unpin IP again to unpin {name}.",
+    "constraints": [
+      "keep_placeholder:{name}"
     ]
   },
   {
@@ -837,6 +839,12 @@
     "constraints": []
   },
   {
+    "key": "network.port_required",
+    "role": "message",
+    "meaning": "Choose a port",
+    "constraints": []
+  },
+  {
     "key": "network.port_tagged_untagged",
     "role": "message",
     "meaning": "Port cannot be both tagged and untagged",
@@ -965,12 +973,6 @@
     ]
   },
   {
-    "key": "validation.ip",
-    "role": "message",
-    "meaning": "Enter a complete IP address",
-    "constraints": []
-  },
-  {
     "key": "validation.mac",
     "role": "message",
     "meaning": "6 pairs of hexadecimal digits, e.g. 12:34:56:AB:CD:EF",
@@ -982,38 +984,6 @@
     "key": "validation.ports",
     "role": "message",
     "meaning": "Ports are 1 to 65535",
-    "constraints": []
-  },
-  {
-    "key": "validation.kid_name",
-    "role": "message",
-    "meaning": "Use up to 32 characters without line breaks",
-    "constraints": []
-  },
-  {
-    "key": "validation.hostname",
-    "role": "message",
-    "meaning": "Use letters, numbers, and hyphens",
-    "constraints": []
-  },
-  {
-    "key": "validation.display_name",
-    "role": "message",
-    "meaning": "Use up to 122 bytes without line breaks",
-    "constraints": []
-  },
-  {
-    "key": "validation.check",
-    "role": "message",
-    "meaning": "Check {label}",
-    "constraints": [
-      "keep_placeholder:{label}"
-    ]
-  },
-  {
-    "key": "validation.entry",
-    "role": "message",
-    "meaning": "Enter a complete value",
     "constraints": []
   },
   {
@@ -1740,12 +1710,6 @@
     "key": "table.domain",
     "role": "table_header",
     "meaning": "Domain",
-    "constraints": []
-  },
-  {
-    "key": "firewall.tap_edit",
-    "role": "message",
-    "meaning": "Tap Edit to add or change rules",
     "constraints": []
   },
   {
@@ -2659,13 +2623,13 @@
   {
     "key": "parental.save_failed",
     "role": "message",
-    "meaning": "Could not save this child. Retry Save.",
+    "meaning": "Could not save this child. Try again.",
     "constraints": []
   },
   {
     "key": "parental.save_connection_failed",
     "role": "message",
-    "meaning": "Could not save this child. Check the connection and retry Save.",
+    "meaning": "Could not save this child. Check the connection and try again.",
     "constraints": []
   },
   {
@@ -2683,7 +2647,7 @@
   {
     "key": "parental.saved_not_applied",
     "role": "message",
-    "meaning": "Child saved, but its restrictions could not be applied. Retry Save.",
+    "meaning": "Child saved, but its restrictions could not be applied. Try again.",
     "constraints": []
   },
   {
@@ -2921,18 +2885,6 @@
     "constraints": []
   },
   {
-    "key": "settings.key_timer_until",
-    "role": "label",
-    "meaning": "Temporary access ends",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_timer_none",
-    "role": "option",
-    "meaning": "No timer",
-    "constraints": []
-  },
-  {
     "key": "settings.key_timer_remove",
     "role": "option",
     "meaning": "Remove timer",
@@ -2974,72 +2926,6 @@
     "key": "settings.key_last_delete_confirm",
     "role": "message",
     "meaning": "That is the last enabled key. Click Delete again to remove it.",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_1h",
-    "role": "option",
-    "meaning": "1 hour",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_4h",
-    "role": "option",
-    "meaning": "4 hours",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_8h",
-    "role": "option",
-    "meaning": "8 hours",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_12h",
-    "role": "option",
-    "meaning": "12 hours",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_1d",
-    "role": "option",
-    "meaning": "1 day",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_2d",
-    "role": "option",
-    "meaning": "2 days",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_3d",
-    "role": "option",
-    "meaning": "3 days",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_4d",
-    "role": "option",
-    "meaning": "4 days",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_5d",
-    "role": "option",
-    "meaning": "5 days",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_6d",
-    "role": "option",
-    "meaning": "6 days",
-    "constraints": []
-  },
-  {
-    "key": "settings.key_expiry_7d",
-    "role": "option",
-    "meaning": "7 days",
     "constraints": []
   },
   {
@@ -3271,21 +3157,9 @@
     "constraints": []
   },
   {
-    "key": "settings.synced_time",
-    "role": "message",
-    "meaning": "Synced time and timezone from this browser. Save to keep the change.",
-    "constraints": []
-  },
-  {
     "key": "settings.timezone_missing",
     "role": "message",
-    "meaning": "Browser timezone is not in the router catalog. Week start updated; pick a timezone and Save.",
-    "constraints": []
-  },
-  {
-    "key": "settings.applying",
-    "role": "message",
-    "meaning": "Applying current saved settings, please wait",
+    "meaning": "Browser timezone is not in the router list. Pick one below.",
     "constraints": []
   },
   {
@@ -3639,14 +3513,6 @@
     "constraints": []
   },
   {
-    "key": "common.changes_not_saved",
-    "role": "message",
-    "meaning": "Changes not saved. {detail}. Inspect UCI state over SSH before retrying Save.",
-    "constraints": [
-      "keep_placeholder:{detail}"
-    ]
-  },
-  {
     "key": "common.application_saved_failed",
     "role": "message",
     "meaning": "Configuration saved, but {name} failed. Retry application of current saved settings.",
@@ -3677,7 +3543,7 @@
   {
     "key": "parental.mode_saved_not_applied",
     "role": "message",
-    "meaning": "Mode saved, but its restrictions could not be applied. Retry Save.",
+    "meaning": "Mode saved, but its restrictions could not be applied. Try again.",
     "constraints": []
   },
   {
@@ -3918,18 +3784,6 @@
     "constraints": []
   },
   {
-    "key": "settings.ssh_timer_will_clear",
-    "role": "status",
-    "meaning": "The timer will be removed when you save.",
-    "constraints": []
-  },
-  {
-    "key": "settings.ssh_setting_timer_enables",
-    "role": "help",
-    "meaning": "Setting a timer also enables this key.",
-    "constraints": []
-  },
-  {
     "key": "settings.ssh_only_key_timer_warning",
     "role": "warning",
     "meaning": "This is your only enabled key; when the timer fires, SSH key login stops until you re-enable it here.",
@@ -3974,7 +3828,7 @@
   {
     "key": "settings.ssh_start_timer",
     "role": "aria",
-    "meaning": "Start timer",
+    "meaning": "Enable",
     "constraints": []
   },
   {
@@ -4478,9 +4332,9 @@
     "constraints": []
   },
   {
-    "key": "update.next_auto_check",
+    "key": "update.auto_update_on",
     "role": "message",
-    "meaning": "Next automatic check: {time}",
+    "meaning": "Auto update on: {time}",
     "constraints": []
   },
   {
@@ -4619,6 +4473,60 @@
     "key": "update.ezui_updated",
     "role": "message",
     "meaning": "EZUI updated to v{version}.",
+    "constraints": []
+  },
+  {
+    "key": "firewall.add_rule",
+    "role": "button",
+    "meaning": "Add rule",
+    "constraints": []
+  },
+  {
+    "key": "firewall.add_forward",
+    "role": "button",
+    "meaning": "Add port forward",
+    "constraints": []
+  },
+  {
+    "key": "parental.add_time",
+    "role": "button",
+    "meaning": "Add time",
+    "constraints": []
+  },
+  {
+    "key": "parental.rename_hint",
+    "role": "button",
+    "meaning": "Click to rename",
+    "constraints": []
+  },
+  {
+    "key": "adblock.add_allow",
+    "role": "button",
+    "meaning": "Add allowed domain",
+    "constraints": []
+  },
+  {
+    "key": "adblock.add_block",
+    "role": "button",
+    "meaning": "Add blocked domain",
+    "constraints": []
+  },
+  {
+    "key": "settings.change_password",
+    "role": "button",
+    "meaning": "Change password",
+    "constraints": []
+  },
+  {
+    "key": "network.add_pinned_ip",
+    "role": "action",
+    "meaning": "Pin custom IP",
+    "constraints": []
+  },
+  {
+    "key": "network.ports_remove_confirm",
+    "role": "message",
+    "meaning": "Click Save again to remove connected ports. Devices on those ports will lose their connection.",
     "constraints": []
   }
 ]

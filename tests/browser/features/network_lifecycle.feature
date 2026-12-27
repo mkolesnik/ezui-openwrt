@@ -6,7 +6,7 @@ Feature: Add, update, and delete networks
   Scenario: Only one blank network can be open
     When I open the network page
     And I click Add network
-    Then one blank editing card should appear above the add box
+    Then one blank draft card should appear above the add box
     When I click Add network again
     Then I should be told to save or cancel the open network first
     And I cancel the open network draft

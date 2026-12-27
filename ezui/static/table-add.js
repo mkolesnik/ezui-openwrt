@@ -30,12 +30,248 @@ function showRowToast(message) {
   window.toast(message);
 }
 
+function firewallRuleKind(table) {
+  const kind = firewallEditKind(table);
+  if (kind === "net") return "zone";
+  if (kind === "global" || kind === "device") return kind;
+  return "";
+}
+
+function ruleRowFields(row, kind) {
+  const targetBox = row.querySelector('input[data-f="target"]');
+  const target =
+    row.dataset.target || (targetBox?.checked ? "ACCEPT" : "REJECT");
+  const fields = {
+    section: row.dataset.section || "",
+    name: row.dataset.ruleName || row.children[0]?.textContent.trim() || "",
+    target,
+    dest_port: row.dataset.destPort || "",
+  };
+  if (kind === "zone") {
+    fields.src_ip = row.dataset.srcIp || "";
+    fields.dest = row.dataset.ruleDest || "";
+    fields.dest_ip = row.dataset.destIp || "";
+  } else if (kind === "global") {
+    fields.src = row.dataset.ruleSrc || "*";
+    fields.dest = row.dataset.ruleDest || "*";
+  } else {
+    fields.src = row.dataset.ruleSrc || "*";
+    fields.dest = row.dataset.ruleDest || "*";
+    fields.src_ip = row.dataset.srcIp || "";
+    fields.dest_ip = row.dataset.destIp || "";
+    fields.src_mac = row.dataset.srcMac || "";
+  }
+  return fields;
+}
+
+function forwardRowFields(row) {
+  const ip =
+    row.dataset.destIp ||
+    row.dataset.device?.split(" ")[0] ||
+    row.children[1]?.textContent?.trim().split(" ")[0] ||
+    "";
+  return {
+    section: row.dataset.section || "",
+    name: row.dataset.name || row.children[0]?.textContent?.trim() || "",
+    dest_ip: ip,
+    src_dport: row.dataset.srcDport || row.children[2]?.textContent?.trim() || "",
+    dest_port: row.dataset.destPort || row.children[3]?.textContent?.trim() || "",
+    proto: row.dataset.proto || "",
+  };
+}
+
+function isFirewallForm(form) {
+  if (!form || !form.matches("form.card")) return false;
+  if (form.id === "global-rules" || form.id === "device-rules") return true;
+  return (form.getAttribute("action") || "").includes("/firewall/zones/");
+}
+
+function submitCardAction(form, endpoint, fields, options = {}) {
+  if (!form || typeof window.submitAction !== "function") return null;
+  return window.submitAction(form, endpoint, fields, {
+    waitMessage: form.dataset.waitSave || t("common.saving_changes"),
+    refresh: true,
+    syncCards: isFirewallForm(form),
+    onFailure: window.actionFailureRefresh?.(form),
+    ...options,
+  });
+}
+
+function submitRuleRowAction(table, op, row) {
+  const form = table.closest("form");
+  const kind = firewallRuleKind(table);
+  if (!form || !kind || !row) return null;
+  const endpoint =
+    kind === "zone" ? form.getAttribute("action") : "/firewall/rules/action";
+  return submitCardAction(form, endpoint, {
+    action: `rule_${op}`,
+    ...(kind === "zone" ? {} : { kind }),
+    ...ruleRowFields(row, kind),
+  });
+}
+
+function submitForwardAction(row, op) {
+  const table = row?.closest("table");
+  const form = table?.closest("form");
+  if (!form || !row) return null;
+  return submitCardAction(form, "/firewall/forwards/action", {
+    action: op,
+    ...forwardRowFields(row),
+  });
+}
+
+function submitRowDelete(form, table, row) {
+  if (!row || !form) return;
+  let endpoint = "";
+  let fields = {};
+  if (table.dataset.kind === "domain") {
+    endpoint = form.getAttribute("action") || "";
+    fields = { action: "delete", domain: row.children[0]?.textContent.trim() || "" };
+  } else if (table.id === "ports") {
+    endpoint = "/firewall/forwards/action";
+    fields = { action: "delete", section: row.dataset.section || "" };
+  } else {
+    const kind = firewallRuleKind(table);
+    endpoint = kind === "zone" ? form.getAttribute("action") || "" : "/firewall/rules/action";
+    fields = {
+      action: "rule_delete",
+      section: row.dataset.section || "",
+      ...(kind && kind !== "zone" ? { kind } : {}),
+    };
+  }
+  row.classList.add("row-pending");
+  row.inert = true;
+  const restore = () => {
+    if (!row.isConnected) return;
+    row.classList.remove("row-pending");
+    row.inert = false;
+  };
+  const pending = submitCardAction(form, endpoint, fields, {
+    beforeRefresh: () => {
+      const others = table.querySelectorAll(
+        "tr[data-set]:not(.row-pending):not(.row-leaving)",
+      );
+      const editing = table.querySelector(
+        "tr[data-draft]:not([hidden]), tr[data-more]:not([hidden]), tr[data-editing]",
+      );
+      if (!others.length && !editing) {
+        if (window.removeLastRow) window.removeLastRow(table, row);
+        else row.remove();
+        return;
+      }
+      if (window.removeRow) window.removeRow(row);
+      else row.remove();
+    },
+  });
+  if (pending && typeof pending.then === "function") {
+    pending.then((ok) => {
+      if (!ok) restore();
+    }, restore);
+  } else if (pending === null) {
+    restore();
+  }
+}
+
+function resetDraftRow(table, draft) {
+  if (!draft) return;
+  if (table.matches(".time-table")) {
+    if (typeof window.resetTimeDraft === "function") window.resetTimeDraft(table);
+    return;
+  }
+  draft.querySelectorAll("input").forEach((field) => {
+    field.classList.remove("bad");
+    delete field.dataset.edited;
+    if (field.type === "checkbox") {
+      field.checked = false;
+      return;
+    }
+    field.value = "";
+  });
+  draft.querySelectorAll("select").forEach((select) => {
+    select.classList.remove("bad");
+    const reject = [...select.options].find((option) => option.value === "REJECT");
+    select.selectedIndex = reject ? reject.index : 0;
+    delete select.dataset.keep;
+  });
+  if (table.id === "ports") {
+    const tcp = draft.querySelector("[data-tcp]");
+    const udp = draft.querySelector("[data-udp]");
+    if (tcp) tcp.checked = true;
+    if (udp) udp.checked = false;
+    const preset = draft.querySelector("[data-redir-preset]");
+    if (preset) preset.selectedIndex = 0;
+    const nameInput = draft.querySelector("[data-redir-name]");
+    if (nameInput) {
+      nameInput.value = "";
+      nameInput.classList.add("hidden");
+      nameInput.classList.remove("bad");
+    }
+  }
+}
+
+function closeDraft(table, draft, options = {}) {
+  if (!table || !draft) return;
+  const block = table.closest(".table-block");
+  const target = block || table;
+  const apply = () => {
+    resetDraftRow(table, draft);
+    draft.hidden = true;
+    const bar = block?.querySelector(".table-add-bar");
+    if (bar) bar.hidden = false;
+    block
+      ?.querySelectorAll("[data-add-open], [data-fixed-add-open]")
+      .forEach((open) => {
+        open.hidden = false;
+      });
+    if (typeof window.syncEmptyLists === "function") window.syncEmptyLists();
+    else table.classList.remove("is-empty");
+  };
+  if (options.entering?.length && options.crossFade !== undefined) {
+    apply();
+    if (options.crossFade) window.playDraftCrossFade?.(options.crossFade, options.entering[0]);
+    return;
+  }
+  if (window.animateEdit) window.animateEdit(target, apply);
+  else apply();
+}
+window.closeDraft = closeDraft;
+
+document.addEventListener("click", (event) => {
+  const open = event.target.closest("[data-add-open]");
+  if (open) {
+    const block = open.closest(".table-block");
+    const table = block?.querySelector("table");
+    const draft = table?.querySelector("tr[data-draft], tr[data-more]");
+    if (!table || !draft) return;
+    const target = block || table;
+    const apply = () => {
+      draft.hidden = false;
+      const bar = open.closest(".table-add-bar");
+      if (bar) bar.hidden = true;
+      else open.hidden = true;
+      if (typeof window.syncEmptyLists === "function") window.syncEmptyLists();
+      else table.classList.remove("is-empty");
+      draft.querySelector("input, select, button")?.focus();
+    };
+    if (window.animateEdit) window.animateEdit(target, apply);
+    else apply();
+    return;
+  }
+  const cancel = event.target.closest("[data-draft-cancel]");
+  if (cancel) {
+    const table = cancel.closest("table");
+    const draft = cancel.closest("tr[data-draft], tr[data-more]");
+    if (!table || !draft) return;
+    closeDraft(table, draft);
+  }
+});
+
 function htmlPortOk(input) {
   const raw = String(input?.value ?? "");
   return raw.trim() ? portOk(raw.trim()) : raw === "";
 }
 
-function draftCells(draft, optional) {
+function draftCells(draft) {
   return [...draft.querySelectorAll("td")].slice(0, -1).map((cell, index) => {
     const fields = [...cell.querySelectorAll("input, select")];
     if (!fields.length) return cell.textContent.trim();
@@ -150,9 +386,8 @@ function targetValue(value) {
   return String(value || "").trim().toUpperCase() === "ACCEPT" ? "ACCEPT" : "REJECT";
 }
 
-function allowToggleHtml(allow, draft = false) {
-  const live = draft ? "" : " data-live disabled";
-  return `<span class="proto allow-toggle"><label class="mode"><span class="switch"><input type="checkbox" data-f="target"${live}${allow ? " checked" : ""}><i></i></span><span class="toggle-label">${t("common.allow")}</span></label></span>`;
+function allowToggleHtml(allow) {
+  return `<span class="proto allow-toggle"><label class="mode"><span class="switch"><input type="checkbox" data-f="target"${allow ? " checked" : ""}><i></i></span><span class="toggle-label">${t("common.allow")}</span></label></span>`;
 }
 
 function setAllowCell(cell, target) {
@@ -283,6 +518,11 @@ function ruleTargetIndex(table) {
 }
 
 function paintRuleRow(table, shown) {
+  const draft = table.querySelector("tr[data-draft], tr[data-more]");
+  const crossFade =
+    draft && window.prepareDraftCrossFade
+      ? window.prepareDraftCrossFade(table, draft)
+      : undefined;
   const row = document.createElement("tr");
   row.dataset.set = "";
   const formId = table.closest("form")?.id || "";
@@ -300,23 +540,11 @@ function paintRuleRow(table, shown) {
   if (table.dataset.rules === "net") stampZoneRuleRow(row, table, shown);
   else if (formId === "device-rules") stampDeviceRuleRow(row, shown);
   else if (formId === "global-rules") stampGlobalRuleRow(row, shown);
-  const draft = table.querySelector("tr[data-draft], tr[data-more]");
   draft?.before(row);
   labelHeads(table);
   markMarquees(row);
-  if (draft) {
-    draft.querySelectorAll("input").forEach((input) => {
-      if (input.type === "checkbox") {
-        input.checked = false;
-        return;
-      }
-      input.value = "";
-      delete input.dataset.edited;
-    });
-    draft.querySelectorAll("select").forEach((select) => {
-      select.selectedIndex = 0;
-    });
-  }
+  if (draft) closeDraft(table, draft, { crossFade, entering: [row] });
+  return row;
 }
 
 function isWanRuleTable(table) {
@@ -726,27 +954,6 @@ function commitDeviceRuleEdit(row) {
   return true;
 }
 
-function commitOpenFirewallRows(form) {
-  const open = [...form.querySelectorAll("tr")].filter(
-    (row) =>
-      row.querySelector("[data-row-cancel]") &&
-      !row.hasAttribute("data-draft") &&
-      !row.hasAttribute("data-more"),
-  );
-  for (const row of open) {
-    const table = row.closest("table");
-    const kind = firewallEditKind(table);
-    let ok = true;
-    if (kind === "net") ok = commitNetRuleEdit(row, table);
-    else if (kind === "global") ok = commitGlobalRuleEdit(row);
-    else if (kind === "device") ok = commitDeviceRuleEdit(row);
-    else if (kind === "port") ok = commitPortEdit(row);
-    if (!ok) return false;
-  }
-  return true;
-}
-window.commitOpenFirewallRows = commitOpenFirewallRows;
-
 function commitNetRuleEdit(row, table) {
   const name = row.children[0].querySelector("input")?.value.trim() || "";
   if (!name) {
@@ -849,38 +1056,11 @@ function checkDup(table, cells, optional) {
   });
 }
 
-function domainFromRow(row) {
-  const field = row.children[0]?.querySelector("input, select, textarea");
-  if (field) return (row.dataset.domain || "").trim();
-  return row.children[0].textContent.trim();
-}
-
-function collectDomainForm(form, table) {
-  form.querySelectorAll("input[name='domains'], input[name='domains_save']").forEach((el) => el.remove());
-  const marker = document.createElement("input");
-  marker.type = "hidden";
-  marker.name = "domains_save";
-  marker.value = "1";
-  form.append(marker);
-  [...table.querySelectorAll("tr[data-set]")].forEach((row) => {
-    const name = domainFromRow(row);
-    if (!name) return;
-    const hidden = document.createElement("input");
-    hidden.type = "hidden";
-    hidden.name = "domains";
-    hidden.value = name;
-    form.append(hidden);
-  });
-}
-
-function packDomains(form) {
-  const table = form?.querySelector("table[data-kind='domain']");
-  if (table) collectDomainForm(form, table);
-}
-window.packDomains = packDomains;
-
-document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
-  const form = table.closest("form");
+function initTableAdd(root = document) {
+  root.querySelectorAll("table[data-add], table#ports").forEach((table) => {
+    if (table.dataset.tableAddBound === "1") return;
+    table.dataset.tableAddBound = "1";
+    const form = table.closest("form");
   if (table.dataset.kind === "domain" && form) {
     table.querySelectorAll("tr[data-set]").forEach((row) => {
       const cell = row.children[row.children.length - 1];
@@ -889,16 +1069,21 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       }
     });
     table.addEventListener("click", (event) => {
+      if (form.dataset.submitting === "1" || form.dataset.applicationPending) return;
       const edit = event.target.closest("[data-row-edit]");
       if (edit) {
         const row = edit.closest("tr");
         const text = row.children[0].textContent.trim();
-        row.dataset.domain = text;
-        row.children[0].innerHTML =
-          '<input value="" placeholder="example.com" autocapitalize="off" spellcheck="false" maxlength="253">';
-        row.children[0].querySelector("input").value = text;
-        row.children[1].innerHTML = rowEditButtons();
-        row.children[0].querySelector("input").focus();
+        const apply = () => {
+          row.dataset.domain = text;
+          row.children[0].innerHTML =
+            '<input value="" placeholder="example.com" autocapitalize="off" spellcheck="false" maxlength="253">';
+          row.children[0].querySelector("input").value = text;
+          row.children[1].innerHTML = rowEditButtons();
+          row.children[0].querySelector("input").focus();
+        };
+        if (window.animateEdit) window.animateEdit(row, apply, { height: false });
+        else apply();
         return;
       }
       const save = event.target.closest("[data-row-save]");
@@ -924,23 +1109,43 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
           showRowToast(table.dataset.dupmsg || t("table.domain_duplicate"));
           return;
         }
-        delete row.dataset.domain;
-        row.children[0].textContent = name;
-        row.children[1].innerHTML = rowViewButtons();
+        const oldName = row.dataset.domain || row.children[0].textContent.trim();
+        const apply = () => {
+          delete row.dataset.domain;
+          row.children[0].textContent = name;
+          row.children[1].innerHTML = rowViewButtons();
+        };
+        if (window.animateEdit) window.animateEdit(row, apply, { height: false });
+        else apply();
+        submitCardAction(form, form.getAttribute("action"), {
+          action: "edit",
+          old: oldName,
+          domain: name,
+        });
         return;
       }
       const rowCancel = event.target.closest("[data-row-cancel]");
       if (rowCancel) {
         const row = rowCancel.closest("tr");
-        row.children[0].textContent = row.dataset.domain || "";
-        delete row.dataset.domain;
-        row.children[1].innerHTML = rowViewButtons();
+        const apply = () => {
+          row.children[0].textContent = row.dataset.domain || "";
+          delete row.dataset.domain;
+          row.children[1].innerHTML = rowViewButtons();
+        };
+        if (window.animateEdit) window.animateEdit(row, apply, { height: false });
+        else apply();
         return;
       }
       const remove = event.target.closest("[data-row-del]");
       if (remove) {
         const row = remove.closest("tr");
-        confirmDelete(remove, () => row.remove(), row.children[0].textContent.trim() || t("common.this_item"));
+        confirmDelete(
+          remove,
+          () => {
+            submitRowDelete(form, table, row);
+          },
+          row.children[0].textContent.trim() || t("common.this_item"),
+        );
         return;
       }
       const add = event.target.closest("[data-row-add]");
@@ -963,18 +1168,60 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
         showRowToast(table.dataset.dupmsg || t("table.domain_duplicate"));
         return;
       }
+      const crossFade =
+        window.prepareDraftCrossFade ? window.prepareDraftCrossFade(table, draft) : undefined;
       const row = document.createElement("tr");
       row.dataset.set = "";
       row.innerHTML = `<td data-h="${t('table.domain')}"></td><td>${rowViewButtons()}</td>`;
       row.children[0].textContent = name;
       draft.before(row);
       table.querySelector("[data-empty]")?.remove();
-      field.value = "";
+      closeDraft(table, draft, { crossFade, entering: [row] });
+      submitCardAction(form, form.getAttribute("action"), { action: "add", domain: name });
     });
     return;
   }
   if (!table.hasAttribute("data-add") && table.id !== "ports") return;
+  table.addEventListener("change", (event) => {
+    if (!form || form.dataset.submitting === "1" || form.dataset.applicationPending) return;
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    if (target.matches('tr[data-set] input[data-f="target"]')) {
+      const row = target.closest("tr[data-set]");
+      const kind = firewallRuleKind(table);
+      if (!row || !kind || row.dataset.editing !== undefined) return;
+      const value = target.checked ? "ACCEPT" : "REJECT";
+      row.dataset.target = value;
+      const endpoint = kind === "zone" ? form.getAttribute("action") : "/firewall/rules/action";
+      submitCardAction(form, endpoint, {
+        action: "rule_allow",
+        section: row.dataset.section || "",
+        target: value,
+        ...(kind === "zone" ? {} : { kind }),
+      });
+      return;
+    }
+    if (table.id === "ports" && target.matches("tr[data-set] [data-tcp], tr[data-set] [data-udp]")) {
+      const row = target.closest("tr[data-set]");
+      const tcp = row?.querySelector("[data-tcp]");
+      const udp = row?.querySelector("[data-udp]");
+      if (!row || row.dataset.editing !== undefined) return;
+      if (!tcp?.checked && !udp?.checked) {
+        target.checked = true;
+        window.toast(t("table.protocol_required"));
+        return;
+      }
+      const proto = protoValue(!!tcp?.checked, !!udp?.checked);
+      row.dataset.proto = proto;
+      submitCardAction(form, "/firewall/forwards/action", {
+        action: "protocol",
+        section: row.dataset.section || "",
+        proto,
+      });
+    }
+  });
   table.addEventListener("click", (event) => {
+    if (form?.dataset.submitting === "1" || form?.dataset.applicationPending) return;
     const rowOp = (selector, op) => {
       const button = event.target.closest(selector);
       if (!button) return false;
@@ -995,7 +1242,12 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
         port: { begin: beginPortEdit, commit: commitPortEdit, restore: restorePortEdit },
       }[kind]?.[op];
       if (!row || !fn) return false;
-      fn(row, table);
+      const applied = window.animateEdit
+        ? window.animateEdit(row, () => fn(row, table), { height: false })
+        : fn(row, table);
+      if (op === "commit" && applied === false) return true;
+      if (op === "commit" && kind === "port") submitForwardAction(row, "edit");
+      else if (op === "commit") submitRuleRowAction(table, "edit", row);
       return true;
     };
     if (rowOp("[data-row-edit]", "begin") || rowOp("[data-row-save]", "commit") || rowOp("[data-row-cancel]", "restore")) {
@@ -1005,7 +1257,7 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       const draft = event.target.closest("tr[data-draft]");
       if (!draft) return;
       const optional = new Set((table.dataset.optional || "").split(",").filter(Boolean).map(Number));
-      const cells = draftCells(draft, optional);
+      const cells = draftCells(draft);
       const heads = [...table.querySelectorAll("tr:first-child th")].map((th) => th.textContent.trim());
       draft.querySelectorAll(".bad").forEach((el) => el.classList.remove("bad"));
       const missing = [];
@@ -1035,7 +1287,8 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
         showRowToast(table.dataset.dupmsg || t("table.duplicate"));
         return;
       }
-      paintRuleRow(table, shown);
+      const added = paintRuleRow(table, shown);
+      submitRuleRowAction(table, "add", added);
       return;
     }
     if (event.target.closest("[data-redirect-submit]")) {
@@ -1080,6 +1333,8 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       }
       const outside = outField.value.trim();
       const deviceLabel = deviceSelect?.selectedOptions[0]?.textContent?.trim() || device;
+      const crossFade =
+        window.prepareDraftCrossFade ? window.prepareDraftCrossFade(table, row) : undefined;
       const made = document.createElement("tr");
       made.dataset.set = "";
       made.dataset.name = name;
@@ -1098,21 +1353,8 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       row.before(made);
       labelHeads(table);
       markMarquees(made);
-      if (nameInput) {
-        nameInput.value = "";
-        nameInput.classList.add("hidden");
-        delete nameInput.dataset.edited;
-      }
-      outField.value = "";
-      inField.value = "";
-      delete inField.dataset.edited;
-      if (tcp) tcp.checked = true;
-      if (udp) udp.checked = false;
-      if (deviceSelect) deviceSelect.value = "";
-      if (presetSelect) {
-        presetSelect.selectedIndex = 0;
-        presetSelect.classList.remove("bad");
-      }
+      closeDraft(table, row, { crossFade, entering: [made] });
+      submitForwardAction(made, "add");
       return;
     }
     const formSubmit = event.target.closest("[data-form-submit]");
@@ -1121,7 +1363,7 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       const parentForm = table.closest("form");
       if (!draft || !parentForm) return;
       const optional = new Set((table.dataset.optional || "").split(",").filter(Boolean).map(Number));
-      const cells = draftCells(draft, optional);
+      const cells = draftCells(draft);
       const heads = [...table.querySelectorAll("tr:first-child th")].map((th) => th.textContent.trim());
       draft.querySelectorAll(".bad").forEach((el) => el.classList.remove("bad"));
       const missing = [];
@@ -1156,7 +1398,8 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
         showRowToast(table.dataset.dupmsg || t("table.duplicate"));
         return;
       }
-      paintRuleRow(table, shown);
+      const added = paintRuleRow(table, shown);
+      submitRuleRowAction(table, "add", added);
       return;
     }
     const remove = event.target.closest(".icon-trash, [data-row-del]");
@@ -1164,11 +1407,19 @@ document.querySelectorAll("table[data-add], table#ports").forEach((table) => {
       const row = remove.closest("tr");
       if (!row || row.hasAttribute("data-draft") || row.hasAttribute("data-more")) return;
       const detail = row.children[0]?.textContent.trim() || t("common.this_item");
-      confirmDelete(remove, () => row.remove(), detail);
+      confirmDelete(remove, () => {
+        const form = table.closest("form");
+        submitRowDelete(form, table, row);
+      }, detail);
     }
   });
-});
+  });
+  root.querySelectorAll('table[data-kind="domain"]').forEach((table) => {
+    markMarquees(table);
+  });
+}
 
-document.querySelectorAll('table[data-kind="domain"]').forEach((table) => {
-  markMarquees(table);
+initTableAdd(document);
+document.addEventListener("ezui:card-refreshed", (event) => {
+  initTableAdd(event.detail?.form || document);
 });

@@ -147,6 +147,7 @@ def _restore_admission(ezui):
     hashes = {
         "usr/lib/ezui/" + name: hashlib.sha256(Path(name).read_bytes()).hexdigest()
         for name in names
+        if Path(name).is_file()
     }
     package = "ezui_s5_" + uuid.uuid4().hex
     payload = b"config proof 'owned'\n option value 'harmless'\n"

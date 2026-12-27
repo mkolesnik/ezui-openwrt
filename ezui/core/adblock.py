@@ -390,13 +390,6 @@ def _set_enabled(enabled: bool) -> bool:
     return True
 
 
-def save_global(safesearch: bool, nftforce: bool) -> bool:
-    """Save global options and register application when they change."""
-    with _mutation_guard():
-        changed = _set_global(safesearch, nftforce)
-        return _register_restart() if changed else False
-
-
 def _set_global(safesearch: bool, nftforce: bool) -> bool:
     ss = "1" if safesearch else "0"
     nf = "1" if nftforce else "0"
@@ -408,6 +401,22 @@ def _set_global(safesearch: bool, nftforce: bool) -> bool:
         uci.set_option("adblock", "global", "adb_nftforce", nf)
         uci.commit("adblock")
     return True
+
+
+def save_global_flag(flag: str, enabled: bool) -> bool:
+    """Set one global adblock flag from explicit desired state."""
+    if flag not in {"safesearch", "nftforce"} or not isinstance(enabled, bool):
+        raise ValueError("bad adblock setting")
+    with _mutation_guard():
+        global_ = uci.show("adblock").get("global", {})
+        safesearch = global_.get("adb_safesearch") == "1"
+        nftforce = global_.get("adb_nftforce") == "1"
+        if flag == "safesearch":
+            safesearch = enabled
+        else:
+            nftforce = enabled
+        changed = _set_global(safesearch, nftforce)
+        return _register_restart() if changed else False
 
 
 def save_feeds(active: list[str]) -> bool:
@@ -514,9 +523,35 @@ def _load_feeds_json_keys() -> set[str]:
     return set(data.keys()) if isinstance(data, dict) else set()
 
 
-def save_name_list(kind: str, names: list[str]) -> bool:
-    """Save a complete allow/block list and register application when it changes."""
+def save_name_action(kind: str, action: str, *, domain: str = "", old: str = "") -> bool:
+    """Add, edit, or delete one allow/block domain from explicit input."""
+    if kind not in {"allow", "block"}:
+        raise ValueError("bad list")
+    path = f"/etc/adblock/adblock.{kind}list"
     with _mutation_guard():
+        current = _names(path)
+        if action == "add":
+            target = _domain(domain)
+            if target in current:
+                return False
+            names = [*current, target]
+        elif action == "edit":
+            source = _domain(old)
+            target = _domain(domain)
+            if source == target:
+                return False
+            if source not in current:
+                if target in current:
+                    return False
+                raise ValueError("domain was not found")
+            names = [target if item == source else item for item in current]
+        elif action == "delete":
+            target = _domain(domain)
+            if target not in current:
+                return False
+            names = [item for item in current if item != target]
+        else:
+            raise ValueError("unknown domain action")
         changed = _save_names(kind, names)
         return _register_restart() if changed else False
 

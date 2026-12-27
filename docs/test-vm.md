@@ -132,9 +132,11 @@ Remove it with `ip netns del kid` and `ip link del vkid-lan`.
 
 Extra networks are bridge-backed private nets created from the Networks page. A
 VLAN net stores its id on the bridge, joins optional untagged eth ports, and
-creates an 802.1Q device per tagged port. The VLAN id and port roles are chosen
-only when the network is created; after that they are read-only on the card. To
-change them, delete the network and add it again.
+creates an 802.1Q device per tagged port. New networks use a draft card with
+Save/Cancel to choose the name and initial settings. On a saved network card,
+name, ports, address/prefix, DHCP options, and VLAN enable/id/tagged ports each
+save through their own field editor; changing the VLAN id replaces EZUI-owned
+VLAN devices while preserving external devices and bridge annotations.
 
 ## Upgrade tests
 

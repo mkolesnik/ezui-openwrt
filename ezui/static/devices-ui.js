@@ -331,16 +331,12 @@ const PIN_ICON = svgIcon("pin");
 const PIN_OFF_ICON = svgIcon("pin-off");
 const PORT_PATTERN = "(?:[1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5])";
 
-function motionOn() {
-  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function wipeRow(row, hide, animate) {
   if (!row) return;
   const token = hide ? "out" : "in";
   row.dataset.wipe = token;
   const concealed = row.hidden || row.classList.contains("is-out");
-  if (!animate || !motionOn()) {
+  if (!animate || !editMotionOn()) {
     row.classList.remove("is-leaving");
     row.style.maxHeight = "";
     row.style.opacity = "";
@@ -454,7 +450,10 @@ function placeListEmpty(table, show, text) {
 
 function listEditing(table) {
   const card = table.closest("form.card, form.set, form.plain, article.card");
-  return !!card && (card.classList.contains("editing") || card.hasAttribute("data-kid-new"));
+  if (card?.classList.contains("draft-card")) return true;
+  return !!table.querySelector(
+    "tr[data-draft]:not([hidden]), tr[data-more]:not([hidden]), tr[data-editing], tr:has([data-row-save])",
+  );
 }
 
 function syncEmptyLists(animate) {
@@ -477,6 +476,7 @@ function syncEmptyLists(animate) {
     wipeRow(head, empty, !!animate);
   });
   document.querySelectorAll("table[data-empty]").forEach((table) => {
+    if (table.classList.contains("row-leaving")) return;
     const filled = table.querySelectorAll("tr[data-set]").length > 0;
     placeListEmpty(table, !filled && !listEditing(table), table.dataset.empty);
   });
@@ -485,7 +485,7 @@ function syncEmptyLists(animate) {
 function pinnedKeys(form) {
   const macs = new Set();
   const ips = new Set();
-  form.querySelectorAll("table[data-fixed] tr[data-set]").forEach((row) => {
+  form.querySelectorAll("table[data-fixed] tr[data-set]:not(.row-leaving):not(.row-pending)").forEach((row) => {
     const mac = (row.dataset.mac || "").trim().toLowerCase();
     const ip = (row.dataset.ip || "").trim().toLowerCase();
     if (mac) macs.add(mac);
@@ -662,46 +662,45 @@ function mountSeen(form) {
   if (!table || table.dataset.ready) return;
   table.dataset.ready = "1";
   mountSeenBlock(table, seenHeading(table), form, { appendToForm: true });
-  table.addEventListener("click", (event) => {
+  table.addEventListener("click", async (event) => {
     const pin = event.target.closest("[data-fill-pin]");
-    if (!pin || !form.classList.contains("editing")) return;
+    if (!pin || pin.disabled) return;
     const row = pin.closest("tr");
-    const draft = form.querySelector("table[data-fixed] [data-draft]");
-    if (!draft) return;
-    const name = draft.querySelector("[data-f='name']");
-    const mac = draft.querySelector("[data-f='mac']");
-    const select = draft.querySelector("[data-f='ip']");
-    if (!name || !mac || !select) return;
-    const want = row.dataset.ip || "";
-    const match = [...select.options].find(
-      (option) => option.value === want || option.textContent.trim() === want,
-    );
-    name.value = row.dataset.name || "";
-    mac.value = (row.dataset.mac || "").toUpperCase();
-    if (match) {
-      select.value = match.value;
-      const before = draft.previousElementSibling;
-      const add = draft.querySelector(".icon-ok");
-      if (add && !add.disabled) add.click();
-      const made = draft.previousElementSibling;
-      if (made !== before) pinOrigin(made, row);
-      window.toast(t("network.pinned", { name: row.dataset.name || row.dataset.mac || t("dashboard.device") }));
-      applySeenFilters();
-      return;
+    if (!row) return;
+    pin.disabled = true;
+    try {
+      await postNetworkHost("/network/hosts", {
+        hostname: row.dataset.name || "device",
+        mac: row.dataset.mac || "",
+        ip: row.dataset.ip || "",
+      });
+      const fixedTable = form.querySelector("table[data-fixed]");
+      fixedTable?._addFixedRow?.({
+        name: row.dataset.name || "device",
+        mac: row.dataset.mac || "",
+        ip: row.dataset.ip || "",
+        seenRow: row,
+      });
+      window.toast(
+        t("network.pinned", {
+          name: row.dataset.name || row.dataset.mac || t("dashboard.device"),
+        }),
+      );
+    } catch (err) {
+      window.toast(err?.message || t("network.fixed_error"));
+    } finally {
+      if (pin.isConnected) pin.disabled = false;
     }
-    if (select.options[0]) select.value = select.options[0].value;
-    name.focus();
-    window.toast(t("network.fixed_pinned"));
   });
 }
-window.mountSeen = mountSeen;
-
 function syncFieldReadouts(root) {
   root.querySelectorAll("fieldset.net-fields label").forEach((label) => {
     if (label.querySelector(".switch")) return;
     const bits = [...label.querySelectorAll("input:not([type=checkbox]):not([type=radio]), select")];
     if (!bits.length) return;
-    let readout = label.querySelector(":scope > .readout");
+    let readout =
+      label.querySelector(":scope > .readout") ||
+      label.querySelector(":scope > .wan-cidr > .readout");
     if (!readout) {
       readout = document.createElement("b");
       readout.className = "readout";
@@ -797,13 +796,60 @@ function pinButtons(key) {
   );
 }
 
+function clearUnpinArm(button) {
+  if (!button) return;
+  delete button.dataset.unpinArmed;
+  button.classList.remove("armed");
+  window.clearTimeout(button._unpinArmTimer);
+}
+
 function paintPin(button, pinned) {
   if (!button) return;
+  clearUnpinArm(button);
   button.dataset.pinned = pinned ? "1" : "0";
   button.classList.toggle("on", pinned);
   const label = pinned ? t("dashboard.unpin_ip") : t("dashboard.pin_ip");
   button.setAttribute("aria-label", label);
   button.innerHTML = `${pinned ? PIN_OFF_ICON : PIN_ICON}<span class="btn-label">${label}</span>`;
+}
+
+function armUnpin(button, name) {
+  const now = Date.now();
+  const armed = Number(button.dataset.unpinArmed || 0);
+  if (armed && now - armed < 5000) {
+    clearUnpinArm(button);
+    return true;
+  }
+  button.dataset.unpinArmed = String(now);
+  button.classList.add("armed");
+  window.clearTimeout(button._unpinArmTimer);
+  button._unpinArmTimer = window.setTimeout(() => {
+    if (button.isConnected) clearUnpinArm(button);
+  }, 5000);
+  window.toast(t("dashboard.unpin_confirm", { name: name || t("dashboard.device") }));
+  return false;
+}
+
+function onPinClick(button) {
+  const row = button.closest("tr");
+  if (!row) return;
+  const pinned = button.dataset.pinned === "1";
+  if (pinned) {
+    const name = row.dataset.name || button.dataset.pin || t("dashboard.device");
+    if (!armUnpin(button, name)) return;
+    queuePin("/network/hosts/unpin", { ip: button.dataset.pin || row.dataset.ip || "" }, button);
+  } else {
+    clearUnpinArm(button);
+    queuePin(
+      "/network/hosts",
+      {
+        hostname: row.dataset.name || "device",
+        mac: row.dataset.mac || "",
+        ip: row.dataset.ip || button.dataset.pin || "",
+      },
+      button,
+    );
+  }
 }
 
 const pinQueue = [];
@@ -817,34 +863,29 @@ function refreshPinDisabled() {
 }
 
 async function postPin(action, fields, button, key) {
-  const body = new FormData();
-  body.set("csrf", csrfFromMeta());
-  body.set("view", "dashboard");
-  Object.entries(fields).forEach(([name, value]) => body.set(name, value));
-  try {
-    const res = await fetch(action, {
-      method: "POST",
-      body,
-      credentials: "same-origin",
-      headers: { "X-EZUI-Submit": "1", Accept: "application/json" },
-    });
-    let data = null;
-    try {
-      data = await res.json();
-    } catch {
-      data = null;
-    }
-    if (!res.ok || !data?.ok) {
-      throw new Error(data?.error || t("network.fixed_error"));
-    }
-    const targets = pinButtons(key);
-    (targets.length ? targets : [button]).forEach((item) => {
-      paintPin(item, !!data.pinned);
-    });
-    window.toast(data.pinned ? t("network.fixed_pinned_toast") : t("network.fixed_unpinned_toast"));
-  } catch (exc) {
-    window.toast(exc?.message || t("network.fixed_error"));
+  let failure = null;
+  const data = await window.submitAction(
+    null,
+    action,
+    { view: "dashboard", ...fields },
+    {
+      stay: true,
+      noToast: true,
+      onFailure: async (problem) => {
+        failure = problem;
+        return true;
+      },
+    },
+  );
+  if (!data) {
+    window.toast(failure?.error || t("network.fixed_error"));
+    return;
   }
+  const targets = pinButtons(key);
+  (targets.length ? targets : [button]).forEach((item) => {
+    paintPin(item, !!data.pinned);
+  });
+  window.toast(data.pinned ? t("network.fixed_pinned_toast") : t("network.fixed_unpinned_toast"));
 }
 
 async function drainPinQueue() {
@@ -908,65 +949,30 @@ function restorePinnedSeen(fixedRow) {
   seen.hidden = false;
 }
 
-function clearPinLinks(form) {
-  form?.querySelectorAll("table[data-fixed] tr[data-set]").forEach((row) => {
-    delete row._seen;
-    delete row.dataset.originName;
-    delete row.dataset.originMac;
-    delete row.dataset.originIp;
-  });
-}
-window.clearPinLinks = clearPinLinks;
-
-function packFixedHosts(form) {
-  form.querySelectorAll("input[data-host-pack]").forEach((el) => el.remove());
-  const table = form.querySelector("table[data-fixed]");
-  if (!table) return;
-  table.querySelectorAll("tr[data-set]").forEach((row) => {
-    const pairs = [
-      ["mac", "host_mac", row.dataset.mac || row.children[1]?.textContent?.trim() || ""],
-      ["ip", "host_ip", row.dataset.ip || row.children[2]?.textContent?.trim() || ""],
-      [
-        "name",
-        "host_name",
-        row.dataset.name || row.children[0]?.textContent?.trim() || "device",
-      ],
-    ];
-    pairs.forEach(([, name, value]) => {
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.name = name;
-      input.value = value;
-      input.dataset.hostPack = "1";
-      form.append(input);
-    });
-  });
-  const marker = document.createElement("input");
-  marker.type = "hidden";
-  marker.name = "hosts_included";
-  marker.value = "1";
-  marker.dataset.hostPack = "1";
-  form.append(marker);
-}
-window.packFixedHosts = packFixedHosts;
-
-function commitOpenFixedHosts(form) {
-  const table = form?.querySelector("table[data-fixed]");
-  if (!table) return true;
-  const open = [...table.querySelectorAll("tr")].filter(
-    (row) => !row.hasAttribute("data-draft") && row.querySelector("[data-row-save]"),
+async function postNetworkHost(action, fields) {
+  let failure = null;
+  const data = await window.submitAction(
+    null,
+    action,
+    { view: "network", ...(fields || {}) },
+    {
+      stay: true,
+      noToast: true,
+      onFailure: async (problem) => {
+        failure = problem;
+        return true;
+      },
+    },
   );
-  for (const row of open) {
-    row.querySelector("[data-row-save]").click();
-    if (row.isConnected && row.querySelector("[data-row-save]")) return false;
-  }
-  return true;
+  if (!data) throw new Error(failure?.error || t("network.fixed_error"));
+  return data;
 }
-window.commitOpenFixedHosts = commitOpenFixedHosts;
 
 function mountFixed(table, picker) {
   if (!table || table.dataset.fixedReady) return;
   table.dataset.fixedReady = "1";
+  const form = table.closest("form");
+  const immediate = !!form?.classList.contains("field-edited");
   const ipOf = (row) => {
     const cell = row.children[2];
     const field = cell.querySelector("select, input");
@@ -984,15 +990,21 @@ function mountFixed(table, picker) {
     if (add) add.disabled = free.length === 0;
   };
   const paint = (row, name, mac, addr) => {
-    delete row.dataset.editing;
-    row.dataset.name = name;
-    row.dataset.mac = mac.trim().toLowerCase();
-    row.dataset.ip = addr.trim();
-    row.children[0].textContent = name;
-    row.children[1].textContent = macShow(mac);
-    row.children[2].textContent = addr;
-    row.children[3].innerHTML = rowViewButtons();
-    markMarquees(row);
+    const apply = () => {
+      delete row.dataset.editing;
+      delete row.dataset.addr;
+      delete row.dataset.busy;
+      row.dataset.name = name;
+      row.dataset.mac = mac.trim().toLowerCase();
+      row.dataset.ip = addr.trim();
+      row.children[0].textContent = name;
+      row.children[1].textContent = macShow(mac);
+      row.children[2].textContent = addr;
+      row.children[3].innerHTML = fixedRowButtons();
+      markMarquees(row);
+    };
+    if (window.animateEdit) window.animateEdit(row, apply, { height: false });
+    else apply();
   };
   const macOk = (value) => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(value.trim());
   const macTaken = (value, except) => {
@@ -1035,18 +1047,86 @@ function mountFixed(table, picker) {
     }
     return false;
   };
-  picker.addEventListener("ezui-net", (event) => refill(event.detail?.hosts));
-  picker.addEventListener("ezui-net", (event) => {
+  const draft = table.querySelector("[data-draft]");
+  const addBar = form?.querySelector(".table-add-bar");
+  const addOpen = form?.querySelector("[data-fixed-add-open]");
+  const removeSavedRow = (row) => {
+    const table = row.closest("table");
+    const otherRows = table
+      ? [...table.querySelectorAll("tr[data-set]")].filter(
+          (item) =>
+            item !== row &&
+            !item.classList.contains("row-leaving") &&
+            !item.classList.contains("row-pending"),
+        )
+      : [];
+    const editing = table?.querySelector(
+      "tr[data-draft]:not([hidden]), tr[data-more]:not([hidden]), tr[data-editing]",
+    );
+    if (!otherRows.length && !editing && table && window.removeLastRow) {
+      window.removeLastRow(table, row);
+      return;
+    }
+    if (window.removeRow) {
+      window.removeRow(row, {
+        keepSet: true,
+        after: () => window.syncEmptyLists?.(),
+      });
+    } else {
+      row.remove();
+      window.syncEmptyLists?.();
+    }
+  };
+  const openDraft = () => {
+    if (!draft) return;
+    if (immediate && (form?.dataset.submitting === "1" || form?.dataset.applicationPending)) {
+      window.toast(t("common.saving_changes"));
+      return;
+    }
+    const target = table.closest(".table-block") || table;
+    const apply = () => {
+      draft.hidden = false;
+      if (addOpen) addOpen.hidden = true;
+      if (addBar && addOpen) addBar.hidden = true;
+      window.syncEmptyLists?.();
+      draft.querySelector("[data-f='name']")?.focus();
+    };
+    if (window.animateEdit) window.animateEdit(target, apply);
+    else apply();
+  };
+  const addRow = (name, mac, addr, seenRow, options = {}) => {
+    const layout = options.animate === false ? null : window.captureRowLayout?.(table);
+    const row = document.createElement("tr");
+    row.dataset.set = "";
+    row.innerHTML = "<td></td><td></td><td></td><td></td>";
+    paint(row, name, mac.trim().toLowerCase(), addr.trim());
+    draft?.before(row);
+    if (seenRow) pinOrigin(row, seenRow);
+    labelHeads(table);
+    markMarquees(row);
+    if (layout && window.animateRowLayout) window.animateRowLayout(layout, [row]);
+    return row;
+  };
+  table._addFixedRow = ({ name, mac, ip, seenRow }) => {
+    const row = addRow(name, mac, ip, seenRow);
+    refill(picker?._hosts || []);
+    applySeenFilters(true);
+    window.syncEmptyLists?.();
+    return row;
+  };
+  picker?.addEventListener("ezui-net", (event) => refill(event.detail?.hosts));
+  picker?.addEventListener("ezui-net", (event) => {
     picker._hosts = event.detail.hosts;
   });
   table.querySelectorAll("tr[data-set]").forEach((row) => {
-    if (row.children[3] && !row.querySelector("[data-row-edit]")) row.children[3].innerHTML = rowViewButtons();
+    if (row.children[3] && !row.querySelector("[data-row-edit]")) {
+      row.children[3].innerHTML = fixedRowButtons();
+    }
   });
-  const form = table.closest("form");
   const pinButton = form?.querySelector("[data-pin-services]");
   if (pinButton && form) {
     pinButton.addEventListener("click", async () => {
-      if (!form.classList.contains("editing") || pinButton.disabled) return;
+      if (!immediate || pinButton.disabled) return;
       const seenRows = [...form.querySelectorAll("table[data-seen] tr[data-ago]")].filter((row) =>
         rowCountsForSeen(row),
       );
@@ -1061,42 +1141,40 @@ function mountFixed(table, picker) {
       pinButton.setAttribute("aria-busy", "true");
       window.toast(t("network.pin_services_scanning"));
       try {
-        const body = new FormData();
-        body.set("csrf", form.querySelector("input[name='csrf']")?.value || "");
-        body.set("network", form.id || "");
-        macs.forEach((mac) => body.append("mac", mac));
-        const res = await fetch("/network/hosts/pin-services", {
-          method: "POST",
-          body,
-          credentials: "same-origin",
-          headers: { "X-EZUI-Submit": "1", Accept: "application/json" },
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || t("network.fixed_error"));
-        }
+        let failure = null;
+        const data = await window.submitAction(
+          null,
+          "/network/hosts/pin-services",
+          { network: form.id || "", pin: "1", mac: macs },
+          {
+            stay: true,
+            noToast: true,
+            onFailure: async (problem) => {
+              failure = problem;
+              return true;
+            },
+          },
+        );
+        if (!data) throw new Error(failure?.error || t("network.fixed_error"));
         let added = 0;
-        const draft = table.querySelector("[data-draft]");
+        const layout = window.captureRowLayout?.(table);
+        const addedRows = [];
         for (const candidate of data.candidates || []) {
           const mac = String(candidate.mac || "").trim().toLowerCase();
           const ip = String(candidate.ip || "").trim();
           const name = String(candidate.name || "device").trim() || "device";
           if (!mac || !ip || macTaken(mac) || taken().has(ip)) continue;
-          const row = document.createElement("tr");
-          row.dataset.set = "";
-          row.innerHTML = "<td></td><td></td><td></td><td></td>";
-          paint(row, name, mac, ip);
           const seenRow = seenRows.find(
             (item) => (item.dataset.mac || "").trim().toLowerCase() === mac,
           );
-          if (seenRow) pinOrigin(row, seenRow);
-          draft?.before(row);
-          labelHeads(table);
+          addedRows.push(addRow(name, mac, ip, seenRow, { animate: false }));
           added += 1;
         }
         if (added) {
-          refill(picker._hosts || []);
-          applySeenFilters(false);
+          window.animateRowLayout?.(layout, addedRows);
+          refill(picker?._hosts || []);
+          applySeenFilters(true);
+          window.syncEmptyLists?.();
           window.toast(t("network.pin_services_added", { count: added }));
         } else {
           window.toast(t("network.pin_services_none"));
@@ -1109,47 +1187,85 @@ function mountFixed(table, picker) {
       }
     });
   }
+  addOpen?.addEventListener("click", openDraft);
+  form?.querySelector("[data-fixed-draft-cancel]")?.addEventListener("click", () => {
+    window.closeDraft(table, draft);
+    addOpen?.focus();
+  });
   table.addEventListener("click", (event) => {
     const edit = event.target.closest("[data-row-edit]");
     if (edit) {
       const row = edit.closest("tr");
+      if (!row || row.dataset.busy === "1") return;
       const name = row.dataset.name || row.children[0].textContent.trim();
       const mac = row.dataset.mac || row.children[1].textContent.trim();
       const addr = row.dataset.ip || row.children[2].textContent.trim();
-      row.dataset.editing = "";
-      row.dataset.addr = addr;
-      const others = new Set([...table.querySelectorAll("tr[data-set]")].filter((item) => item !== row).map(ipOf));
-      const choices = (picker._hosts || []).filter((item) => !others.has(item));
-      if (addr && !choices.includes(addr)) choices.unshift(addr);
-      row.children[0].innerHTML =
-        '<input data-f="name" data-hostname value="" maxlength="63" autocapitalize="off" spellcheck="false" pattern="[A-Za-z0-9]([A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?">';
-      row.children[1].innerHTML =
-        '<input data-f="mac" value="" maxlength="17" spellcheck="false" pattern="([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}">';
-      row.children[2].innerHTML = `<select data-f="ip">${choices
-        .map((item) => `<option value="${item}"${item === addr ? " selected" : ""}>${item}</option>`)
-        .join("")}</select>`;
-      row.children[0].querySelector("input").value = name;
-      row.children[1].querySelector("input").value = macShow(mac);
-      bindFieldRules(row);
-      row.children[3].innerHTML = rowEditButtons();
+      const apply = () => {
+        row.dataset.editing = "";
+        row.dataset.addr = addr;
+        const others = new Set([...table.querySelectorAll("tr[data-set]")].filter((item) => item !== row).map(ipOf));
+        const choices = (picker?._hosts || []).filter((item) => !others.has(item));
+        if (addr && !choices.includes(addr)) choices.unshift(addr);
+        if (!choices.length && addr) choices.push(addr);
+        row.children[0].innerHTML =
+          '<input data-f="name" data-hostname value="" maxlength="63" autocapitalize="off" spellcheck="false" pattern="[A-Za-z0-9]([A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?">';
+        row.children[1].innerHTML =
+          '<input data-f="mac" value="" maxlength="17" spellcheck="false" pattern="([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}">';
+        row.children[2].innerHTML = `<select data-f="ip">${choices
+          .map((item) => `<option value="${item}"${item === addr ? " selected" : ""}>${item}</option>`)
+          .join("")}</select>`;
+        row.children[0].querySelector("input").value = name;
+        row.children[1].querySelector("input").value = macShow(mac);
+        bindFieldRules(row);
+        row.children[3].innerHTML = rowEditButtons();
+      };
+      if (window.animateEdit) window.animateEdit(row, apply, { height: false });
+      else apply();
       return;
     }
     const save = event.target.closest("[data-row-save]");
     if (save) {
       const row = save.closest("tr");
+      if (!row || row.dataset.busy === "1") return;
       const name = row.querySelector("[data-f='name']");
       const mac = row.querySelector("[data-f='mac']");
       const addr = row.querySelector("[data-f='ip']");
       if (rejectFixed(mac, addr, row)) return;
-      paint(row, name.value.trim(), mac.value.trim().toLowerCase(), addr.value);
-      labelHeads(table);
-      applySeenFilters();
-      refill(picker._hosts || []);
+      const commit = async () => {
+        if (!immediate) {
+          paint(row, name.value.trim(), mac.value.trim().toLowerCase(), addr.value);
+          labelHeads(table);
+          applySeenFilters();
+          refill(picker?._hosts || []);
+          return;
+        }
+        row.dataset.busy = "1";
+        save.disabled = true;
+        try {
+          await postNetworkHost("/network/hosts", {
+            hostname: name.value.trim(),
+            mac: mac.value.trim(),
+            ip: addr.value,
+            old_ip: row.dataset.addr || row.dataset.ip || "",
+          });
+          paint(row, name.value.trim(), mac.value.trim().toLowerCase(), addr.value);
+          labelHeads(table);
+          applySeenFilters();
+          refill(picker?._hosts || []);
+          window.toast(t("common.changes_saved"));
+        } catch (err) {
+          delete row.dataset.busy;
+          save.disabled = false;
+          window.toast(err?.message || t("network.fixed_error"));
+        }
+      };
+      void commit();
       return;
     }
     const cancel = event.target.closest("[data-row-cancel]");
     if (cancel) {
       const row = cancel.closest("tr");
+      if (!row || row.dataset.busy === "1") return;
       clearFieldErrors(row);
       paint(row, row.dataset.name, row.dataset.mac, row.dataset.addr || row.dataset.ip);
       applySeenFilters();
@@ -1158,36 +1274,80 @@ function mountFixed(table, picker) {
     const remove = event.target.closest("[data-row-del]");
     if (remove) {
       const row = remove.closest("tr");
-      const detail = row.dataset.name || row.children[0].textContent.trim() || "this address";
+      if (!row || row.dataset.busy === "1") return;
+      const detail =
+        row.dataset.name || row.children[0].textContent.trim() || t("dashboard.device");
+      const message = t("dashboard.unpin_confirm", { name: detail });
       confirmDelete(remove, () => {
-        restorePinnedSeen(row);
-        row.remove();
-        picker.dispatchEvent(new CustomEvent("ezui-net", { detail: { hosts: picker._hosts || [] } }));
-        applySeenFilters();
-      }, detail);
+        if (!immediate) {
+          restorePinnedSeen(row);
+          picker?.dispatchEvent(new CustomEvent("ezui-net", { detail: { hosts: picker._hosts || [] } }));
+          removeSavedRow(row);
+          applySeenFilters(true);
+          return;
+        }
+        const finish = async () => {
+          row.dataset.busy = "1";
+          try {
+            await postNetworkHost("/network/hosts/unpin", { ip: row.dataset.ip || ipOf(row) });
+            restorePinnedSeen(row);
+            removeSavedRow(row);
+            picker?.dispatchEvent(new CustomEvent("ezui-net", { detail: { hosts: picker._hosts || [] } }));
+            refill(picker?._hosts || []);
+            applySeenFilters(true);
+            window.toast(t("network.fixed_unpinned_toast"));
+          } catch (err) {
+            delete row.dataset.busy;
+            window.toast(err?.message || t("network.fixed_error"));
+          }
+        };
+        void finish();
+      }, detail, message);
       return;
     }
     if (!event.target.closest(".icon-ok")) return;
-    const draft = table.querySelector("[data-draft]");
     if (!draft || !draft.contains(event.target)) return;
     const name = draft.querySelector("[data-f='name']");
     const mac = draft.querySelector("[data-f='mac']");
     const ipSelect = draft.querySelector("[data-f='ip']");
     name?.classList.remove("bad");
     if (rejectFixed(mac, ipSelect)) return;
-    const macValue = mac.value.trim().toLowerCase();
-    const row = document.createElement("tr");
-    row.dataset.set = "";
-    row.innerHTML = "<td></td><td></td><td></td><td></td>";
-    paint(row, name.value.trim(), macValue, ipSelect.value);
-    draft.before(row);
-    labelHeads(table);
-    applySeenFilters();
-    name.value = "";
-    mac.value = "";
-    refill(picker._hosts || []);
+    const addButton = draft.querySelector(".icon-ok");
+    if (!immediate) {
+      const macValue = mac.value.trim().toLowerCase();
+      addRow(name.value.trim(), macValue, ipSelect.value);
+      applySeenFilters(true);
+      name.value = "";
+      mac.value = "";
+      refill(picker?._hosts || []);
+      return;
+    }
+    if (addButton?.disabled) return;
+    if (addButton) addButton.disabled = true;
+    const finishAdd = async () => {
+      try {
+        await postNetworkHost("/network/hosts", {
+          hostname: name.value.trim(),
+          mac: mac.value.trim(),
+          ip: ipSelect.value,
+        });
+        const crossFade =
+          window.prepareDraftCrossFade ? window.prepareDraftCrossFade(table, draft) : undefined;
+        const row = addRow(name.value.trim(), mac.value.trim().toLowerCase(), ipSelect.value, null, {
+          animate: false,
+        });
+        window.closeDraft(table, draft, { crossFade, entering: [row] });
+        applySeenFilters(true);
+        refill(picker?._hosts || []);
+        window.toast(t("network.fixed_pinned_toast"));
+      } catch (err) {
+        if (addButton) addButton.disabled = false;
+        window.toast(err?.message || t("network.fixed_error"));
+      }
+    };
+    void finishAdd();
   });
-  if (picker._hosts) refill(picker._hosts);
+  if (picker?._hosts) refill(picker._hosts);
 }
 window.mountFixed = mountFixed;
 
@@ -1198,7 +1358,7 @@ document.querySelectorAll("[data-picker]").forEach((picker) => {
   if (picker._hosts) refreshPoolIps(form, picker._hosts);
 });
 
-document.querySelectorAll("form.card#wan, form.card#lan, form.card[id]").forEach((form) => {
+document.querySelectorAll("form.card[id]").forEach((form) => {
   if (document.body.classList.contains("net")) mountSeen(form);
   syncFieldReadouts(form);
   const table = form.querySelector("table[data-fixed]");
@@ -1209,35 +1369,26 @@ document.querySelectorAll("form.card#wan, form.card#lan, form.card[id]").forEach
 mountKnownFilters();
 
 document.querySelectorAll("#clients [data-pin]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const row = button.closest("tr");
-    if (!row) return;
-    const pinned = button.dataset.pinned === "1";
-    if (pinned) {
-      queuePin("/network/hosts/unpin", { ip: button.dataset.pin || row.dataset.ip || "" }, button);
-    } else {
-      queuePin(
-        "/network/hosts",
-        {
-          hostname: row.dataset.name || "device",
-          mac: row.dataset.mac || "",
-          ip: row.dataset.ip || button.dataset.pin || "",
-        },
-        button,
-      );
-    }
-  });
+  button.addEventListener("click", () => onPinClick(button));
 });
 
 document.querySelectorAll("button[data-confirm-del]").forEach((button) => {
   button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    confirmDelete(button, () => {
-      if (!button.form) return;
-      const card = button.closest("form");
-      lockActionButtons(card);
-      button.form.requestSubmit(button);
+    if (!button.form || !button.dataset.deleteAction) return;
+    confirmDelete(button, async () => {
+      const form = button.closest("form");
+      button.disabled = true;
+      const result = await window.submitAction(
+        form,
+        button.dataset.deleteAction,
+        {},
+        {
+          waitMessage: form?.dataset.waitSave || t("network.saving_settings"),
+        },
+      );
+      if (!result && button.isConnected) button.disabled = false;
     }, t("network.this"));
   });
 });
@@ -1274,7 +1425,6 @@ function paintDashSeen(rows) {
     tr.dataset.mac = row.mac || "";
     tr.dataset.ip = row.ip || "";
     if (row.iot) tr.dataset.iot = "1";
-    if (row.in_range === false) tr.dataset.outside = "1";
     const who = document.createElement("td");
     who.className = "who";
     fillDeviceName(who, row);
@@ -1296,28 +1446,15 @@ function paintDashSeen(rows) {
     if (row.pinnable !== false) {
       const wrap = document.createElement("span");
       wrap.className = "act-pin";
-    const pin = document.createElement("button");
-    pin.type = "button";
-    pin.className = "quiet with-ico pin";
-    pin.dataset.pin = row.ip || "";
-    paintPin(pin, !!row.pinned);
-    pin.disabled = pinPending.has(pinKey(pin, row.ip));
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "quiet with-ico pin";
+      pin.dataset.pin = row.ip || "";
+      paintPin(pin, !!row.pinned);
+      pin.disabled = pinPending.has(pinKey(pin, row.ip));
       pin.addEventListener("click", () => {
         if (pin.disabled) return;
-        const pinned = pin.dataset.pinned === "1";
-        if (pinned) {
-          queuePin("/network/hosts/unpin", { ip: pin.dataset.pin || tr.dataset.ip || "" }, pin);
-        } else {
-          queuePin(
-            "/network/hosts",
-            {
-              hostname: tr.dataset.name || "device",
-              mac: tr.dataset.mac || "",
-              ip: tr.dataset.ip || pin.dataset.pin || "",
-            },
-            pin,
-          );
-        }
+        onPinClick(pin);
       });
       wrap.append(pin);
       act.append(wrap);
@@ -1334,15 +1471,12 @@ function paintDashSeen(rows) {
 window.paintDashSeen = paintDashSeen;
 
 const wanProto = document.querySelector("#wan-proto");
-const wanProtoField = document.querySelector("#wan-proto-field");
-if (wanProto && wanProtoField) {
+if (wanProto) {
   const wanForm = wanProto.closest("form");
   const wanStatic = wanForm?.querySelector("[data-wan-static]");
   let wanShown = false;
   const syncWanProto = () => {
-    const dhcp = wanProto.checked;
-    wanProtoField.value = dhcp ? "dhcp" : "static";
-    if (wanStatic) window.setShown(wanStatic, !dhcp, wanShown);
+    if (wanStatic) window.setShown(wanStatic, !wanProto.checked, wanShown);
     wanShown = true;
   };
   const refreshWan = () => {
@@ -1559,12 +1693,6 @@ function bindFieldRules(root = document) {
     el.spellcheck = false;
     allowValue(el, kidNamePrefixOk);
   });
-  root.querySelectorAll("input[name='mac'][placeholder], input[name='mac'][placeholder='AA:BB:CC:DD:EE:FF']").forEach((el) => {
-    el.placeholder = "AA:BB:CC:DD:EE:FF";
-    el.maxLength = 17;
-    el.spellcheck = false;
-    allowValue(el, macPrefixOk, (value) => value.toUpperCase());
-  });
   root.querySelectorAll("[data-net-name-input]").forEach((el) => {
     el.maxLength = 12;
     el.pattern = "[A-Za-z][A-Za-z0-9_]{0,11}";
@@ -1572,7 +1700,7 @@ function bindFieldRules(root = document) {
     el.spellcheck = false;
     allowValue(el, netNamePrefixOk);
   });
-  root.querySelectorAll("[data-vlan-id], form#vlan-add-form input[name='vid']").forEach((el) => bindVlanId(el));
+  root.querySelectorAll("[data-vlan-id]").forEach((el) => bindVlanId(el));
   root.querySelectorAll("[data-f='mac']").forEach((el) => {
     el.placeholder = "AA:BB:CC:DD:EE:FF";
     el.maxLength = 17;
@@ -1593,7 +1721,6 @@ window.bindFieldRules = bindFieldRules;
 function clearFieldErrors(root) {
   root?.querySelectorAll(".bad").forEach((el) => el.classList.remove("bad"));
 }
-window.clearFieldErrors = clearFieldErrors;
 
 function fitsPattern(el, value) {
   if (value === "") return true;
@@ -1615,28 +1742,6 @@ function fitsPattern(el, value) {
   if (pattern.startsWith("[A-Za-z0-9]([A-Za-z0-9\\-]")) return hostPrefixOk(value);
   if (pattern.startsWith("[A-Za-z][A-Za-z0-9_]{0,11}")) return netNamePrefixOk(value);
   return false;
-}
-
-function valueProblem(el) {
-  if (el.matches("[data-wan-live], [data-wan-dns]")) return t("validation.ip");
-  if (el.matches("[data-vlan-id]")) return t("network.vlan_range");
-  if (el.matches("[data-f='mac']") || (el.pattern || "").includes("[0-9a-fA-F]{2}:")) return MAC_HINT;
-  if (el.matches("[data-port]")) return t("validation.ports");
-  if (el.matches("[data-net-name-input]")) return t("network.name_limit");
-  if (el.matches("[data-kid-name-input]")) return t("validation.kid_name");
-  if (el.matches("#hostname, [data-hostname]")) return t("validation.hostname");
-  if (el.matches("[data-f='name'], [data-redir-name]")) {
-    return t("validation.display_name");
-  }
-  const label = el.closest("label")?.querySelector("span")?.textContent.replace(/\s+/g, " ").trim();
-  return label ? t("validation.check", { label }) : t("validation.entry");
-}
-
-function htmlOk(el, required = false) {
-  const value = el.value.trim();
-  if (!value) return !required;
-  if (!el.pattern) return true;
-  return new RegExp(`^(?:${el.pattern})$`).test(value);
 }
 
 function watchPatterns() {
@@ -1671,31 +1776,6 @@ function watchPatterns() {
 
 bindFieldRules();
 watchPatterns();
-
-if (document.body.classList.contains("net")) {
-  document.querySelectorAll("form.card").forEach((form) => {
-    form.addEventListener("submit", (event) => {
-      if (!form.classList.contains("editing")) return;
-      if (!discardOpenRows(form)) {
-        event.preventDefault();
-        return;
-      }
-      packFixedHosts(form);
-      clearFieldErrors(form);
-      const staticWan = form.id === "wan" && !document.querySelector("#wan-proto")?.checked;
-      const badField = [...form.querySelectorAll("input[pattern]")].find((el) => {
-        if (el.disabled || el.closest("tr[data-draft], tr[data-editing]")) return false;
-        const required = staticWan && el.matches("[data-wan-live]");
-        return !htmlOk(el, required);
-      });
-      if (badField) {
-        event.preventDefault();
-        badField.classList.add("bad");
-        window.toast(valueProblem(badField));
-      }
-    });
-  });
-}
 
 applySeenFilterStateFromCookie();
 applySeenFilters(false);

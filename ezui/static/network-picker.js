@@ -175,18 +175,17 @@ function mountPicker(root, payload) {
   const state = pickerState(payload);
   root._state = state;
   const form = root.closest("form");
-  root.innerHTML = `
-    <div class="field">
-      <span>${t("network.network")}</span>
-      <div class="addr">
+  const embedded = !!root.closest("[data-edit-field]");
+  const address = `
         <select data-k="a" aria-label="${t("network.first_octet")}"></select><b>.</b>
         <select data-k="b" aria-label="${t("network.second_octet")}"></select><b>.</b>
         <select data-k="c" aria-label="${t("network.third_octet")}"></select><b>.</b>
         <b data-k="d"></b><b>/</b>
         <select data-k="end" aria-label="${t("network.prefix")}"></select>
-        <b class="readout" data-k="net-view"></b>
-      </div>
-    </div>`;
+        <b class="readout" data-k="net-view"></b>`;
+  root.innerHTML = embedded
+    ? `<div class="addr">${address}</div>`
+    : `<div class="field"><span>${t("network.network")}</span><div class="addr">${address}</div></div>`;
 
   const q = (key) => root.querySelector(`[data-k="${key}"]`) || form.querySelector(`[data-k="${key}"]`);
   let drawing = false;

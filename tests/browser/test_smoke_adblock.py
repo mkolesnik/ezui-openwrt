@@ -13,7 +13,7 @@ from pytest_bdd import scenario
 from tests.browser.steps.adblock_steps import _wait_adblock_settled, open_adblock_page
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
-from tests.browser.support.waits import wait_for_post_save
+from tests.browser.support.waits import wait_for_action
 from tests.timeouts import E2E_SERVICE_TIMEOUT_MS
 
 FEATURE = Path(__file__).resolve().parent / "features" / "adblock_status.feature"
@@ -21,7 +21,7 @@ FEATURE = Path(__file__).resolve().parent / "features" / "adblock_status.feature
 
 @scenario(
     str(FEATURE),
-    "Adblock status card reports and global toggles keep router DNS before Safe Search",
+    "Adblock status card reports and global toggles save immediately",
 )
 @pytest.mark.browser
 @pytest.mark.smoke
@@ -36,7 +36,7 @@ def test_adblock_status_and_global_order() -> None:
 def test_advanced_views_persist_in_cookie(ezui):
     open_adblock_page(ezui)
     feeds_form = ezui.page.locator("form[action='/adblock/feeds']")
-    global_form = ezui.page.locator("form[action='/adblock/global']")
+    global_form = ezui.page.locator("form[action='/adblock/global/action']")
     feeds_toggle = feeds_form.locator("#show-advanced")
     global_toggle = global_form.locator("input[data-mode]")
     if feeds_toggle.is_checked():
@@ -73,23 +73,7 @@ def test_adblock_feed_groups() -> None:
     pass
 
 
-@scenario(str(FEATURE), "Global toggles persist after save")
-@pytest.mark.browser
-@pytest.mark.smoke
-@pytest.mark.requires_adblock
-def test_adblock_global_toggles() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Adblock edits cancel back to the saved values")
-@pytest.mark.browser
-@pytest.mark.smoke
-@pytest.mark.requires_adblock
-def test_adblock_cancel_restores() -> None:
-    pass
-
-
-@scenario(str(FEATURE), "Block list selection persists after save")
+@scenario(str(FEATURE), "Block list selection persists after immediate changes")
 @pytest.mark.browser
 @pytest.mark.smoke
 @pytest.mark.requires_adblock
@@ -210,13 +194,6 @@ def test_pause_failure_reports_recovery_distinction_and_restores_control(ezui) -
             ezui.page.unroute("**/adblock/pause", fail)
 
 
-def _wait_global_saved(ezui) -> None:
-    ezui.page.wait_for_function(
-        "() => { const f = document.querySelector(\"form[action='/adblock/global']\");"
-        " return f && !f.classList.contains('editing'); }"
-    )
-
-
 def _remote_text(path: str) -> str | None:
     result = lab_router.ssh_run(f"cat {shlex.quote(path)}", check=False)
     return result.stdout if result.returncode == 0 else None
@@ -264,17 +241,27 @@ def test_adblock_ai_key_settings_validation_and_refresh_error(ezui):
     _snapshot_ezui_files(ezui, ["config.yaml", "pollinations.key"], restart=True)
 
     open_adblock_page(ezui)
-    form = ezui.page.locator("form[action='/adblock/global']")
+    form = ezui.page.locator("form[action='/adblock/global/action']")
     advanced = form.locator("input[data-mode]")
     if advanced.is_checked():
         advanced.uncheck()
     ai_card = form.locator("[data-ai-key-card]")
     expect(ai_card).to_be_hidden()
     advanced.check()
+    ai_field = form.locator('[data-edit-field="ai"]')
     ai_box = form.locator('input[name="ai_descriptions"][type="checkbox"]')
+    key_input = form.locator("#pollinations-key")
+    key_readout = form.locator(".ai-key .readout")
     initial_ai = ai_box.is_checked()
+    expected_preview = f"{saved_key[:4]}…" if len(saved_key) > 4 else "…"
+    expect(ai_field.locator("[data-field-edit]")).to_be_visible()
+    expect(ai_field.locator("[data-field-save]")).to_be_hidden()
+    expect(ai_box).to_be_disabled()
+    expect(key_input).to_be_hidden()
     if initial_ai:
         expect(ai_card).to_be_visible()
+        expect(key_readout).to_be_visible()
+        expect(key_readout).to_have_text(expected_preview)
     else:
         expect(ai_card).to_be_hidden()
     expect(form.locator("[data-k='advanced']")).to_have_css("border-top-style", "none")
@@ -282,17 +269,23 @@ def test_adblock_ai_key_settings_validation_and_refresh_error(ezui):
         "el => getComputedStyle(el).backgroundColor"
     ) in {"rgba(0, 0, 0, 0)", "transparent"}
 
-    form.locator("[data-set-edit]").click()
-    assert "editing" in (form.get_attribute("class") or "")
-    if not ai_box.is_checked():
-        ai_box.check()
+    ai_field.locator("[data-field-edit]").click()
+    expect(ai_field.locator("[data-field-save]")).to_be_visible()
+    expect(ai_field.locator("[data-field-cancel]")).to_be_visible()
+    expect(ai_box).to_be_enabled()
+    if ai_box.is_checked():
+        ai_box.uncheck()
+        expect(ai_card).to_be_hidden()
+    ai_box.check()
     expect(ai_card).to_be_visible()
     expect(ai_card).to_have_css("border-top-style", "solid")
     assert "fold" in (ai_card.evaluate("el => el.parentElement?.className || ''"))
     assert "max-height" in ai_card.evaluate(
         "el => getComputedStyle(el.parentElement).transitionProperty"
     )
-    assert not ai_card.evaluate("el => el.querySelector('input').disabled")
+    expect(key_input).to_be_visible()
+    expect(key_input).to_be_enabled()
+    expect(key_readout).to_be_hidden()
     metrics = ai_card.evaluate(
         """el => {
           const label = el.querySelector(".ai-key");
@@ -327,58 +320,62 @@ def test_adblock_ai_key_settings_validation_and_refresh_error(ezui):
     expect(link).to_have_attribute("rel", "noopener")
     expect(key_note).to_contain_text("The key is stored only on this router.")
 
-    key_input = form.locator("#pollinations-key")
     expect(key_input).to_have_attribute("type", "text")
-    key_readout = form.locator(".ai-key .readout")
-    expect(key_input).to_be_visible()
-    expect(key_readout).to_be_hidden()
+    expect(key_readout).to_be_visible()
     assert key_input.input_value() == ""
     assert key_input.get_attribute("placeholder") == "************"
-    expected_preview = f"{saved_key[:4]}…" if len(saved_key) > 4 else "…"
     assert saved_key not in ezui.page.content()
 
+    # Cancel restores the saved AI state and closes the field editor.
+    ai_field.locator("[data-field-cancel]").click()
+    expect(ai_field.locator("[data-field-edit]")).to_be_visible()
+    expect(ai_box).to_be_disabled()
+    assert ai_box.is_checked() == initial_ai
+    expect(key_input).to_be_hidden()
+    if initial_ai:
+        expect(ai_card).to_be_visible()
+        expect(key_readout).to_be_visible()
+    else:
+        expect(ai_card).to_be_hidden()
+
+    ai_field.locator("[data-field-edit]").click()
+    if not ai_box.is_checked():
+        ai_box.check()
+    expect(ai_card).to_be_visible()
     key_input.fill("****")
     with ezui.page.expect_response(
         lambda response: (
-            response.request.method == "POST" and response.url.endswith("/adblock/global")
+            response.request.method == "POST" and response.url.endswith("/adblock/global/action")
         )
     ) as rejected:
-        form.locator("[data-set-save]").click()
+        ai_field.locator("[data-field-save]").click()
     assert rejected.value.status == 400
     expect(ezui.page.locator(".toast")).to_contain_text("Enter a valid API key")
     assert _remote_text(key_path) == original_key_raw
+    assert "editing" in (ai_field.get_attribute("class") or "")
+    assert key_input.input_value() == "****"
     ezui.console._errors.clear()
     ezui.console._metadata.clear()
     _wait_adblock_settled(ezui)
 
-    key_input.fill("typed but cancelled")
-    form.locator("[data-set-cancel]").click()
-    assert "editing" not in (form.get_attribute("class") or "")
-    ai_card = form.locator("[data-ai-key-card]")
-    if initial_ai:
-        expect(ai_card).to_be_visible()
-        expect(key_input).to_be_hidden()
-        expect(key_readout).to_be_visible()
-        expect(key_readout).to_have_text(expected_preview)
-    else:
-        expect(ai_card).to_be_hidden()
-    assert _remote_text(key_path) == original_key_raw
-
     # Saving AI descriptions off must delete the stored key.
-    form.locator("[data-set-edit]").click()
     ai_box = form.locator('input[name="ai_descriptions"][type="checkbox"]')
     if ai_box.is_checked():
         ai_box.uncheck()
     expect(ai_card).to_be_hidden()
-    assert not key_input.evaluate("el => el.disabled")
-    wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
-    _wait_global_saved(ezui)
+    wait_for_action(
+        ezui.page, ai_field.locator("[data-field-save]").click, "/adblock/global/action"
+    )
+    _wait_adblock_settled(ezui)
     assert _remote_text(key_path) is None
-    form = ezui.page.locator("form[action='/adblock/global']")
+    open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
+    form = ezui.page.locator("form[action='/adblock/global/action']")
     form.locator("input[data-mode]").check()
     expect(form.locator('input[name="ai_descriptions"][type="checkbox"]')).not_to_be_checked()
     expect(form.locator("[data-ai-key-card]")).to_be_hidden()
     expect(form.locator(".ai-key .readout")).to_have_text("<not set>")
+    assert form.locator('[data-edit-field="ai"] [data-field-edit]').is_visible()
 
     feeds_form = ezui.page.locator("form[action='/adblock/feeds']")
     feeds_advanced = feeds_form.locator("#show-advanced")
@@ -411,22 +408,25 @@ def test_adblock_ai_key_settings_validation_and_refresh_error(ezui):
     ezui.console._metadata.clear()
 
     # Turning AI on without a key must fail without saving anything.
-    form.locator("[data-set-edit]").click()
+    ai_field = form.locator('[data-edit-field="ai"]')
+    ai_field.locator("[data-field-edit]").click()
     ai_box = form.locator('input[name="ai_descriptions"][type="checkbox"]')
     ai_box.check()
     key_input = form.locator("#pollinations-key")
     expect(form.locator("[data-ai-key-card]")).to_be_visible()
+    expect(key_input).to_be_visible()
     expect(key_input).to_be_enabled()
     assert key_input.input_value() == ""
     with ezui.page.expect_response(
         lambda response: (
-            response.request.method == "POST" and response.url.endswith("/adblock/global")
+            response.request.method == "POST" and response.url.endswith("/adblock/global/action")
         )
     ) as required:
-        form.locator("[data-set-save]").click()
+        ai_field.locator("[data-field-save]").click()
     assert required.value.status == 400
     expect(ezui.page.locator(".toast")).to_contain_text("AI API key is required")
     assert _remote_text(key_path) is None
+    assert "editing" in (ai_field.get_attribute("class") or "")
     ezui.console._errors.clear()
     ezui.console._metadata.clear()
     _wait_adblock_settled(ezui)
@@ -435,28 +435,98 @@ def test_adblock_ai_key_settings_validation_and_refresh_error(ezui):
     key_input.fill("sk_browser_temp_key")
     with ezui.page.expect_response(
         lambda response: (
-            response.request.method == "POST" and response.url.endswith("/adblock/global")
+            response.request.method == "POST" and response.url.endswith("/adblock/global/action")
         )
     ) as denied:
-        form.locator("[data-set-save]").click()
+        ai_field.locator("[data-field-save]").click()
     assert denied.value.status == 400
     expect(ezui.page.locator(".toast")).to_contain_text("The AI API key was rejected.")
     assert _remote_text(key_path) is None
+    assert "editing" in (ai_field.get_attribute("class") or "")
     ezui.console._errors.clear()
     ezui.console._metadata.clear()
     _wait_adblock_settled(ezui)
 
     # Entering a valid key and turning AI on saves both.
     key_input.fill(saved_key)
-    wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
-    _wait_global_saved(ezui)
+    wait_for_action(
+        ezui.page, ai_field.locator("[data-field-save]").click, "/adblock/global/action"
+    )
+    _wait_adblock_settled(ezui)
     assert (_remote_text(key_path) or "").strip() == saved_key
-    form = ezui.page.locator("form[action='/adblock/global']")
+    open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
+    form = ezui.page.locator("form[action='/adblock/global/action']")
     form.locator("input[data-mode]").check()
     expect(form.locator('input[name="ai_descriptions"][type="checkbox"]')).to_be_checked()
+    expect(form.locator('input[name="ai_descriptions"][type="checkbox"]')).to_be_disabled()
     expect(form.locator("[data-ai-key-card]")).to_be_visible()
     expect(form.locator(".ai-key .readout")).to_have_text(expected_preview)
     assert saved_key not in ezui.page.content()
+
+
+@pytest.mark.browser
+@pytest.mark.smoke
+@pytest.mark.requires_adblock
+def test_adblock_ai_edit_control_cancel_and_invalid_key(ezui):
+    open_adblock_page(ezui)
+    _wait_adblock_settled(ezui)
+    form = ezui.page.locator("form[action='/adblock/global/action']")
+    advanced = form.locator("input[data-mode]")
+    if not advanced.is_checked():
+        advanced.check()
+    field = form.locator('[data-edit-field="ai"]')
+    ai_box = field.locator('input[name="ai_descriptions"]')
+    key_card = form.locator("[data-ai-key-card]")
+    key_input = form.locator("#pollinations-key")
+    initial = ai_box.is_checked()
+    expect(field.locator("[data-field-edit]")).to_be_visible()
+    expect(field.locator("[data-field-save]")).to_be_hidden()
+    expect(ai_box).to_be_disabled()
+    expect(key_input).to_be_hidden()
+    if initial:
+        expect(key_card).to_be_visible()
+    else:
+        expect(key_card).to_be_hidden()
+
+    field.locator("[data-field-edit]").click()
+    expect(field.locator("[data-field-save]")).to_be_visible()
+    expect(field.locator("[data-field-cancel]")).to_be_visible()
+    expect(ai_box).to_be_enabled()
+    if initial:
+        ai_box.uncheck()
+        expect(key_card).to_be_hidden()
+    ai_box.check()
+    expect(key_card).to_be_visible()
+    expect(key_input).to_be_visible()
+    expect(key_input).to_be_enabled()
+    expect(form.locator(".ai-key .readout")).to_be_hidden()
+    key_input.fill("****")
+    with ezui.page.expect_response(
+        lambda response: (
+            response.request.method == "POST" and response.url.endswith("/adblock/global/action")
+        )
+    ) as rejected:
+        field.locator("[data-field-save]").click()
+    assert rejected.value.status == 400
+    expect(ezui.page.locator(".toast")).to_contain_text("Enter a valid API key")
+    assert "editing" in (field.get_attribute("class") or "")
+    assert key_input.input_value() == "****"
+    ezui.console._errors.clear()
+    ezui.console._metadata.clear()
+    _wait_adblock_settled(ezui)
+
+    field.locator("[data-field-cancel]").click()
+    expect(field.locator("[data-field-edit]")).to_be_visible()
+    expect(field.locator("[data-field-save]")).to_be_hidden()
+    expect(ai_box).to_be_disabled()
+    assert ai_box.is_checked() == initial
+    expect(key_input).to_be_hidden()
+    if initial:
+        expect(key_card).to_be_visible()
+        expect(form.locator(".ai-key .readout")).to_be_visible()
+    else:
+        expect(key_card).to_be_hidden()
 
 
 @pytest.mark.browser
@@ -471,14 +541,17 @@ def test_adblock_refresh_descriptions_rebuilds_feed_metadata(ezui):
     open_adblock_page(ezui)
     assert ezui.page.locator("[data-adblock-enabled]").is_checked()
 
-    form = ezui.page.locator("form[action='/adblock/global']")
+    form = ezui.page.locator("form[action='/adblock/global/action']")
     form.locator("input[data-mode]").check()
     ai_box = form.locator('input[name="ai_descriptions"][type="checkbox"]')
     if not ai_box.is_checked():
-        form.locator("[data-set-edit]").click()
+        ai_field = form.locator('[data-edit-field="ai"]')
+        ai_field.locator("[data-field-edit]").click()
         ai_box.check()
-        wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
-        _wait_global_saved(ezui)
+        wait_for_action(
+            ezui.page, ai_field.locator("[data-field-save]").click, "/adblock/global/action"
+        )
+        _wait_adblock_settled(ezui)
         open_adblock_page(ezui)
 
     feeds_form = ezui.page.locator("form[action='/adblock/feeds']")

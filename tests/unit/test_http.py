@@ -155,8 +155,8 @@ def test_stale_parental_device_delete_checks_csrf_before_child_lookup(
     monkeypatch.setattr(parental.control, "children", Guard())
     with TestClient(create_app()) as test:
         response = test.post(
-            "/parental/not-a-child",
-            data={"csrf": "wrong"},
+            "/parental/not-a-child/action",
+            data={"csrf": "wrong", "action": "name", "name": "Kid"},
         )
     assert response.status_code == 403
 
@@ -168,6 +168,30 @@ def test_foreign_origin_is_403(client: TestClient):
         headers={"Origin": "http://evil.example"},
     )
     assert response.status_code == 403
+
+
+def test_async_settings_saves_do_not_leave_a_flash_for_the_next_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("EZUI_ROOT", str(tmp_path))
+    session = auth.Session(csrf="expected", user="root")
+    monkeypatch.setattr(auth, "password_is_set", lambda: True)
+    monkeypatch.setattr("ezui.web.common.session_from", lambda _request: session)
+    monkeypatch.setattr("ezui.web.settings.settings_core.change_password", lambda *_args: None)
+    monkeypatch.setattr(
+        "ezui.web.settings.settings_core.save_time",
+        lambda *_args, **_kwargs: True,
+    )
+    app = create_app()
+    with TestClient(app) as test:
+        for route, data in (
+            ("/settings/password", {"csrf": "expected", "current": "", "new": "Good-pass-1!"}),
+            ("/settings/time", {"csrf": "expected", "timezone": "UTC", "week_start": "mon"}),
+        ):
+            response = test.post(route, data=data, headers={"X-EZUI-Submit": "1"})
+            assert response.status_code == 200
+            assert response.json()["ok"] is True
+            assert session.flash is None
 
 
 def test_404_has_luci_link(client: TestClient):
@@ -362,7 +386,7 @@ def test_devel_unauth_skips_login(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 )
 def test_adblock_flag_requires_explicit_supported_value(form, key):
     with pytest.raises(ValueError, match="not changed"):
-        _flag(form, key)
+        _flag(form.get(key))
 
 
 def test_auth_pages_render_russian(client: TestClient, tmp_path: Path) -> None:

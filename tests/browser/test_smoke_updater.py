@@ -8,9 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 from tests.browser.support.navigation import goto
-from tests.browser.support.waits import wait_for_post_save
-
-WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+from tests.browser.support.waits import wait_for_action
 
 
 def _schedule_values(page) -> dict:
@@ -30,18 +28,6 @@ def _schedule_values(page) -> dict:
     )
 
 
-def _set_control(page, selector: str, value, *, checked: bool = False) -> None:
-    page.locator(selector).evaluate(
-        """(el, data) => {
-          if (data.checked) el.checked = data.value;
-          else el.value = data.value;
-          el.dispatchEvent(new Event('input', {bubbles: true}));
-          el.dispatchEvent(new Event('change', {bubbles: true}));
-        }""",
-        {"value": value, "checked": checked},
-    )
-
-
 @pytest.mark.browser
 @pytest.mark.smoke
 def test_auto_update_schedule_ui_and_restore(ezui) -> None:
@@ -49,14 +35,10 @@ def test_auto_update_schedule_ui_and_restore(ezui) -> None:
     form = ezui.page.locator("#general-form")
     toggle = form.locator("#auto-update")
     schedule = form.locator("[data-auto-update-schedule]")
-    weekly = form.locator("[data-auto-update-weekly]")
-    monthly = form.locator("[data-auto-update-monthly]")
-    custom = form.locator("[data-auto-update-custom]")
     cadence = form.locator("#auto-update-cadence")
     month_day = form.locator("#auto-update-month-day")
     interval = form.locator("#auto-update-interval")
     unit = form.locator("#auto-update-unit")
-    update_time = form.locator("#auto-update-time")
 
     help_button = form.locator('[data-note="auto-update-note"]')
     expect(help_button).to_be_visible()
@@ -69,110 +51,101 @@ def test_auto_update_schedule_ui_and_restore(ezui) -> None:
     expect(ezui.page.locator("#operations-advanced button", has_text="Check")).to_have_count(0)
 
     original = _schedule_values(ezui.page)
-    expect(toggle).to_be_disabled()
+    expect(toggle).to_be_enabled()
     if original["checked"]:
         expect(toggle).to_be_checked()
         expect(schedule).to_be_visible()
     else:
         expect(toggle).not_to_be_checked()
         expect(schedule).to_be_hidden()
-    form.locator("[data-set-edit]").click()
-    expect(toggle).to_be_enabled()
 
     def restore_schedule() -> None:
         if ezui.page.is_closed():
             return
         goto(ezui.page, ezui.config, "/settings")
-        current = ezui.page.locator("#general-form")
-        if "editing" not in (current.get_attribute("class") or ""):
-            current.locator("[data-set-edit]").click()
-        _set_control(
-            ezui.page,
-            "#auto-update",
-            original["checked"],
-            checked=True,
+        ezui.page.evaluate(
+            """async (values) => {
+              const csrf = document.querySelector('meta[name="ezui-csrf"]').content;
+              const post = async (fields) => {
+                const body = new FormData();
+                body.set('csrf', csrf);
+                Object.entries(fields).forEach(([key, value]) => body.set(key, String(value)));
+                await fetch('/settings/general/action', {
+                  method: 'POST', body, credentials: 'same-origin',
+                  headers: {'X-EZUI-Submit': '1', Accept: 'application/json'},
+                });
+              };
+              await post({
+                action: 'auto_update_schedule',
+                cadence: values.cadence,
+                time: values.time,
+                weekday: values.weekday,
+                month_day: values.month_day,
+                unit: values.unit,
+                interval: values.interval,
+              });
+              await post({action: 'auto_update', value: values.checked ? '1' : '0'});
+            }""",
+            original,
         )
-        _set_control(ezui.page, "#auto-update-cadence", original["cadence"])
-        _set_control(ezui.page, "#auto-update-weekday", original["weekday"])
-        _set_control(ezui.page, "#auto-update-month-day", original["month_day"])
-        _set_control(ezui.page, "#auto-update-interval", original["interval"])
-        _set_control(ezui.page, "#auto-update-unit", original["unit"])
-        _set_control(ezui.page, "#auto-update-time", original["time"])
-        wait_for_post_save(ezui.page, current.locator("[data-set-save]"))
+        goto(ezui.page, ezui.config, "/settings")
 
     ezui.cleanup.append(restore_schedule)
 
     if toggle.is_checked():
-        toggle.uncheck()
+        wait_for_action(ezui.page, toggle.uncheck, "/settings/general/action")
+        schedule = ezui.page.locator("[data-auto-update-schedule]")
         expect(schedule).to_be_hidden()
-    assert update_time.is_enabled()
-    toggle.check()
+        toggle = ezui.page.locator("#auto-update")
+    wait_for_action(ezui.page, toggle.check, "/settings/general/action")
+    schedule = ezui.page.locator("[data-auto-update-schedule]")
     expect(schedule).to_be_visible()
     fold_class = schedule.evaluate("el => el.parentElement?.className || ''")
     assert "fold" in fold_class
     transition = schedule.evaluate("el => getComputedStyle(el.parentElement).transitionProperty")
     assert "max-height" in transition
 
-    cadence.select_option("weekly")
-    expect(weekly).to_be_visible()
-    expect(monthly).to_be_hidden()
-    expect(custom).to_be_hidden()
-    cadence.select_option("monthly")
-    expect(monthly).to_be_visible()
-    expect(weekly).to_be_hidden()
-    expect(custom).to_be_hidden()
+    cadence = ezui.page.locator("#auto-update-cadence")
+    wait_for_action(ezui.page, lambda: cadence.select_option("weekly"), "/settings/general/action")
+    expect(ezui.page.locator("[data-auto-update-weekly]")).to_be_visible()
+    expect(ezui.page.locator("[data-auto-update-monthly]")).to_be_hidden()
+    expect(ezui.page.locator("[data-auto-update-custom]")).to_be_hidden()
+    cadence = ezui.page.locator("#auto-update-cadence")
+    wait_for_action(ezui.page, lambda: cadence.select_option("monthly"), "/settings/general/action")
+    expect(ezui.page.locator("[data-auto-update-monthly]")).to_be_visible()
+    expect(ezui.page.locator("[data-auto-update-weekly]")).to_be_hidden()
+    month_day = ezui.page.locator("#auto-update-month-day")
     assert month_day.locator("option[value='last']").count() == 1
     assert month_day.locator("option").count() == 29
-    month_day.select_option("last")
-    cadence.select_option("custom")
-    expect(custom).to_be_visible()
-    expect(monthly).to_be_hidden()
-    expect(weekly).to_be_hidden()
+    wait_for_action(ezui.page, lambda: month_day.select_option("last"), "/settings/general/action")
+    cadence = ezui.page.locator("#auto-update-cadence")
+    wait_for_action(ezui.page, lambda: cadence.select_option("custom"), "/settings/general/action")
+    expect(ezui.page.locator("[data-auto-update-custom]")).to_be_visible()
+    expect(ezui.page.locator("[data-auto-update-monthly]")).to_be_hidden()
+    interval = ezui.page.locator("#auto-update-interval")
+    unit = ezui.page.locator("#auto-update-unit")
     assert interval.locator("option").all_inner_texts() == ["1", "2", "3", "4", "5", "6"]
     assert unit.locator("option").all_inner_texts() == ["Days", "Weeks", "Months"]
-    interval.select_option("2")
-    unit.select_option("weeks")
-    update_time.fill("03:17")
-    cadence.select_option("daily")
-    expect(weekly).to_be_hidden()
-    expect(monthly).to_be_hidden()
-    expect(custom).to_be_hidden()
-
-    form.locator("[data-set-cancel]").click()
-    restored = _schedule_values(ezui.page)
-    assert restored == original
-    if original["checked"]:
-        expect(toggle).to_be_checked()
-        expect(schedule).to_be_visible()
-    else:
-        expect(toggle).not_to_be_checked()
-        expect(schedule).to_be_hidden()
-    if original["checked"] and original["cadence"] == "weekly":
-        expect(weekly).to_be_visible()
-    else:
-        expect(weekly).to_be_hidden()
-
-    form.locator("[data-set-edit]").click()
-    toggle.check()
-    cadence.select_option("custom")
-    interval.select_option("2")
-    unit.select_option("weeks")
-    update_time.fill("03:17")
-    wait_for_post_save(ezui.page, form.locator("[data-set-save]"))
+    wait_for_action(ezui.page, lambda: interval.select_option("2"), "/settings/general/action")
+    unit = ezui.page.locator("#auto-update-unit")
+    wait_for_action(ezui.page, lambda: unit.select_option("weeks"), "/settings/general/action")
+    current = ezui.page.locator("#auto-update-time")
+    wait_for_action(
+        ezui.page,
+        lambda: (current.fill("03:17"), current.press("Tab")),
+        "/settings/general/action",
+    )
 
     goto(ezui.page, ezui.config, "/settings")
     form = ezui.page.locator("#general-form")
     schedule = form.locator("[data-auto-update-schedule]")
     toggle = form.locator("#auto-update")
     expect(toggle).to_be_checked()
-    expect(toggle).to_be_disabled()
     expect(schedule).to_be_visible()
     expect(schedule).to_have_css("border-top-style", "solid")
-    expect(form.locator("[data-auto-update-cadence-view]")).to_have_text("Custom")
-    expect(form.locator("[data-auto-update-interval-view]")).to_have_text("2 Weeks")
-    expect(form.locator("[data-auto-update-time-view]")).to_have_text("03:17")
     values = _schedule_values(ezui.page)
     assert values["cadence"] == "custom"
+    assert values["month_day"] == "last"
     assert values["interval"] == "2"
     assert values["unit"] == "weeks"
     assert values["time"] == "03:17"
@@ -282,8 +255,8 @@ def test_dashboard_software_up_to_date_layout_and_settings_link(ezui) -> None:
         ezui_indicator = row.locator("[data-software-ezui-indicator]")
         expect(router_version).to_have_text("Router OS: v25.12.7")
         expect(ezui_version).to_have_text("EZUI: v0.1.0")
-        expect(status_line).to_contain_text("Up to date")
-        expect(status_line).to_contain_text("Next automatic check:")
+        expect(status_line).not_to_contain_text("Up to date")
+        expect(status_line).to_contain_text("Auto update on:")
         for indicator in (router_indicator, ezui_indicator):
             expect(indicator).to_be_visible()
             expect(indicator).to_have_class(re.compile(r"\bok\b"))
@@ -323,7 +296,7 @@ def test_dashboard_software_up_to_date_layout_and_settings_link(ezui) -> None:
         ezui.page.wait_for_load_state("load")
         assert ezui.page.url.endswith("/settings#general-form")
         form = ezui.page.locator("#general-form")
-        assert "editing" not in (form.get_attribute("class") or "")
+        assert form.locator(".edit-field.editing").count() == 0
     finally:
         ezui.page.unroute("**/dashboard/update.json", status)
 
@@ -514,7 +487,8 @@ def test_dashboard_ezui_only_update_confirm_and_restart_continuity(ezui) -> None
         expect(ezui.page.locator(".toast")).to_have_text("EZUI updated to v0.2.0.")
         expect(row.locator("[data-software-router-version]")).to_have_text("Router OS: v25.12.7")
         expect(row.locator("[data-software-ezui-version]")).to_have_text("EZUI: v0.2.0")
-        expect(status_line).to_contain_text("Up to date")
+        expect(status_line).to_contain_text("Automatic updates off")
+        expect(status_line).not_to_contain_text("Up to date")
         expect(router_indicator).to_have_class(re.compile(r"\bok\b"))
         expect(ezui_indicator).to_have_class(re.compile(r"\bok\b"))
         assert any(header.get("x-ezui-update-token") == "c" * 40 for header in status_headers)

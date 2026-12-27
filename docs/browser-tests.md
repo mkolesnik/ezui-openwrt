@@ -133,8 +133,8 @@ Rules for browser scenarios:
   console errors
 - **`tests/browser/support/navigation`**: direct navigation helper preserving
   document freshness
-- **`tests/browser/support/waits`**: form-save completion helper using real
-  post-save readiness
+- **`tests/browser/support/waits`**: immediate-action, armed-delete, and form-save
+  completion helpers using real request and UI readiness
 - **`tests/browser/support/lab_router`**: SSH ownership/baseline checks,
   owned-resource cleanup, root password teardown for the main profile, and
   guarded password/session reset for the auth profile

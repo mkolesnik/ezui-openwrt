@@ -47,13 +47,6 @@ def display_port_list(raw: str) -> str:
     return ", ".join(part for part in text.split() if part)
 
 
-def posted_reach(values: list[str] | None, wan: str) -> tuple[list[str] | None, bool | None]:
-    """WAN in this list is the internet switch. The other names stay network forwardings."""
-    if values is None:
-        return None, None
-    return [item for item in values if item != wan], wan in values
-
-
 def order_zone_cards(zones: list[dict], wan: str) -> list[dict]:
     """WAN first, then Tailscale and LAN, then other zones (matches Networks page)."""
     by_name = {str(zone.get("name") or ""): zone for zone in zones}
@@ -105,7 +98,6 @@ def layout(wan_zone: str) -> dict:
             if row.get(key):
                 row[key] = display_port_list(str(row[key]))
         if kind == "zone":
-            row["network"] = uci.as_list(body.get("network"))
             zones.append(row)
         elif kind == "forwarding":
             forwards.append(row)
@@ -153,13 +145,9 @@ def layout(wan_zone: str) -> dict:
 def _page(request: Request, sess: Session, error: str = "", status: int = 200):
     cfg = config_module.load()
     fw = layout(cfg.wan_zone)
-    listen = set(cfg.listen_interfaces)
-    for card in fw["cards"]:
-        card["locked"] = bool(set(card["zone"].get("network") or []) & listen)
     facts = network_logic.host_facts()
     fw["pinned_zones"] = _pinned_zones(facts)
     fw["pinned"] = _pinned(facts)
-    fw["wan_zone"] = cfg.wan_zone
     return templates.TemplateResponse(
         request,
         "firewall.html",
@@ -170,116 +158,6 @@ def _page(request: Request, sess: Session, error: str = "", status: int = 200):
 
 async def _error_page(request: Request, sess: Session, error: str, status: int = 400):
     return await run_in_threadpool(_page, request, sess, error, status)
-
-
-def _list(form, key: str) -> list[str]:
-    if hasattr(form, "getlist"):
-        return [str(item) for item in form.getlist(key)]
-    value = form.get(key)
-    return [str(value)] if value is not None else []
-
-
-def _rule_rows(form, kind: str, src_zone: str = "", wan_zone: str = "") -> list[dict]:
-    sections = _list(form, "rule_section")
-    names = _list(form, "rule_name")
-    targets = _list(form, "rule_target")
-    protos = _list(form, "rule_proto")
-    rows = []
-    if kind == "global":
-        srcs = _list(form, "rule_src")
-        dests = _list(form, "rule_dest")
-        ports = _list(form, "rule_dest_port")
-        for index, name in enumerate(names):
-            row = {
-                "section": sections[index] if index < len(sections) else "",
-                "name": name,
-                "src": srcs[index] if index < len(srcs) else "",
-                "dest": dests[index] if index < len(dests) else "",
-                "dest_port": ports[index] if index < len(ports) else "",
-                "target": targets[index] if index < len(targets) else "",
-                "proto": protos[index] if index < len(protos) else "tcp",
-            }
-            fields = firewall_logic.global_rule_fields(row)
-            fields["section"] = row["section"]
-            rows.append(fields)
-        return rows
-    if kind == "device":
-        srcs = _list(form, "rule_src")
-        dests = _list(form, "rule_dest")
-        src_ips = _list(form, "rule_src_ip")
-        dest_ips = _list(form, "rule_dest_ip")
-        src_macs = _list(form, "rule_src_mac")
-        ports = _list(form, "rule_dest_port")
-        for index, name in enumerate(names):
-            row = {
-                "section": sections[index] if index < len(sections) else "",
-                "name": name,
-                "src": srcs[index] if index < len(srcs) else "",
-                "dest": dests[index] if index < len(dests) else "",
-                "src_ip": src_ips[index] if index < len(src_ips) else "",
-                "dest_ip": dest_ips[index] if index < len(dest_ips) else "",
-                "src_mac": src_macs[index] if index < len(src_macs) else "",
-                "dest_port": ports[index] if index < len(ports) else "",
-                "target": targets[index] if index < len(targets) else "",
-                "proto": protos[index] if index < len(protos) else "tcp",
-            }
-            fields = firewall_logic.device_rule_fields(row)
-            fields["section"] = row["section"]
-            rows.append(fields)
-        return rows
-    src_ips = _list(form, "rule_src_ip")
-    dest_ips = _list(form, "rule_dest_ip")
-    dests = _list(form, "rule_dest")
-    ports = _list(form, "rule_dest_port")
-    for index, name in enumerate(names):
-        row = {
-            "section": sections[index] if index < len(sections) else "",
-            "name": name,
-            "src_ip": src_ips[index] if index < len(src_ips) else "",
-            "dest": dests[index] if index < len(dests) else "",
-            "dest_ip": dest_ips[index] if index < len(dest_ips) else "",
-            "dest_port": ports[index] if index < len(ports) else "",
-            "target": targets[index] if index < len(targets) else "",
-            "proto": protos[index] if index < len(protos) else "tcp",
-        }
-        fields = firewall_logic.zone_rule_fields(src_zone, row)
-        if src_zone == wan_zone and fields.get("dest") == "*" and not fields.get("dest_ip"):
-            fields["ezui_section"] = "global"
-        else:
-            fields["ezui_section"] = "zone"
-        fields["section"] = row["section"]
-        rows.append(fields)
-    return rows
-
-
-def _redirect_rows(form) -> list[dict]:
-    sections = _list(form, "redir_section")
-    dest_ips = _list(form, "redir_dest_ip")
-    src_dports = _list(form, "redir_src_dport")
-    dest_ports = _list(form, "redir_dest_port")
-    names = _list(form, "redir_name")
-    protos = _list(form, "redir_proto")
-    rows = []
-    for index, dest_ip in enumerate(dest_ips):
-        rows.append(
-            {
-                "section": sections[index] if index < len(sections) else "",
-                "name": names[index] if index < len(names) else "",
-                "dest_ip": dest_ip.split(" ", 1)[0],
-                "src_dport": src_dports[index] if index < len(src_dports) else "",
-                "dest_port": dest_ports[index] if index < len(dest_ports) else "",
-                "proto": protos[index] if index < len(protos) else "",
-            }
-        )
-    return rows
-
-
-def _zone_reach(form: dict, posted, wan: str) -> tuple[list[str] | None, bool | None]:
-    if form.get("reach_set") == "1":
-        return posted_reach([str(item) for item in posted.getlist("reach")], wan)
-    if form.get("internet_set") == "1":
-        return None, form.get("internet") == "1"
-    return None, None
 
 
 @router.get("/firewall", response_class=HTMLResponse)
@@ -309,73 +187,147 @@ async def apply_firewall(request: Request, sess: Session = Depends(common.requir
     return async_submit.submit_ok(request, "/firewall", "Current saved firewall settings applied")
 
 
-@router.post("/firewall/zones/{zone_id}")
-async def post_zone(zone_id: str, request: Request, sess: Session = Depends(common.require_admin)):
-    posted = await request.form()
-    form = {key: value for key, value in posted.items()}
+def _flag(value: str, name: str) -> bool:
+    if value not in {"0", "1"}:
+        raise ValueError(f"bad {name} setting")
+    return value == "1"
+
+
+def _rule_row(form: dict) -> dict:
+    return {
+        "section": str(form.get("section") or ""),
+        "name": str(form.get("name") or ""),
+        "src": str(form.get("src") or ""),
+        "dest": str(form.get("dest") or ""),
+        "src_ip": str(form.get("src_ip") or ""),
+        "dest_ip": str(form.get("dest_ip") or ""),
+        "src_mac": str(form.get("src_mac") or ""),
+        "dest_port": str(form.get("dest_port") or ""),
+        "target": str(form.get("target") or ""),
+    }
+
+
+def _forward_row(form: dict) -> dict:
+    return {
+        "name": str(form.get("name") or ""),
+        "dest_ip": str(form.get("dest_ip") or ""),
+        "src_dport": str(form.get("src_dport") or ""),
+        "dest_port": str(form.get("dest_port") or ""),
+        "proto": str(form.get("proto") or ""),
+    }
+
+
+async def _failed(request: Request, sess: Session, exc: Exception):
+    if isinstance(exc, ApplicationError):
+        return _application_failure(request, sess, exc)
+    message = common.exc_message(exc)
+    if async_submit.wants_async(request):
+        return async_submit.submit_error(request, message)
+    return async_submit.submit_error(request, message, await _error_page(request, sess, message))
+
+
+def _run_rule_action(kind: str, form: dict, *, src_zone: str = "") -> None:
+    action = str(form.get("action") or "")
+    section = str(form.get("section") or "")
+    if action == "rule_add":
+        firewall_logic.save_rule_add(kind, _rule_row(form), src_zone=src_zone)
+    elif action == "rule_edit":
+        if not section:
+            raise ValueError("rule is missing")
+        firewall_logic.save_rule_update(section, kind, _rule_row(form), src_zone=src_zone)
+    elif action == "rule_delete":
+        if not section:
+            raise ValueError("rule is missing")
+        firewall_logic.save_rule_delete(section, kind=kind, src_zone=src_zone)
+    elif action == "rule_allow":
+        firewall_logic.save_rule_allow(
+            section,
+            str(form.get("target") or ""),
+            kind=kind,
+            src_zone=src_zone,
+        )
+    else:
+        raise ValueError("unknown firewall rule action")
+
+
+@router.post("/firewall/zones/{zone_id}/action")
+async def post_zone_action(
+    zone_id: str, request: Request, sess: Session = Depends(common.require_admin)
+):
+    form = {key: value for key, value in (await request.form()).items()}
     await common.check_csrf_async(sess, form)
+    action = str(form.get("action") or "")
 
-    def action() -> None:
-        cfg = config_module.load()
-        zone_rules = (
-            _rule_rows(posted, "zone", zone_id, cfg.wan_zone)
-            if form.get("rules_save") == "1"
-            else None
-        )
-        redirects = _redirect_rows(posted) if form.get("redir_save") == "1" else None
-        reach, internet = _zone_reach(form, posted, cfg.wan_zone)
-        firewall_logic.save_firewall_zone(
-            zone_id,
-            str(form.get("input")),
-            str(form.get("output")),
-            str(form.get("forward") or ""),
-            form.get("masq") == "1",
-            reach=reach,
-            internet=internet,
-            zone_rules=zone_rules,
-            redirects=redirects,
-            redirect_src=str(form.get("redir_src_zone") or cfg.wan_zone),
-        )
-
-    try:
-        await run_in_threadpool(action)
-    except (ValueError, RuntimeError, CommandError) as exc:
-        if isinstance(exc, ApplicationError):
-            return _application_failure(request, sess, exc)
-        message = common.exc_message(exc)
-        if async_submit.wants_async(request):
-            return async_submit.submit_error(request, message)
-        return async_submit.submit_error(
-            request, message, await _error_page(request, sess, message)
-        )
-    has_redirects = form.get("redir_save") == "1"
-    return async_submit.submit_ok(request, "/firewall#wan" if has_redirects else "/firewall")
-
-
-@router.post("/firewall/rules")
-async def post_rule(request: Request, sess: Session = Depends(common.require_admin)):
-    posted = await request.form()
-    form = {key: value for key, value in posted.items()}
-    await common.check_csrf_async(sess, form)
-    kind = str(form.get("rules_kind") or "")
-    try:
-        if form.get("rules_save") != "1":
-            raise ValueError("unknown rules form")
-        if kind == "global":
-            rows = _rule_rows(posted, "global")
-            await run_in_threadpool(firewall_logic.save_rules, "global", rows)
-        elif kind == "device":
-            rows = _rule_rows(posted, "device")
-            await run_in_threadpool(firewall_logic.save_rules, "device", rows)
+    def run() -> None:
+        if action == "policy":
+            firewall_logic.save_zone_policy(
+                zone_id,
+                str(form.get("field") or ""),
+                str(form.get("value") or ""),
+            )
+        elif action == "masq":
+            firewall_logic.save_zone_masq(
+                zone_id, _flag(str(form.get("value") or ""), "masquerade")
+            )
+        elif action == "reach":
+            firewall_logic.save_zone_reach(
+                zone_id,
+                str(form.get("dest") or ""),
+                _flag(str(form.get("value") or ""), "reach"),
+            )
+        elif action.startswith("rule_"):
+            _run_rule_action("zone", form, src_zone=zone_id)
         else:
-            raise ValueError("unknown rules form")
+            raise ValueError("unknown firewall zone action")
+
+    try:
+        await run_in_threadpool(run)
     except (ValueError, RuntimeError, CommandError) as exc:
-        if isinstance(exc, ApplicationError):
-            return _application_failure(request, sess, exc)
-        message = common.exc_message(exc)
-        if async_submit.wants_async(request):
-            return async_submit.submit_error(request, message)
-        return async_submit.submit_error(
-            request, message, await _error_page(request, sess, message)
-        )
+        return await _failed(request, sess, exc)
+    return async_submit.submit_ok(request, "/firewall")
+
+
+@router.post("/firewall/rules/action")
+async def post_rule_action(request: Request, sess: Session = Depends(common.require_admin)):
+    form = {key: value for key, value in (await request.form()).items()}
+    await common.check_csrf_async(sess, form)
+    kind = str(form.get("kind") or "")
+    if kind not in {"global", "device"}:
+        return await _failed(request, sess, ValueError("unknown firewall rule kind"))
+    try:
+        await run_in_threadpool(_run_rule_action, kind, form)
+    except (ValueError, RuntimeError, CommandError) as exc:
+        return await _failed(request, sess, exc)
+    return async_submit.submit_ok(request, "/firewall")
+
+
+@router.post("/firewall/forwards/action")
+async def post_forward_action(request: Request, sess: Session = Depends(common.require_admin)):
+    form = {key: value for key, value in (await request.form()).items()}
+    await common.check_csrf_async(sess, form)
+    action = str(form.get("action") or "")
+    section = str(form.get("section") or "")
+
+    def run() -> None:
+        if action == "add":
+            firewall_logic.save_forward_add(_forward_row(form))
+        elif action == "edit":
+            if not section:
+                raise ValueError("port forward is missing")
+            firewall_logic.save_forward_update(section, _forward_row(form))
+        elif action == "delete":
+            if not section:
+                raise ValueError("port forward is missing")
+            firewall_logic.save_forward_delete(section)
+        elif action == "protocol":
+            if not section:
+                raise ValueError("port forward is missing")
+            firewall_logic.save_forward_protocol(section, str(form.get("proto") or ""))
+        else:
+            raise ValueError("unknown port forward action")
+
+    try:
+        await run_in_threadpool(run)
+    except (ValueError, RuntimeError, CommandError) as exc:
+        return await _failed(request, sess, exc)
     return async_submit.submit_ok(request, "/firewall")

@@ -456,7 +456,7 @@ def test_settings_service_mutation_is_blocked_by_maintenance_reservation(root, m
     monkeypatch.setattr("ezui.core.uci.show", lambda _config: {"main": {"enable": "1"}})
     core.request("a" * 32, "c" * 32)
     with pytest.raises(ApplicationError, match="maintenance operation is in progress"):
-        settings.save_general("router", True, True, True, None)
+        settings.save_general_action("hostname", {"value": "router"})
 
 
 def test_final_completion_refuses_changed_boot_or_expired_deadline(root, monkeypatch):

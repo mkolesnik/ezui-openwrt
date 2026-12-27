@@ -100,7 +100,10 @@ def test_blocking_csrf_does_not_hold_request_loop(tmp_path, monkeypatch):
     with TestClient(app) as client:
         post_thread = threading.Thread(
             target=lambda: responses.setdefault(
-                "post", client.post("/network/wan", data={"proto": "static"})
+                "post",
+                client.post(
+                    "/network/wan/action", data={"action": "connection", "proto": "static"}
+                ),
             )
         )
         post_thread.start()

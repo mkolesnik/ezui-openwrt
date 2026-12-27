@@ -40,10 +40,13 @@ def test_settings_password_change_rejects_invalid_and_replaces_login(ezui) -> No
     support.set_password(page, cfg)
     goto(page, cfg, "/settings")
     form = page.locator("#password-form")
-    form.locator("[data-set-edit]").click()
+    page.evaluate("() => { window.__ezuiPasswordMarker = 'keep'; }")
     original = lab_router.root_password_hash()
     if not original:
         raise AssertionError("expected an existing root password hash")
+
+    form.locator("[data-field-edit]").click()
+    expect(form.locator("[data-password-edit-card]")).to_be_visible()
 
     # Wrong current password reaches the server and is refused there.
     form.locator('input[name="current"]').fill("Wrong-Pass-9!")
@@ -55,9 +58,14 @@ def test_settings_password_change_rejects_invalid_and_replaces_login(ezui) -> No
             and urlsplit(response.url).path == "/settings/password"
         )
     ) as pending:
-        form.locator("[data-set-save]").click()
+        form.locator("[data-field-save]").click()
     assert pending.value.status == 400
+    page.wait_for_function(
+        """() => !document.documentElement.dataset.ezuiBusy &&
+          !document.querySelector('form[data-submitting="1"]')"""
+    )
     expect(page.locator(".toast")).to_contain_text("current password is wrong")
+    assert page.evaluate("() => window.__ezuiPasswordMarker") == "keep"
     support.accept_http_error(ezui)
     _assert_same_hash(original)
 
@@ -67,7 +75,7 @@ def test_settings_password_change_rejects_invalid_and_replaces_login(ezui) -> No
     form.locator("#new-pass-2").fill("weakpass")
     posted, record = _record_password_posts(page)
     try:
-        form.locator("[data-set-save]").click()
+        form.locator("[data-field-save]").click()
     finally:
         page.remove_listener("request", record)
     assert not posted
@@ -79,25 +87,33 @@ def test_settings_password_change_rejects_invalid_and_replaces_login(ezui) -> No
     form.locator("#new-pass-2").fill(support.NEXT_PASSWORD + "-other")
     posted, record = _record_password_posts(page)
     try:
-        form.locator("[data-set-save]").click()
+        form.locator("[data-field-save]").click()
     finally:
         page.remove_listener("request", record)
     assert not posted
     assert "bad" in (form.locator("#new-pass-2").get_attribute("class") or "")
     _assert_same_hash(original)
 
-    # Valid change updates the real shadow hash and reloads the page.
+    # Valid change updates the real shadow hash and current row in place.
     form.locator("#new-pass-2").fill(support.NEXT_PASSWORD)
-    with page.expect_navigation(wait_until="load"):
-        with page.expect_response(
-            lambda response: (
-                response.request.method == "POST"
-                and urlsplit(response.url).path == "/settings/password"
-            )
-        ) as pending:
-            form.locator("[data-set-save]").click()
+    with page.expect_response(
+        lambda response: (
+            response.request.method == "POST"
+            and urlsplit(response.url).path == "/settings/password"
+        )
+    ) as pending:
+        form.locator("[data-field-save]").click()
     assert pending.value.status == 200
+    page.wait_for_function(
+        """() => !document.documentElement.dataset.ezuiBusy &&
+          !document.querySelector('form[data-submitting="1"]')"""
+    )
     expect(page.locator("#password-form")).to_be_visible()
+    expect(form.locator('input[name="current"]')).to_be_visible()
+    expect(form.locator("#new-pass")).to_have_value("")
+    expect(form.locator("#new-pass")).to_be_hidden()
+    expect(form.locator("[data-password-edit-card]")).to_be_hidden()
+    assert page.evaluate("() => window.__ezuiPasswordMarker") == "keep"
     _assert_changed_hash(original)
 
     support.logout(page)

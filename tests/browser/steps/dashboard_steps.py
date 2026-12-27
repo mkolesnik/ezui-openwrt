@@ -11,6 +11,7 @@ from pytest_bdd import given, then, when
 from tests.browser.support import lab_router
 from tests.browser.support.navigation import goto
 from tests.browser.support.session import EzuiBrowser
+from tests.browser.support.waits import wait_for_action
 from tests.timeouts import E2E_NETWORK_TIMEOUT_MS
 
 
@@ -70,6 +71,18 @@ def _assert_pinned(
     assert host.get("name") == (name if name is not None else getattr(ezui, "_pin_name", "device"))
 
 
+def _arm_unpin(button) -> None:
+    if button.is_visible():
+        button.click()
+    else:
+        button.evaluate("el => el.click()")
+    assert "armed" in (button.get_attribute("class") or "")
+
+
+def _confirm_unpin(button) -> None:
+    wait_for_action(button.page, button.click, "/network/hosts/unpin")
+
+
 def _unpin(ezui: EzuiBrowser) -> None:
     ip = getattr(ezui, "_pin_ip", "")
     if ezui.page.is_closed():
@@ -81,10 +94,13 @@ def _unpin(ezui: EzuiBrowser) -> None:
     if button.count() == 0 or button.get_attribute("data-pinned") != "1":
         _remove_pinned_host(ip)
         return
+    _arm_unpin(button)
     if button.is_visible():
-        button.click()
+        _confirm_unpin(button)
     else:
-        button.evaluate("el => el.click()")
+        wait_for_action(
+            ezui.page, lambda: button.evaluate("el => el.click()"), "/network/hosts/unpin"
+        )
     expect(button).to_have_attribute("data-pinned", "0", timeout=E2E_NETWORK_TIMEOUT_MS)
     expect(button.locator("svg use")).to_have_attribute("href", re.compile(r"#pin$"))
     _assert_pinned(ezui, ezui._pin_ip, False)
@@ -127,10 +143,13 @@ def _unpin_ips(ezui: EzuiBrowser, ips: list[str]) -> None:
         if button.count() == 0 or button.get_attribute("data-pinned") != "1":
             _remove_pinned_host(ip)
             continue
+        _arm_unpin(button)
         if button.is_visible():
-            button.click()
+            _confirm_unpin(button)
         else:
-            button.evaluate("el => el.click()")
+            wait_for_action(
+                ezui.page, lambda: button.evaluate("el => el.click()"), "/network/hosts/unpin"
+            )
         expect(button).to_have_attribute("data-pinned", "0", timeout=E2E_NETWORK_TIMEOUT_MS)
         _assert_pinned(ezui, ip, False)
 
@@ -198,7 +217,19 @@ def pin_stays_on_dashboard(ezui: EzuiBrowser) -> None:
 
 @when("I unpin the pinned dashboard device")
 def unpin_dashboard_device(ezui: EzuiBrowser) -> None:
-    _unpin(ezui)
+    button = getattr(ezui, "_pin_button", None)
+    assert button is not None and button.count() == 1
+    assert button.locator(".btn-label").inner_text().strip() == "Unpin IP"
+    _arm_unpin(button)
+    assert button.locator(".btn-label").inner_text().strip() == "Unpin IP"
+    toast = ezui.page.locator(".toast")
+    name = button.locator("xpath=ancestor::tr").get_attribute("data-name") or ezui._pin_ip
+    expect(toast).to_contain_text("Click Unpin IP again to unpin")
+    expect(toast).to_contain_text(name)
+    _confirm_unpin(button)
+    expect(button).to_have_attribute("data-pinned", "0", timeout=E2E_NETWORK_TIMEOUT_MS)
+    expect(button.locator("svg use")).to_have_attribute("href", re.compile(r"#pin$"))
+    _assert_pinned(ezui, ezui._pin_ip, False)
 
 
 @then("the dashboard pin should be inactive")

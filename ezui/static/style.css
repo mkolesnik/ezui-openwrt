@@ -269,8 +269,6 @@ form.card > .hint,
 form.card > .seen-block {
   grid-column: 1 / -1;
 }
-form.card:not(.editing) table[data-seen] tr > :last-child { display: none; }
-form.card:not(.editing) [data-pin-services] { display: none; }
 .card-head,
 .box-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
 .card-head > h2,
@@ -372,6 +370,10 @@ form.card [data-vlan-on] {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
+}
+form.card .edit-field > .edit-body > [data-picker] {
+  display: block;
+  grid-column: auto;
 }
 form.card [data-k="advanced"] {
   display: block;
@@ -709,12 +711,34 @@ th .sort-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 .pw-rules li.met { color: #1b5e20; }
 .pw-rules li::before { content: "✕"; font-weight: 700; }
 .pw-rules li.met::before { content: "✓"; }
-#password-form:not(.editing) .pw-current input[name="current"],
-#password-form:not(.editing) .pw-current .eye { display: none; }
-#password-form:not(.editing) .pw-mask { display: inline; font-weight: 600; }
-#password-form.editing .pw-mask { display: none; }
 #password-form .pw-empty { display: inline; font-weight: 600; }
-form.card.plain:not(.editing) .ai-key .readout { display: inline; }
+#password-form .pw-current {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0.35rem 0;
+}
+#password-form .pw-current > span:first-child {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+#password-form .pw-current > span:first-child::after { content: ":"; }
+#password-form .pw-current > .pw-field { flex: 0 1 auto; }
+#password-form .password-edit-card {
+  display: grid;
+  grid-template-columns: subgrid;
+  column-gap: 0.55rem;
+  grid-column: 1 / -1;
+}
+#password-form .password-edit-card.hidden { display: none; }
+.edit-field[data-edit-field="ai"]:not(.editing) [data-ai-key-card] .pw-field input { display: none; }
+form.card.plain.immediate .ai-key .pw-field { flex-wrap: wrap; }
+form.card.plain.immediate .edit-field[data-edit-field="ai"]:not(.editing) .ai-key .readout { display: block; flex: 1 0 100%; font-weight: 600; }
 form.card label.ai-key { width: 100%; }
 .ai-key > span:first-child { flex: 0 0 auto; }
 .ai-key .pw-field { flex: 1 1 auto; min-width: 0; }
@@ -806,21 +830,18 @@ input.ssh-key-title-input {
   border: 1px solid var(--line); border-radius: 6px;
 }
 .ssh-delete { flex: none; }
-form.set:not(.editing) .ssh-add-area,
-form.set:not(.editing) .ssh-key .key-title { pointer-events: none; }
-form.set:not(.editing) .ssh-add-area { display: none; }
 @media (max-width: 480px) {
   .ssh-expiry-panel { margin-left: 0; }
-  .ssh-key-main { flex-wrap: wrap; gap: 0.4rem; }
-  .ssh-key-body { flex-basis: 100%; order: -1; }
-  .ssh-disclosure { margin-right: auto; }
+  .ssh-key-main { flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+  .ssh-disclosure { order: 0; margin-right: 0; }
+  .ssh-key-body { flex: 1 1 calc(100% - 2rem); order: 1; }
+  .ssh-key .switch { order: 2; margin-left: auto; }
+  .ssh-clock { order: 2; }
+  .ssh-delete { order: 2; }
 }
 form.card.plain { display: block; }
-:is(form, article.card):not(.editing) :is(tr[data-draft], tr[data-more], .icon-trash, [data-row-edit]) { display: none; }
 fieldset.net-fields > #ports { grid-column: 1 / -1; min-width: 0; width: 100%; }
 #ports tr[data-more] td:first-child > * + * { margin-top: 0.1875rem; }
-form.card.plain:not(.editing) .set-actions,
-form.card.plain.editing [data-set-edit] { display: none; }
 .tz-pick {
   display: inline-flex;
   flex-wrap: wrap;
@@ -836,19 +857,7 @@ form.card.plain.editing [data-set-edit] { display: none; }
   max-width: min(100%, 16rem);
   min-width: 5.5rem;
 }
-form.set:not(.editing) .tz-pick { display: none; }
-form.set:not(.editing) input:not([type="checkbox"]):not([type="hidden"]),
-form.set:not(.editing) select,
-form.set:not(.editing) .set-actions,
-form.card.plain:not(.editing) input:not([type="checkbox"]):not([type="hidden"]),
-form.card.plain:not(.editing) select,
-#password-form:not(.editing) label:not(.pw-current),
-#password-form:not(.editing) .pw-rules { display: none; }
-form.set:not(.editing) .readout { display: inline; }
-form.set:not(.editing) .ssh-expiry-panel input[type="radio"] { display: inline; }
-form.set:not(.editing) .ssh-expiry-panel [data-key-cancel-timer]:not(.hidden) { display: inline-flex; }
-form.set.editing [data-set-edit] { display: none; }
-.set-actions { display: inline-flex; align-items: center; gap: 0.35rem; }
+.draft-actions { display: inline-flex; align-items: center; gap: 0.35rem; }
 .gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.4rem; margin-bottom: 0.45rem; }
 .box-body .gauges { margin-bottom: 0; }
 .seen-block,
@@ -913,30 +922,134 @@ form.card fieldset.net-fields > h2,
 form.card fieldset.net-fields > table,
 form.card fieldset.net-fields > p { grid-column: 1 / -1; }
 .readout { display: none; color: var(--ink); font-weight: 600; }
-form.card:not(.editing) fieldset.net-fields .readout { display: inline; }
-form.card:not(.editing) fieldset.net-fields input:not([type="checkbox"]):not([type="radio"]),
-form.card:not(.editing) fieldset.net-fields select { display: none; }
-form.card:not(.editing) fieldset.net-fields .addr > :not(.readout),
-form.card:not(.editing) fieldset.net-fields .wan-cidr { display: none; }
+form.card.field-edited .edit-field.edit-group { display: block; }
+form.card.field-edited .edit-field.edit-group > .toggle { margin-left: 0; margin-right: 0; }
+form.card.field-edited .edit-field.edit-group:not(.editing) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+form.card.field-edited .edit-field.edit-group:not(.editing) select { display: none; }
+form.card.field-edited .edit-field:not(.editing) > .edit-body > input:not([type="hidden"]),
+form.card.field-edited .edit-field:not(.editing) > .edit-body select { display: none; }
+form.card.field-edited .edit-field:not(.editing) .readout { display: inline; }
+form.card.field-edited .edit-field:not(.editing) .addr > :not(.readout),
+form.card.field-edited .edit-field:not(.editing) .wan-cidr > :not(.readout) { display: none; }
+form.card.field-edited .edit-field.editing .readout { display: none; }
+form.card.field-edited .edit-field.editing .kid-name-input { display: block; }
+form.card.field-edited .edit-field.name-edit-field { margin: 0; gap: 0.25rem; }
+form.card.field-edited .edit-field.name-edit-field > .edit-body { flex-wrap: nowrap; }
+form.card.field-edited .net-name-head { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
 .pair { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; flex-wrap: wrap; }
 table.fixed td.days, table.fixed td:has(.when) { overflow: hidden; }
-form.card:not(.editing) .net-actions,
-article.card:not(.editing) .kid-actions { display: none; }
-form.card.editing [data-net-edit],
-article.card.editing [data-kid-edit],
-article.card[data-kid-new] [data-kid-edit],
-article.card[data-kid-new] [data-kid-delete] { display: none; }
-.net-actions, .kid-actions { display: inline-flex; align-items: center; gap: 0.35rem; }
 .kid-name-input { display: none; margin: 0; min-width: 0; max-width: 16rem; font-weight: 700; }
 article.card .kid-name-input { flex: 1 1 8rem; min-width: 8rem; max-width: none; }
-article.card.editing > .card-head { flex-wrap: nowrap; }
-article.card.editing > .card-head > .card-tools { flex: 0 0 auto; flex-wrap: nowrap; gap: 0.35rem; }
-article.card.editing .kid-name-input,
-form.card.editing .kid-name-input { display: block; }
-article.card.editing [data-kid-name],
-form.card.editing [data-net-name] { display: none; }
-form.card[data-net-new] [data-net-delete] { display: none; }
+.draft-card > .card-head { flex-wrap: nowrap; }
+.draft-card > .card-head > .card-tools { flex: 0 0 auto; flex-wrap: nowrap; gap: 0.35rem; }
+.draft-card .kid-name-input,
+article.card.renaming .kid-name-input { display: block; }
+.draft-card [data-kid-name],
+article.card.renaming [data-kid-name],
+.draft-card [data-net-name] { display: none; }
+.draft-card [data-kid-delete] { display: none; }
+article.card.immediate [data-kid-name][role="button"] { cursor: text; }
+article.card.immediate [data-kid-name][role="button"]:hover { text-decoration: underline; }
 .add-box { display: flex; align-items: center; }
+.table-block { min-width: 0; grid-column: 1 / -1; }
+fieldset.net-fields > .table-block,
+form.card fieldset.net-fields > .table-block { grid-column: 1 / -1; min-width: 0; }
+.table-add-bar { display: flex; justify-content: flex-end; margin-top: 0.3rem; }
+.table-add-bar[hidden], .table-add-bar [hidden], .table-add-bar button[hidden] { display: none; }
+.edit-field {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0.35rem 0;
+}
+.edit-field.edit-group { display: block; }
+.edit-field > .edit-label {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.edit-field > .edit-label::after { content: ":"; }
+.edit-field > .edit-body {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.edit-field > .edit-body > .readout { display: none; }
+.edit-field:not(.editing) > .edit-body > .readout { display: inline; }
+.edit-field:not(.editing) > .edit-body input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+.edit-field:not(.editing) > .edit-body select,
+.edit-field:not(.editing) > .edit-body .tz-pick { display: none; }
+.field-edit-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.edit-actions [data-field-save],
+.edit-actions [data-field-cancel] { display: none; }
+.editing .edit-actions [data-field-edit] { display: none; }
+.editing .edit-actions [data-field-save],
+.editing .edit-actions [data-field-cancel] { display: inline-flex; }
+.edit-field.editing > .edit-body > .readout { display: none; }
+.edit-field .edit-body input:not([type="hidden"]),
+.edit-field .edit-body select { margin: 0; }
+.edit-resizing { overflow: clip; }
+@keyframes ezui-edit-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ezui-edit-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .edit-field.edit-transition:not(.editing) .readout,
+  .ssh-add-area.edit-transition .ssh-add-form:not(.hidden) > textarea,
+  article.card.edit-transition .kid-name-input:not(.hidden),
+  article.card.edit-transition [data-kid-name]:not(.hidden),
+  li.ssh-key.edit-transition .ssh-key-title-input,
+  li.ssh-key.edit-transition [data-key-title]:not(.hidden) {
+    animation: ezui-edit-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .edit-field.edit-transition.editing :is(
+    input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea,
+    .tz-pick,
+    .addr > :not(.readout)
+  ),
+  .edit-transition .field-edit-actions > button,
+  .edit-transition.editing .password-edit-card .pw-field,
+  tr.edit-transition > td,
+  .table-block.edit-transition .table-add-bar > button,
+  .table-block.edit-transition :is(tr[data-draft]:not([hidden]), tr[data-more]:not([hidden])) > td,
+  .ssh-add-area.edit-transition .ssh-add-form:not(.hidden) > button,
+  .ssh-add-area.edit-transition [data-ssh-add-open]:not(.hidden) {
+    animation: ezui-edit-fade 180ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+}
+.edit-field.hostname-row {
+  align-items: center;
+  flex-wrap: nowrap;
+  margin: 0.45rem 0;
+}
+.edit-field.hostname-row > .edit-body {
+  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+.edit-field.hostname-row > .edit-body > input { width: 100%; min-width: 0; max-width: 100%; }
+form.card.immediate .card-head .card-tools { gap: 0.35rem; }
+form.card.immediate .readout:not(.pw-empty) { display: none; }
+form.card.immediate .edit-field:not(.editing) .edit-body > .readout { display: inline; }
 .fold {
   overflow: hidden;
   max-height: 0;
@@ -951,10 +1064,8 @@ fieldset.net-fields > .fold {
   grid-column: 1 / -1;
 }
 form.card .fold > * { grid-column: 1 / -1; }
-.ssh-add-area > .fold,
 .ssh-key > .fold { display: block; width: 100%; }
 .kid-name-input.bad { border-color: #f44336; }
-article.card:not(.editing) [data-kid-devices] td:last-child { display: none; }
 .week-bars { display: grid; gap: 0.15rem; margin: 0.2625rem 0 0.15rem; }
 .day-row { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: 0.45rem; align-items: end; }
 .day-label { font-size: 0.85rem; color: var(--muted); line-height: 1; padding-bottom: 0.06rem; }
@@ -1005,6 +1116,8 @@ article.card:not(.editing) [data-kid-devices] td:last-child { display: none; }
 .filter-line input[type="range"] { width: 10rem; flex: 0 0 10rem; margin: 0; }
 tr[hidden],
 tr.is-out { display: none !important; }
+.row-leaving,
+.row-pending { pointer-events: none; }
 :is(table[data-seen], table[data-dash], table[data-known], table[data-kid-devices]),
 :is(table[data-seen], table[data-dash], table[data-known], table[data-kid-devices]) tbody {
   display: block;
@@ -1024,17 +1137,11 @@ tr.is-out { display: none !important; }
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 9.5rem;
 }
 :is(table[data-known], table[data-kid-devices]) tr {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.75rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 2.75rem;
 }
 :is(table[data-known], table[data-kid-devices]) :is(td, th):last-child {
   width: auto;
   max-width: 100%;
-}
-form.card:not(.editing) table[data-seen] tr {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-}
-article.card:not(.editing) table[data-kid-devices] tr {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 :is(table[data-seen], table[data-dash], table[data-known], table[data-kid-devices]) :is(td, th) {
   border-bottom: 0;
@@ -1116,7 +1223,6 @@ button.pin svg { width: 24px; height: 24px; }
 .proto { display: inline-flex; align-items: center; gap: 0.75rem; }
 .proto label.mode { margin: 0; gap: 0.28rem; }
 form.card .proto label.mode:has(> span.switch) { margin: 0; gap: 0.28rem; grid-column: auto; }
-form.card:not(.editing) #ports .proto input { pointer-events: none; }
 .switch input:checked + i { background: #ff8c2f; }
 .switch input:checked + i::after { transform: translateX(1.05rem); }
 .switch:has(input:disabled) {
@@ -1280,6 +1386,73 @@ th, td { text-align: left; padding: 0.3375rem; border-bottom: 1px solid var(--li
     grid-column: 1 / -1;
     margin: 0.2625rem 0;
   }
+  form.card .field.edit-field,
+  form.card .edit-field[data-edit-field="network"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.35rem 0.45rem;
+  }
+  form.card .field.edit-field > .edit-label,
+  form.card .edit-field[data-edit-field="network"] > .edit-label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  form.card .field.edit-field > .edit-body,
+  form.card .edit-field[data-edit-field="network"] > .edit-body {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    align-items: flex-start;
+    min-width: 0;
+  }
+  form.card .field.edit-field > .field-edit-actions,
+  form.card .edit-field[data-edit-field="network"] > .field-edit-actions {
+    grid-column: 2;
+    grid-row: 1;
+    flex: 0 0 auto;
+    align-self: start;
+    justify-self: end;
+    margin-left: 0;
+  }
+  form.card .edit-field > .field-edit-actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  form.card .edit-field[data-edit-field="network"] .edit-body > [data-picker] {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  form.card .edit-field[data-edit-field="network"] .addr { flex-wrap: nowrap; width: 100%; }
+  #password-form .pw-current {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.35rem 0.45rem;
+    margin: 0.2625rem 0;
+  }
+  #password-form .pw-current > span:first-child {
+    grid-column: 1 / -1;
+    font-size: 1rem;
+    white-space: normal;
+  }
+  #password-form .pw-current > span:first-child::after { content: none; }
+  #password-form .pw-current > .pw-field { grid-column: 1; min-width: 0; }
+  #password-form .pw-current > .field-edit-actions {
+    grid-column: 2;
+    flex: 0 0 auto;
+    justify-self: end;
+    align-self: center;
+    margin-left: 0;
+  }
+  .edit-field > .edit-label {
+    font-size: 1rem;
+    color: var(--ink);
+    font-weight: 400;
+    white-space: normal;
+  }
+  .edit-field > .edit-label::after { content: none; }
   form.card label:not(.mode):has(> span:first-child) > span:first-child,
   form.card .field > span:first-child {
     font-size: 1rem;
@@ -1384,6 +1557,12 @@ th, td { text-align: left; padding: 0.3375rem; border-bottom: 1px solid var(--li
     flex: 0 0 auto;
     align-self: center;
   }
+  form.card .toggle-head > .field-edit-actions {
+    order: 4;
+    flex: 0 0 auto;
+    align-self: center;
+    margin-left: auto;
+  }
   .adblock-line > label.mode:has(> span.switch),
   form.card .adblock-line > label.mode:has(> span.switch) {
     display: flex;
@@ -1427,12 +1606,44 @@ th, td { text-align: left; padding: 0.3375rem; border-bottom: 1px solid var(--li
   table[data-dash] tr {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  table[data-dash] td.who { grid-column: 1 / -1; grid-row: 1; }
-  table[data-dash] td:nth-child(2) { grid-column: 1; grid-row: 2; }
+  table[data-dash] td.who { grid-column: 1; grid-row: 1; }
+  table[data-dash] td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   table[data-dash] td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
-  form.card:not(.editing) table[data-seen] tr,
-  article.card:not(.editing) table[data-kid-devices] tr {
+  form.card:not(.field-edited):not(.draft-card) table[data-seen] tr,
+  article.card:not(.immediate):not(.draft-card) table[data-kid-devices] tr {
     grid-template-columns: minmax(0, 1fr);
+  }
+  table.fixed tr:has(> td.act),
+  table.fixed tr:has(> td:last-child button) {
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+  }
+  table.fixed tr:has(> td.act) > td:first-child,
+  table.fixed tr:has(> td:last-child button) > td:first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  table.fixed tr:has(> td.act) > td:nth-child(n+2):not(:last-child),
+  table.fixed tr:has(> td:last-child button) > td:nth-child(n+2):not(:last-child) {
+    grid-column: 1 / -1;
+  }
+  table.fixed tr:has(> td.act) > td:last-child,
+  table.fixed tr:has(> td:last-child button) > td:last-child {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    justify-self: end;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    width: auto;
+    margin-left: 0;
+    text-align: right;
+  }
+  table.fixed td.act > span {
+    display: flex;
+    align-items: center;
   }
   :is(table[data-seen], table[data-dash], table[data-known], table[data-kid-devices]) :is(.marquee, .marquee-inner),
   form.card .feed-name,
@@ -1478,38 +1689,9 @@ th, td { text-align: left; padding: 0.3375rem; border-bottom: 1px solid var(--li
   :is(table[data-seen], table[data-dash], table[data-known], table[data-kid-devices]) :is(td, th) {
     overflow: visible;
   }
-  table.fixed td:last-child {
-    grid-column: 1;
-    grid-row: auto;
-    align-self: start;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.25rem;
-    width: auto;
-    margin-left: 0;
-    text-align: right;
-  }
-  button.icon:not(.eye) {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    width: auto;
-    height: auto;
-    padding: 0.1875rem 0.3375rem;
-    border-radius: 6px;
-    background: var(--disabled-bg);
-    color: var(--ink);
-    font-size: 0.9rem;
-    font-weight: 500;
-    line-height: 1.2;
-  }
-  button.icon:not(.eye)::after { content: attr(aria-label); }
-  button.icon:not(.eye) svg { width: 18px; height: 18px; flex: 0 0 auto; }
-  button.icon:not(.eye).icon-trash svg { color: #c62828; }
-  button.icon:not(.eye).icon-x svg { color: #f44336; }
-  button.icon:not(.eye).icon-ok svg { color: #4caf50; }
+  button.icon.icon-trash svg { color: #c62828; }
+  button.icon.icon-x svg { color: #f44336; }
+  button.icon.icon-ok svg { color: #4caf50; }
   :is(table[data-seen], table[data-dash], table[data-known], table[data-kid-devices]) :is(td, th):last-child {
     text-align: right;
   }
@@ -1523,7 +1705,7 @@ th, td { text-align: left; padding: 0.3375rem; border-bottom: 1px solid var(--li
   }
   table[data-dash] td.act {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 1;
     align-self: center;
     justify-self: end;
     justify-content: flex-end;
@@ -1536,7 +1718,6 @@ th, td { text-align: left; padding: 0.3375rem; border-bottom: 1px solid var(--li
     margin-left: 0.3rem;
     vertical-align: middle;
   }
-  :is(form, article.card):not(.editing) table.fixed:not([data-ts-devices-table]) td:last-child { display: none; }
   table.fixed td:last-child button + button { margin-left: 0; }
   table.fixed td:not(:last-child)::before {
     content: attr(data-h);
@@ -1556,7 +1737,19 @@ th, td { text-align: left; padding: 0.3375rem; border-bottom: 1px solid var(--li
   form.card [data-picker] .field:first-child .addr select { padding: 0.075rem 0.015rem 0.075rem 0.075rem; }
   form.card [data-picker] .field:first-child .addr b { margin: 0; padding: 0; }
   .domains, .btn-label { display: none; }
-  .ops .btn-label, .update-line .btn-label { display: inline; }
+  .ops .btn-label, .update-line .btn-label, .table-add-bar .btn-label { display: inline; }
+  button.quiet.with-ico,
+  a.quiet.with-ico {
+    justify-content: center;
+    gap: 0;
+    padding: 0.075rem;
+    background: transparent;
+  }
+  :is(.ops, .update-line, .table-add-bar, .ssh-add-area, .ts-admin) :is(button, a).quiet.with-ico {
+    gap: 0.3rem;
+    padding: 0.1875rem 0.3rem;
+    background: #e7eef5;
+  }
   .info-row {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -1630,9 +1823,8 @@ th, td { text-align: left; padding: 0.3375rem; border-bottom: 1px solid var(--li
   }
   .ssh-add-form textarea { flex: 1 1 100%; width: 100%; }
   .tri-label { display: none; }
-  article.card.editing .card-head .tri { display: none; }
-  article.card.editing > .card-head { gap: 0.35rem; }
-  article.card.editing > .card-head > .card-tools { gap: 0.25rem; }
+  .draft-card > .card-head { gap: 0.35rem; }
+  .draft-card > .card-head > .card-tools { gap: 0.25rem; }
 }
 .addr.wan-cidr select {
   flex: 0 0 auto;
