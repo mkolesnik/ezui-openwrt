@@ -57,6 +57,7 @@ jobs:
             e2e-templates-${{ runner.os }}-
       - name: Prepare E2E templates
         run: |
+          if [ -d /tmp/ezui-e2e ]; then sudo chown -R root:root /tmp/ezui-e2e; fi
           sudo -E env "PATH=$PATH" make -o .venv/bin/python vm
           sudo chown -R "$(id -u):$(id -g)" /tmp/ezui-e2e
           if [ -d /tmp/ezui ]; then sudo chown -R "$(id -u):$(id -g)" /tmp/ezui; fi
